@@ -1,8 +1,8 @@
 # State
 
 - **Current phase:** implementation
-- **Cycle:** 9
-- **Spec:** SP-020, SP-008 and SP-014, in the same cycle. Cycle 10 is the last: SP-009 and SP-005. SP-017: first green run on Windows and both Macs, version 2026-12-27-120b005 (run 52125056224), given to the owner on 2026-12-27; the owner ran it on their own computer without problems the same day (TC-12). "Finished" is defined in `specs/plan.md`
+- **Cycle:** 10, the last
+- **Spec:** SP-021, SP-009, SP-005 and SP-022 (the last gate). After it the team stops: what is not built is in `roadmap.md`, "Next". The owner uses version 2026-12-27-120b005; the build of 61cabb1 (cycle 09) is being tested on GitHub
 - **Foundation closed:** yes
 - **Updated at:** 2026-12-26
 

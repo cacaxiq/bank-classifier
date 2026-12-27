@@ -104,6 +104,8 @@ The other sentences and the messages by code are in the spec.
 
 **From SP-019.** When the rows are already in another account, step 2 shows only that: which account, which file and when, and the two ways out (delete that import in "Histórico" first, or change the account above). The box brings the rest of the step. When only a part is there, a message *info* tells it and nothing stops her.
 
+**From SP-005.** The file field takes CSV and Excel. In step 2, "O cabeçalho não está certo?" opens the list of candidate lines, with digits as "•"; choosing one reads the file again and the focus stays on the list. The amount is "Uma coluna de montante" or "Colunas separadas de débito e crédito". When no line can be read, one sentence says why in place of "Reconhecemos as colunas…", and "Importar" is disabled.
+
 ## Movimentos
 
 SP-004 Behavior 5, at `/movimentos`; `/` shows it once an account has a movement. In this order: heading "Movimentos" with "Importar ficheiro" as its action; `Panel` "Resumo" with `Figures` (*Receitas menos despesas* featured, "Total de receitas", "Total de despesas") and the two tables "Despesas por categoria" and "Receitas por categoria", side by side when there is room; `Panel` "Movimentos" with "N movimentos", the table, "Anterior" and "Seguinte". After a change of page the focus goes to the heading of the list. With no movement: only the empty state.
@@ -171,13 +173,15 @@ SP-013, at `/evolucao`. J4. The last twelve months: first the months, the accoun
 
 **From SP-020.** A month without everything is drawn as incomplete, "Pode estar incompleto", with the reason beside it. When an account stopped before the others, one sentence names it above the chart, with "Importar ficheiro"; in "Relatório" the same is said in the months concerned. If she no longer uses it, the sentence goes away by itself after about three months. No other sentence about dates comes before the chart.
 
+**From SP-021.** When a bill proves that the card statement is old, one more sentence gives its date, and "E se não faltar nada?" says which file is missing. A month in the middle without the checking account is drawn as incomplete, with its note and no sentence.
+
 ## Grupos
 
-SP-009 Behavior 5, at `/grupos`. The period, the account and "Saídas" or "Entradas"; then the table, the largest total first. A place leads to its movements. When none of them has a category, "Escolher categoria" opens the rule proposal, already filled in: one rule for the whole place.
+SP-009 Behavior 5, at `/grupos`. The period, the account and "Saídas" or "Entradas"; then the table, the largest total first. A place leads to its movements. When none of them has a category, "Escolher categoria" opens the rule proposal, already filled in: one rule for the whole place. The message of what was done is above the table, with "Anular regra"; the focus goes to the place, or to the heading when it left the page.
 
 ## Definições
 
-SP-014 Behavior 5, at `/definicoes`. J6. First where the data is and how to copy it; then "Eliminar todos os dados", with what goes and what stays, and the word to type. Afterwards, the first run. Deleting an account is in "Contas", with the number of movements in the question.
+SP-014 Behavior 5, at `/definicoes`. J6. First where the data is and how to copy it; then "Eliminar todos os dados", with what goes and what stays, and the word to type. Afterwards, the first run, with the message that asks to close other open pages (SP-021). Deleting an account is in "Contas", with the number of movements in the question.
 
 ## Histórico
 

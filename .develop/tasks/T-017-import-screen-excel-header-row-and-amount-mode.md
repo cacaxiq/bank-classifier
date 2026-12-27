@@ -5,7 +5,7 @@ spec: SP-005
 story: S-002
 owner: dev-frontend
 status: pending         # pending | in-progress | in-review | in-qa | done | blocked
-depends_on: [T-051]
+depends_on: [T-086]
 date: 2026-12-26
 ---
 
@@ -19,7 +19,7 @@ Changes to "Importar" as SP-005 Behavior 7: accepted file types and label; "O ca
 
 ## Contracts and boundaries
 
-- Consumes the changed preview and import contracts. Starts when T-051 says that the contract is ready; the end-to-end tests need T-015 and T-016.
+- Consumes the changed preview and import contracts. Starts when T-086 says that the contract is ready; the message of TC-4 needs T-051; the end-to-end tests need T-015 and T-016.
 - `SP-005` TC-11: the message for a file that Excel opens and the product does not read.
 
 ## Acceptance criteria covered

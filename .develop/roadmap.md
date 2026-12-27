@@ -22,6 +22,8 @@ The product at a glance. "Now" is the MVP and is detailed in [[prd]] and [[backl
 | Monthly report | Income, spending and balance per month; where the money goes by category; fixed commitments against the rest; how each month compares with the others | [[S-007-monthly-report-and-evolution]] |
 | Your data, your control | Delete an import or everything | [[S-008-delete-my-data]] |
 
+The MVP ends with cycle 10. When the last gate ([[SP-022-the-last-gate]]) has passed, the team stops. **Nothing below is built until the owner asks for it.**
+
 ## Next — make it less work and more complete
 
 - Automatic detection of recurring payments (subscriptions, installments) with a review screen.
@@ -29,6 +31,15 @@ The product at a glance. "Now" is the MVP and is detailed in [[prd]] and [[backl
 - Export of the report to PDF and Excel.
 - Backup and restore of all data to a single file.
 - Split one transaction across categories.
+
+Left out on purpose while building, each with its reason in [[plan]] or in the ADR named:
+
+- Create a category from the list of movements, without leaving the page.
+- Read the period that a statement declares ("Data até"), or mark an account as no longer used, if the warnings about missing statements prove wrong in use ([[0020-an-account-that-stops-is-told-from-its-own-movements]]).
+- Excel files with the movements in another worksheet, merged cells or tables side by side, and more names of columns: when a real file of another bank shows them.
+- An installer, an icon and a button to stop; a notice of a new version; a file for Linux; a paid certificate, which removes the warnings of the system; a release to download without a GitHub account and without the limit of 90 days ([[0018-one-file-per-system-built-by-github-actions]]).
+- Updates of the libraries and of the machines of GitHub: with the team stopped nobody follows them. The program does not go on the network, which lowers the risk; the files it reads are the way in.
+- A pass with a real screen reader and a person who uses one.
 
 ## Later — only if the product proves its value
 

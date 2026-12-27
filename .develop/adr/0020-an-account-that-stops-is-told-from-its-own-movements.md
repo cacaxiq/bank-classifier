@@ -34,3 +34,5 @@ The numbers are in [[SP-020-months-that-look-complete]] Behavior 1.
 - An account left without a file for 90 days, and without a bill to prove it, is silent. For a card whose payments are not recognised those bills count as spending, so the months do not look cheaper.
 
 **Changed on 2026-12-27, after QA of cycle 09:** an account whose latest import is as recent as those of the others is not behind while the gap is at most 35 days (nothing was bought; the file says so by being new), and a card that took the place of another marks nothing by itself: only an unmatched bill does. See SP-020, last version.
+
+**Changed again on 2026-12-27, for cycle 10** ([[SP-021-last-corrections]] Behavior 1): the silence of an import as recent as the others gives way to a proof. A bill paid after the last movement of the card, without its other side 15 days or more before the end of the checking account, shows that the statement is old. The period that the file declares is still not read, for the reasons above.

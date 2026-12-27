@@ -4,7 +4,7 @@ title: Architecture — Bank Classifier
 status: approved
 date: 2026-12-26
 author: architect
-version: 18
+version: 19
 backend_variant: rust   # decided by the user on 2026-12-26 (OQ-1); section 10.1
 ---
 
@@ -45,6 +45,8 @@ Design for the MVP in [[prd]] (stories S-001 to S-008). Sections 1–7 name no t
 **Revision 17 (2026-12-27).** Answers the reports of cycle 08 and prepares the last two cycles. What changed: an account that stops before the others is told by the summary and by the evolution ([[0020-an-account-that-stops-is-told-from-its-own-movements]] — sections 1.1, 3.2, 5.2); the key of a group keeps a number when it is all that says who was paid (1.1, 5.2); the default data folder is taken back from other accounts at each start (4.2); how `.xls` is kept within limits (5.1). Contexts, data model, stack, dependencies and delivery did not change; no migration. Built by SP-020, SP-009, SP-014 and SP-005.
 
 **Revision 18 (2026-12-27).** §4.2: each start writes a random run number in the header of the store, and a journal is undone only when its first page carries that number (SP-014, last version). A store therefore differs in a few header bytes after every start.
+
+**Revision 19 (2026-12-27).** Prepares cycle 10, the last. What changed: a bill can prove that a card statement is old, which movements are card payments, a month of the checking account without anything (5.2, SP-021); a store that is a link is resolved once (4.2); how the limits and the journeys are measured on the delivered file (6, SP-022); dates counted from 1904 and the stack of the parser (5.1). Contexts, data model, stack, dependencies and delivery did not change; no migration.
 
 **The three questions this document answers**
 
@@ -597,6 +599,7 @@ Transaction 1─1 CategoryAssignment *─1 Category   ├ owned by Categorizatio
   - **The copy goes with the first deletion.** Deleting an import or an account first removes the copy, and stops if it cannot: it would keep what the product says it does not have (C14, SP-018). That update can then no longer be undone with it.
   - Every migration comes with a test that applies it to a store holding accounts, imports, transactions and assignments, and compares the rows of every table and the sum of the amounts before and after.
   - The log says which migration failed and the code of the failure behind it.
+- A store file that is a link is resolved once, before the journal and the copy are looked for beside it (C26, SP-021 Behavior 4).
 - The store file, its journal and the pre-migration copy are owner-only on every system that has such permissions: created so, and set so again at every opening (C7). At start-up the process takes the **default** folder back from other accounts (SP-014 Behavior 7; one chosen by the person is never changed), checks the folder and reports — as a code in the log, path excluded, and in the settings screen — when it is readable by other accounts. The settings screen tells the person not to keep the store in a folder that is synchronised to a cloud service (F8).
 
 ### 4.3 Read model published to Reporting
@@ -633,7 +636,7 @@ Transaction 1─1 CategoryAssignment *─1 Category   ├ owned by Categorizatio
 - Limits (settings, not code): file size 10 MB; 50 000 rows; 100 columns; 2 000 characters in one cell; for a spreadsheet also 100 MB uncompressed, 1 000 archive entries and 20 seconds per parse. Only the first worksheet is read. A file over any limit is refused with `file_too_large` (`file_not_readable` for the time limit) and nothing is imported.
 - **The limits are measured, not believed (F2).** The uncompressed size is counted by the reader adapter while it decompresses each archive entry itself, stopping at the limit; the sizes and the sheet range a file declares are never trusted. Rows, columns and cell length are checked as cells are read, before any table of the declared size is allocated. How calamine is driven to respect this (its cell-by-cell reader rather than a whole-range load) is verified against the installed source in the Excel spec.
 - **What is and is not contained (F2).** A parser that panics is contained: the request fails with `file_not_readable` and the process keeps answering — the release profile keeps `panic = "unwind"`, and a test fails if that changes. A parse that exceeds the time limit fails the request the same way; its thread cannot be stopped and ends when the parser returns or the process is restarted. Memory exhaustion and stack overflow are **not** contained in the MVP: the operating system ends the process, the interface says that the application stopped and that the new address must be opened, and nothing is lost because an import is all-or-nothing. Business tests: an archive that lies about its size, an oversized declared range, deeply nested XML and a file that makes the parser panic each end in `file_too_large` or `file_not_readable` with `/api/health` still answering.
-- `.xls` has no cell-by-cell reader in calamine 0.41.0: the limit of cells is given to the library (`XlsOptions.max_cells`), which checks it before it allocates (SP-005 Behavior 2).
+- `.xls` has no cell-by-cell reader in calamine 0.41.0: the limit of cells is given to the library (`XlsOptions.max_cells`), which checks it before it allocates (SP-005 Behavior 2). The parser runs on a thread with a stack of its own size, equal on every system.
 - Spreadsheets are opened for values only: macros are never loaded, formulas never calculated, external links never followed.
 
 ### 5.2 Calculations (Reporting)
@@ -648,8 +651,9 @@ For a period and an optional account, over `categorized_transaction`:
 - Fixed commitments = total of spending categories marked so; the rest is other spending.
 - Percentages shown are whole, rounded by largest remainder in the interface, and add up to 100 (SP-012 Behavior 5).
 - Evolution: each month equals the summary of that month; every month of the range is there, at zero when nothing happened (SP-013 Behavior 1).
-- Card payments without purchases = payments that left a checking account with no other side on any card account, up to 15 days before the last movement of the cards; the card is named only when there is one and there is no sign of another (SP-019 Behavior 6). Their category is the one that the starting rules for card payments point to, of kind internal transfer, or the one with the starting name.
-- Account behind = one that stopped 7 days or more before the checking accounts (for a card) or before the others (for a checking account), and is still used: less than 90 days, or a later bill without its other side, or the only checking account. The months from there on can be incomplete (SP-020 Behavior 1 and 2).
+- Card payments without purchases = payments that left a checking account with no other side on any card account, up to 15 days before the last movement of the cards; the card is named only when there is one and there is no sign of another (SP-019 Behavior 6). They are the movements of the category with the starting name and, in any other of kind internal transfer to which a starting rule for card payments points, only those that such a rule matches (SP-021 Behavior 2).
+- Account behind = one that stopped 7 days or more before the checking accounts (for a card) or before the others (for a checking account), and is still used: less than 90 days, or a later bill without its other side, or the only checking account. The months from there on can be incomplete (SP-020, last version). An account imported as recently as the others is not behind, unless a later bill proves it (SP-021 Behavior 1).
+- Month without the checking account = none of them has a movement, between two months with 5 or more (SP-021 Behavior 3).
 - Group key = normalized description with sequences of digits removed and spaces collapsed, but for a mobile number or an entity with no name after it (SP-009 Behavior 1a); calculated on read; the normalized description itself when no letter is left. A rule proposed for a group uses the rule text of a description, never the key or the name of the group: with the number removed from the middle, those are not contained in the descriptions.
 - Most repeated first = the transactions of a list in sets with the same normalized rule text and direction, the largest first; calculated on read (SP-010 Behavior 9).
 
@@ -666,7 +670,7 @@ TDD is on (red → green → refactor), starting from the acceptance criterion.
 | Contract | The running API matches `contracts/openapi.yaml` | One test compares the two; the front end's types are generated from the same file. |
 | UI (end to end) | The journeys J1–J6 and every criterion that is about what the person sees, in the real interface against the real application started for the test | Runs in the three browser engines (Chromium, Firefox, WebKit), with outbound network blocked. |
 | Accessibility | Each screen: automated WCAG 2.2 AA scan with no serious violation, plus keyboard-only passes of the main flows (S-007 AC-13) | Part of the end-to-end run. |
-| Performance | The two PRD targets with 5 000 rows and 20 000 transactions | One measured test, reported, not a gate until the targets are confirmed (A8). |
+| Performance | The two PRD targets with 5 000 rows and 20 000 transactions | Measured in the business tests and reported. From SP-022 also `pnpm --dir web measured`, one test at a time, on the delivered file and on the three machines, where a target not met fails the run. |
 
 Coverage: at least 80% of lines in the back end and in the interface, enforced by the test commands.
 

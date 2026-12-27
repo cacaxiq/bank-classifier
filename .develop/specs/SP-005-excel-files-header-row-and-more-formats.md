@@ -2,16 +2,16 @@
 id: SP-005
 title: Excel files, header row, debit and credit columns, more CSV formats
 type: feature
-status: pending          # pending | in progress | accepted
-order: 20
+status: in progress
+order: 21
 wave: 14
 depends_on: [SP-003, SP-004, SP-007, SP-011]
 story: S-002
 owners: [dev-backend, dev-frontend, infra]
 priority: 3
 estimate: L
-change:
-version: 10
+change: C-023
+version: 11
 external:
 date: 2026-12-26
 ---
@@ -38,9 +38,9 @@ Read [[architecture]] sections 5.1, 7.4 (SR-5, SR-7), 9.3 (R6, R7, R19), 10.1 an
 
 **1. What the file is** (content, not extension): zip signature → `xlsx`; old-Office signature → `xls`; otherwise the steps of SP-003 Behavior 2 → `csv`. A zip that is not a workbook, any other binary, or a text whose first character is `<` (a web page or XML with the name of an Excel file): `422 file_type_not_accepted`.
 
-**2. Spreadsheet limits — measured, not believed.** Before the parser sees an `.xlsx`, the adapter walks the archive with the `zip` crate: more than 1 000 entries → `413 file_too_large`; each entry is decompressed through a counting reader and the total stops at 100 MB uncompressed → `file_too_large`, whatever sizes the archive declares. Only the first worksheet that is visible is read. Rows (50 000), columns (100) and cell length (2 000) are enforced as cells are read, before any table of the declared range is allocated — use calamine's cell-by-cell reader, which 0.41.0 has for `.xlsx` (`worksheet_cells_reader`, read in its source on 2026-12-27). For `.xls` it has none: every sheet is loaded when the file is opened. There, `XlsOptions.max_cells` is set to 5 000 000 (50 000 rows of 100 columns): it is checked before each sheet is allocated and counts empty cells and all sheets, formulas too. Past it: `file_too_large`; the limits of rows, columns and length are checked on the sheet read. The parse runs on a blocking thread with a 20-second limit: past it the request fails with `422 file_not_readable`. A panic inside the parser is caught and becomes `file_not_readable`; the process keeps answering. The release profile must still say `panic = "unwind"` (a test reads the manifest). Memory exhaustion and stack overflow are not contained in the MVP (architecture §5.1): say so in the delivery notes if a test file reaches them. Measure and report the peak memory of a file at every limit, CSV and `.xlsx`: a CSV of 49 000 rejected rows took the process to 827 MB in cycle 03.
+**2. Spreadsheet limits — measured, not believed.** Before the parser sees an `.xlsx`, the adapter walks the archive with the `zip` crate: more than 1 000 entries → `413 file_too_large`; each entry is decompressed through a counting reader and the total stops at 100 MB uncompressed → `file_too_large`, whatever sizes the archive declares. Only the first worksheet that is visible is read. Rows (50 000), columns (100) and cell length (2 000) are enforced as cells are read, before any table of the declared range is allocated — use calamine's cell-by-cell reader, which 0.41.0 has for `.xlsx` (`worksheet_cells_reader`, read in its source on 2026-12-27). For `.xls` it has none: every sheet is loaded when the file is opened. There, `XlsOptions.max_cells` is set to 5 000 000 (50 000 rows of 100 columns): it is checked before each sheet is allocated and counts empty cells and all sheets, formulas too. Past it: `file_too_large`; the limits of rows, columns and length are checked on the sheet read. The parse runs on a blocking thread with a 20-second limit: past it the request fails with `422 file_not_readable`. A panic inside the parser is caught and becomes `file_not_readable`; the process keeps answering. The thread of the parse has a stack of a size written in the code, the same on every system, because the default is not. The limit of time is a setting, so that its test does not wait 20 seconds nor depend on the speed of the machine. The release profile must still say `panic = "unwind"` (a test reads the manifest). Memory exhaustion and stack overflow are not contained in the MVP (architecture §5.1): say so in the delivery notes if a test file reaches them. Measure and report the peak memory of a file at every limit, CSV and `.xlsx`: a CSV of 49 000 rejected rows took the process to 827 MB in cycle 03.
 
-**3. Cells become text or values, never actions.** Macros are never loaded, formulas never calculated, external links never followed, nothing is fetched. A text cell is its text, including text that starts with `=`, `+`, `-` or `@`. A number cell used as an amount: its shortest round-trip decimal text is parsed by the amount parser; when it has more than two decimals it is rounded to cents only if it is within 0,000001 of a cent value, otherwise `amount_unreadable`. A date cell is its date (time of day dropped), read with calamine's own `ExcelDateTime::to_ymd_hms_milli`, which needs neither its `dates` feature nor `chrono`. Empty, boolean and error cells are empty text. **Formula cells:** the value stored in the file for the cell is used when there is one; without a stored value the cell is empty; the formula's own text is never shown or imported, and never evaluated. A row left without a date or an amount for that reason is rejected like any other unreadable row — `date_unreadable` or `amount_unreadable`, listed with its row number — and never dropped silently.
+**3. Cells become text or values, never actions.** Macros are never loaded, formulas never calculated, external links never followed, nothing is fetched. A text cell is its text, including text that starts with `=`, `+`, `-` or `@`. A number cell used as an amount: its shortest round-trip decimal text is parsed by the amount parser; when it has more than two decimals it is rounded to cents only if it is within 0,000001 of a cent value, otherwise `amount_unreadable`. A date cell is its date (time of day dropped), read with calamine's own `ExcelDateTime::to_ymd_hms_milli`, which needs neither its `dates` feature nor `chrono`, also in a workbook that counts from 1904, as old ones made on a Mac do. Empty, boolean and error cells are empty text. **Formula cells:** the value stored in the file for the cell is used when there is one; without a stored value the cell is empty; the formula's own text is never shown or imported, and never evaluated. A row left without a date or an amount for that reason is rejected like any other unreadable row — `date_unreadable` or `amount_unreadable`, listed with its row number — and never dropped silently.
 
 **4. Header row.** The table is found and the mapping proposed by the functions of SP-003 Behavior 4, over the cells of a spreadsheet as over the fields of a CSV. New here: the person can choose another row.
 - The preview also returns `header_candidates`: up to 20 entries, each with its row number and its cells as text, for the candidate lines of SP-003 (at least three non-empty cells among the first 50 lines with content). **In these cells every digit is replaced by "•"**, and a line that looks like a movement or that has a cell with four or more digits (Behavior 4a) is not in the list; lines with one or two filled cells — where files keep the title, the holder, the account number and the balances — are not in the list at all, so S-001/AC-14 keeps holding.
@@ -90,26 +90,27 @@ Read [[architecture]] sections 5.1, 7.4 (SR-5, SR-7), 9.3 (R6, R7, R19), 10.1 an
 - **SP-005/TC-9** — Given an account whose last import used debit and credit columns below a header row she chose, When another file with the same columns is uploaded, with the header on another line, Then no mapping is asked and the signs are right; given a file without the column "Crédito", Then `layout_changed` is true and nothing is imported; given debit and credit columns with `positive_is_spending: true`, Then the answer is `mapping_invalid`.
 - **SP-005/TC-10** — Given the line `Titular;<invented name>;Euro` right above the first movement, When she imports with it as the header and then deletes the import, Then the invented name was never in the store nor in the log, and the answer said that the columns are not kept; given the header `Data;Coisa;Quanto`, Then the mapping is remembered.
 - **SP-005/TC-11** — Given a web page saved with the name `extrato.xls`, When it is uploaded, Then nothing is read and the message says how to save it as `.xlsx`; and the guide says the same, and that CSV is the format tried with real files.
+- **SP-005/TC-12** — Given an `.xlsx` with 5 000 movements, When it is imported beside 20 000, Then it takes under 10 seconds; given one with 50 000 rows, Then it is read within the limit of time (both measured and reported, in the build that is delivered); given a workbook that counts its dates from 1904, Then the dates are those that Excel shows.
 
 ## Contracts and data
 
+- Written by [[T-086-contract-of-cycle-10]] (SP-021), before this spec starts.
 - `ImportPreview.readable_row_count`, of the whole file, present with `interpreted_rows`; problem codes `header_missing` and `debit_credit_columns` (422).
 - `ImportPreview.file_kind` gains `xlsx`, `xls`; `ImportPreview.header_candidates`; `StatementUpload.header_row`; `column-names.pt-PT.json` gains the lists of debit and credit names; `ColumnMapping.amount_mode: debit_credit` with `debit_column`, `credit_column`; reject reason `debit_and_credit_both_filled`.
 - Second adapter of `StatementReader` (spreadsheets, calamine). Settings for the new limits.
 
 ## Tasks
 
-1. At the same time: [[T-051-header-and-rows-read-without-loss]] — dev-backend · [[T-015-spreadsheet-reader-with-measured-limits]] — dev-backend
+1. At the same time: [[T-051-header-and-rows-read-without-loss]] — dev-backend, after T-086 · [[T-015-spreadsheet-reader-with-measured-limits]] — another dev-backend, needs nothing · [[T-017-import-screen-excel-header-row-and-amount-mode]] — dev-frontend, after T-086
 2. [[T-016-header-row-debit-credit-and-csv-format-detection]] — dev-backend
-3. [[T-017-import-screen-excel-header-row-and-amount-mode]] — dev-frontend
-4. [[T-085-guide-for-excel-and-groups]] — infra
+3. [[T-085-guide-for-excel-and-groups]] — infra
 
 ## Tests
 
 - Unit: separator detection; number cell to cents; debit/credit rules; header candidates (at least three non-empty cells, digits masked, an invented account number above the header never present in the answer).
-- Business: AC-1 (`.xlsx` built with rust_xlsxwriter; `.xls` from `tests/fixtures`), AC-2, AC-3, AC-8 (four synthetic files), AC-9 (workbook with a macro part, a formula cell and an external link; the test asserts no outbound connection is attempted and the `=` text arrives as text; formula cells with a stored value in the amount column are imported with that value; a formula cell without one in the date column and another in the amount column give rejected rows with their reasons; the formula text appears in no answer), TC-1 to TC-11.
-- UI: Excel upload, header-row choice, debit/credit mapping, the messages of TC-4, TC-7 and TC-8, in three engines.
-- Accessibility: axe on the changed step; the new controls by keyboard, with labels.
+- Business: AC-1 (`.xlsx` built with rust_xlsxwriter; `.xls` from `tests/fixtures`), AC-2, AC-3, AC-8 (four synthetic files), AC-9 (workbook with a macro part, a formula cell and an external link; the test asserts no outbound connection is attempted and the `=` text arrives as text; formula cells with a stored value in the amount column are imported with that value; a formula cell without one in the date column and another in the amount column give rejected rows with their reasons; the formula text appears in no answer), TC-1 to TC-12.
+- UI: Excel upload, header-row choice, debit/credit mapping, the messages of TC-4, TC-7 and TC-8, in three engines, on Linux and on the machines of [[SP-017-a-program-the-owner-can-open]]: a fixture is read as bytes, and no test counts on `/`, on the end of a line or on the speed of the machine.
+- Accessibility: axe on the changed step, light and dark, 1280 and 320 px; the new controls by keyboard, with labels.
 
 ## Depends on
 
@@ -154,3 +155,5 @@ When a real file arrives and is not read: its structure goes to [[bank-export-fo
 - **Version 9 — 2026-12-27.** What changed: order 19, wave 11, still the last; Behavior 5b and TC-10, the rest of security C10 and C16 of cycle 07 (names without digits). Low: it needs a wrong header and a choice of its columns, and it does not happen with the files of the owner. Tasks updated: T-051, T-016. Change record: to be opened by the orchestrator. The spec had not started.
 
 - **Version 10 — 2026-12-27.** What changed: order 20, wave 14 (cycle 10); what is built on invented files and what waits is written down, and nothing of the stories is left out; the limit for `.xls` comes from `XlsOptions.max_cells`, because calamine has no cell-by-cell reader for it (its source was read), so the blocker foreseen in Behavior 2 does not exist; a web page named `.xls` is refused with the way out; a hidden first sheet is not read. TC-11 new. The alternative, to refuse `.xls` until a real one is seen, would leave part of S-002/AC-1 undone. Tasks: T-085 new; T-015, T-016, T-017, T-051 updated. Change record: to be opened by the orchestrator. The spec had not started.
+
+- **Version 11 — 2026-12-27.** What changed: ready to build. Order 21, in cycle 10, the last; the contract is written by T-086 instead of by T-051, so that the screen starts with the readings; the size of the stack and the limit of time do not depend on the system; dates counted from 1904; TC-12, because PRD §6 asks it of a file and not only of a CSV; both themes and the systems where the tests run. Where the open findings are closed: board 16 in 4c (TC-3), board 18 in 4a and 4b (TC-4, TC-6), board 20 and security C10 in 4a and 5b (TC-5, TC-10), board 22 in 4a and 5 (TC-4, TC-7). No story criterion changed. Tasks updated: T-015, T-016, T-017, T-051, T-085. Change record: to be opened by the orchestrator. The spec had not started.

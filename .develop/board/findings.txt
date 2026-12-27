@@ -13,13 +13,13 @@
 13|closed|security|architect|low|SP-002|font-src missing from the architecture and ADR 0007
 14|closed|qa|po|medium|SP-002|After the program stops, the page repeats an error that restarting does not solve
 15|closed|qa|architect|medium|SP-002|A damaged data file shows a code instead of an explanation
-16|open|reviewer|architect|medium|SP-003|An unquoted separator in a description plus an empty last cell reads a wrong amount
+16|closed|reviewer|architect|medium|SP-003|An unquoted separator in a description plus an empty last cell reads a wrong amount
 17|closed|reviewer|architect|medium|SP-003|A card statement imported before SP-011 enters with the signs reversed and cannot be deleted
-18|open|reviewer|architect|low|SP-003|A file without a header loses its first row; ambiguous column names
+18|closed|reviewer|architect|low|SP-003|A file without a header loses its first row; ambiguous column names
 19|closed|security|infra|low|SP-003|The scan's exception for the board page is wider than needed
-20|open|security|architect|low|SP-003|With unknown headers the account line can appear in the preview
+20|closed|security|architect|low|SP-003|With unknown headers the account line can appear in the preview
 21|closed|qa|architect|medium|SP-003|Importing the same file twice doubles everything without a warning
-22|open|qa|architect|medium|SP-003|Without a header the first row is lost; a Débito column alone reads as money in
+22|closed|qa|architect|medium|SP-003|Without a header the first row is lost; a Débito column alone reads as money in
 23|closed|reviewer|dev-frontend|low|SP-004|The import screen sends the warning state instead of the person's confirmation
 24|closed|reviewer|dev-backend|low|SP-004|No test guards the order of rows that tie
 25|closed|reviewer|architect|low|SP-007|The same file read by another date column adds rows twice
@@ -72,6 +72,6 @@
 72|closed|qa|dev-backend|medium|SP-020|A replaced card leaves earlier months marked for ever
 73|closed|qa|dev-backend|medium|SP-008|Joining two categories deletes the rules of one
 74|closed|qa|dev-frontend|medium|SP-008|Deleting the card-payment category does not say that the card counts twice
-75|open|reviewer|dev-backend|low|SP-008|Joining card payments into own transfers makes a false note of bills
-76|open|security|dev-database|low|SP-014|When the store file is itself a link, its journal is looked for in the wrong folder
-77|open|qa|dev-backend|medium|SP-020|A card file that ends weeks before is not told when an unmatched bill shows it
+75|closed|reviewer|dev-backend|low|SP-008|Joining card payments into own transfers makes a false note of bills
+76|closed|security|dev-database|low|SP-014|When the store file is itself a link, its journal is looked for in the wrong folder
+77|closed|qa|dev-backend|medium|SP-020|A card file that ends weeks before is not told when an unmatched bill shows it
