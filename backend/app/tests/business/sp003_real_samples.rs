@@ -1,6 +1,6 @@
 //! Optional: the private exports in `BANK_CLASSIFIER_SAMPLES_DIR`, read by
 //! the product into a temporary store (SP-003, SP-004, SP-006, SP-010, SP-011,
-//! SP-012, SP-013 and SP-016, "Tests").
+//! SP-009, SP-012, SP-013 and SP-016, "Tests").
 //!
 //! Nothing of a file is ever printed: a message has the position of the file
 //! in the folder, line numbers and counts. For the same reason every check is
@@ -13,6 +13,7 @@ use std::process::Stdio;
 use axum::http::StatusCode;
 use axum_test::multipart::{MultipartForm, Part};
 use bank_classifier::testing::read_lines;
+use bank_classifier_core::shared::normalize;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 
@@ -525,6 +526,31 @@ fn check_the_reports(checking: &[(usize, Vec<u8>)], cards: &[(usize, Vec<u8>)]) 
             let holds = names.iter().all(|name| point[name] == summary[name]);
             assert!(holds, "scope {position}, point {index}: not its month");
         }
+        for direction in ["out", "in"] {
+            let of_direction = format!("direction={direction}{account}");
+            let mut groups: Vec<Value> = Vec::new();
+            loop {
+                let offset = groups.len();
+                let page = get(&format!(
+                    "/api/reports/groups?limit=200&offset={offset}&{of_direction}"
+                ));
+                let items = page["items"].as_array().cloned().unwrap_or_default();
+                if items.is_empty() {
+                    assert!(number(&page["total_count"]) == groups.len() as i64);
+                    break;
+                }
+                groups.extend(items);
+            }
+            let lists: Vec<_> = groups
+                .iter()
+                .map(|group| {
+                    let id = group["group_id"].as_str().unwrap_or_default();
+                    everything_of(&format!("group_id={id}&counted_as=counted&{of_direction}"))
+                })
+                .collect();
+            let counted = everything_of(&format!("counted_as=counted&{of_direction}"));
+            check_the_groups(position, direction, &groups, &lists, &counted);
+        }
         let behind = evolution["accounts_behind"].as_array().cloned();
         say_who_is_behind(position, &behind.unwrap_or_default(), &points, &movements);
         say_what_is_before_a_card(position, &evolution, &points, &movements);
@@ -536,6 +562,95 @@ fn check_the_reports(checking: &[(usize, Vec<u8>)], cards: &[(usize, Vec<u8>)]) 
             points.len()
         );
     }
+}
+
+/// S-006/AC-1 to AC-6 on the real files: every group is its list to the cent,
+/// and every movement that counts is in exactly one. Says how many places there
+/// are, before and after SP-009, Behavior 1a, how well a rule from a group fits
+/// it, and how many groups may be the same place written in two ways. Counts
+/// only: no name, no text and no amount.
+fn check_the_groups(
+    position: usize,
+    direction: &str,
+    groups: &[Value],
+    lists: &[Vec<Value>],
+    counted: &[Value],
+) {
+    let number = |value: &Value| value.as_i64().unwrap_or(i64::MIN);
+    let text = |value: &Value| normalize(value.as_str().unwrap_or_default());
+    let mut seen = HashSet::new();
+    let mut before = u64::MAX;
+    for (group, list) in groups.iter().zip(lists) {
+        let sum: i64 = list.iter().map(|one| number(&one["amount_cents"])).sum();
+        let holds = number(&group["total_cents"]) == sum.abs()
+            && number(&group["transaction_count"]) == list.len() as i64
+            && list.iter().all(|one| seen.insert(one["id"].to_string()));
+        assert!(holds, "scope {position}, {direction}: a group");
+        let total = group["total_cents"].as_u64().unwrap_or(u64::MAX);
+        assert!(total <= before, "scope {position}, {direction}: the order");
+        before = total;
+    }
+    assert!(seen.len() == counted.len(), "scope {position}: a movement");
+
+    // As the key was in cycle 09: only the digits out.
+    let letters = |value: &Value| -> String {
+        let left = text(value).replace(|one: char| one.is_ascii_digit(), "");
+        left.split_whitespace().collect::<Vec<_>>().join(" ")
+    };
+    let has_letter = |key: &str| key.chars().any(char::is_alphabetic);
+    let old: HashSet<_> = counted
+        .iter()
+        .map(|one| match letters(&one["description"]) {
+            key if has_letter(&key) => key,
+            _ => text(&one["description"]),
+        })
+        .collect();
+    let by_number = groups.iter().filter(|group| {
+        let name = group["name"].as_str().unwrap_or_default();
+        name.chars().any(|one| one.is_ascii_digit())
+    });
+    let repeated = || lists.iter().filter(|list| list.len() > 1);
+    let in_repeated: usize = repeated().map(Vec::len).sum();
+    // The rule of a group looks for its text in each description.
+    let takes = |group: &Value, list: &[Value]| {
+        let rule = text(&group["rule_text"]);
+        list.iter()
+            .filter(|one| text(&one["description"]).contains(&rule))
+            .count()
+    };
+    let pairs = || groups.iter().zip(lists);
+    let whole = pairs()
+        .filter(|(group, list)| takes(group, list) == list.len())
+        .count();
+    let more = pairs()
+        .filter(|(group, list)| takes(group, counted) > takes(group, list))
+        .count();
+    // The same place, as far as a script can tell: another group proposes the
+    // same rule; or its name goes on where the one of this group ends.
+    let others = |index: usize| (0..groups.len()).filter(move |other| *other != index);
+    let same_rule = (0..groups.len())
+        .filter(|index| {
+            let rule = text(&groups[*index]["rule_text"]);
+            others(*index).any(|other| text(&groups[other]["rule_text"]) == rule)
+        })
+        .count();
+    let longer = (0..groups.len())
+        .filter(|index| {
+            let name = format!("{} ", letters(&groups[*index]["name"]));
+            others(*index).any(|other| letters(&groups[other]["name"]).starts_with(&name))
+        })
+        .count();
+    println!(
+        "SP-009, scope {position}, money {direction}: {} groups ({} before, {} told by a number) \
+         of {} movements, each equal to its list; {} of them, with {in_repeated} movements, have \
+         two or more; the rule of {whole} takes all of its group and that of {more} something \
+         else too; {same_rule} propose the rule of another one, {longer} begin as another one",
+        groups.len(),
+        old.len(),
+        by_number.count(),
+        counted.len(),
+        repeated().count(),
+    );
 }
 
 /// How many months are marked because the only card begins later: those before

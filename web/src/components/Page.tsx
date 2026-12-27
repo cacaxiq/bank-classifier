@@ -5,22 +5,30 @@ import { Azulejo } from './Azulejo';
 /** One screen inside the shell: its only first-level heading and its content. */
 export function Page({
   heading,
+  headingRef,
+  title,
   lede,
   actions,
   children,
 }: {
   heading: string;
-  lede?: string;
+  /** Given when the heading takes the focus. */
+  headingRef?: Ref<HTMLHeadingElement>;
+  /** For the tab, when the heading comes from a file: the browser keeps the titles of the pages visited. */
+  title?: string;
+  lede?: ReactNode;
   /** The main action of the screen, when it is not inside the content. */
   actions?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div className="page">
-      <title>{`${heading} · ${messages.product.name}`}</title>
+      <title>{`${title ?? heading} · ${messages.product.name}`}</title>
       <div className="page__head">
         <div className="page__title">
-          <h1>{heading}</h1>
+          <h1 ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
+            {title === undefined ? heading : <bdi>{heading}</bdi>}
+          </h1>
           {lede && <p className="page__lede">{lede}</p>}
         </div>
         {actions}

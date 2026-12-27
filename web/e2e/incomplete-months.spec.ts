@@ -87,6 +87,8 @@ const incomplete = (page: Page) =>
   main(page)
     .locator('.months__drawing .months__mark--out')
     .evaluateAll((marks) => marks.map((mark) => mark.classList.contains('months__mark--partial')));
+/** The last bill of the statement she forgot proves that it is missing (SP-021). */
+const LAST_BILL = '05/08/2025';
 const inEvolution = 'O cartão «Cartão CGD» só tem movimentos até 30/05/2025: podem faltar as compras daí em diante.';
 const inReport = 'O cartão «Cartão CGD» só tem movimentos até 30/05/2025: podem faltar compras deste mês.';
 const importCard = (page: Page) => page.getByRole('link', { name: `Importar ficheiro para «${CARD}»`, exact: true });
@@ -120,7 +122,7 @@ test('SP-020/TC-1, TC-5, TC-6, TC-7: a card that stopped is told in both screens
 
   // What if nothing is missing: one press away, by keyboard too.
   const question = main(page).getByText(evolution.behind.nothingMissing.question);
-  const answer = main(page).getByText(evolution.behind.nothingMissing.credit_card);
+  const answer = main(page).getByText(evolution.behind.nothingMissing.proven.replace('{date}', LAST_BILL));
   await expect(answer).toBeHidden();
   await select(page, evolution.category).focus();
   await tabTo(page, importCard(page));
@@ -257,4 +259,85 @@ test('QA 3: a card replaced by another marks nothing before the new one begins',
   expect(await incomplete(page)).toEqual(Array.from({ length: 8 }, () => false));
   await expect(main(page).getByText(/só tem movimentos até/)).toHaveCount(0);
   await expect(main(page).getByText(/^(Cartão desde|Início de cada cartão)/)).toHaveCount(0);
+});
+
+test('SP-021/TC-1, TC-3: a card file that is old, imported on the same day: a bill that nothing answers tells it, and only the right file ends it @a11y', async ({
+  importing: page,
+  createAccount,
+}) => {
+  test.setTimeout(120_000);
+  await createAccount({ name: CARD, type: 'credit_card' });
+  await page.reload();
+  const until27 = [
+    bought(7, '27'),
+    ...[7, 6, 5, 4].flatMap((month) => [
+      ...['20', '15', '12', '07'].map((date) => bought(month, date)),
+      settled(month),
+    ]),
+  ];
+  const august = [bought(8, '31'), bought(8, '15'), settled(8)];
+  await importInto(page, CARD, 'cartao.csv', cardExport(until27), until27.length);
+  await importInto(page, CHECKING, 'ordem.csv', bankExport(ORDER), ORDER.length);
+  const { nothingMissing, unmatchedPayment } = evolution.behind;
+  const filled = (text: string) => text.replace('{date}', LAST_BILL);
+  const upTo = 'O cartão «Cartão CGD» só tem movimentos até 27/07/2025: ';
+  const said = `${upTo}podem faltar as compras daí em diante. ${filled(unmatchedPayment)}`;
+  const expectTold = async () => {
+    await goTo(page, evolution.title);
+    await expect(main(page).getByText(said, { exact: true })).toBeVisible();
+    expect((await names(table(page)))[0]).toBe('agosto de 2025 sem compras do cartão');
+    expect((await incomplete(page)).at(-1)).toBe(true);
+  };
+  await expectTold();
+  await main(page).getByText(nothingMissing.question).click();
+  await expect(main(page).getByText(filled(nothingMissing.proven), { exact: true })).toBeVisible();
+  // No advice that does not work.
+  await expect(main(page).getByText(/Importe outra vez/)).toHaveCount(0);
+  await inEveryLook(page, () => expect(main(page).getByText(filled(nothingMissing.proven))).toBeVisible());
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  await goTo(page, report.title);
+  const inMonth = `${upTo}podem faltar compras deste mês. ${filled(unmatchedPayment)}`;
+  for (const [name, told] of [['julho de 2025', 0], ['agosto de 2025', 1]] as const) {
+    await select(page, report.month).selectOption({ label: name });
+    await expect(main(page).getByRole('status').filter({ hasText: `Relatório de ${name}` })).toBeAttached();
+    await expect(main(page).getByText(inMonth, { exact: true })).toHaveCount(told);
+  }
+  await inEveryLook(page, () => expect(main(page).getByText(inMonth, { exact: true })).toBeVisible());
+  await page.setViewportSize({ width: 1280, height: 800 });
+
+  // TC-3: the same file again changes nothing; the right one ends it.
+  await goTo(page, evolution.title);
+  await importCard(page).click();
+  await read(page, inMemory('cartao.csv', cardExport(until27)));
+  await button(page, columnsCopy.submit).click();
+  await expectResult(page, resultCopy.nothingNew);
+  await expectTold();
+  await importCard(page).click();
+  await importHere(page, 'cartao-agosto.csv', cardExport(august), august.length);
+  await goTo(page, evolution.title);
+  await expect(table(page).locator('tbody tr')).toHaveCount(8);
+  expect((await names(table(page)))[0]).toBe('agosto de 2025');
+  await expect(main(page).getByText(/só tem movimentos até/)).toHaveCount(0);
+});
+
+test('SP-021/TC-5: a month of the checking account forgotten in the middle is drawn as incomplete, without a sentence @a11y', async ({
+  importing: page,
+  createAccount,
+}) => {
+  test.setTimeout(120_000);
+  await createAccount({ name: CARD, type: 'credit_card' });
+  await page.reload();
+  const five = (month: number) => ['27', '20', '13', '06', '01'].map((date): Row => [day(month, date), `COMPRA INVENTADA ${date}`, '-12.00']);
+  const checking = [...five(6), ...five(4)];
+  const card = [6, 5, 4].flatMap((month) => [bought(month, '28'), bought(month, '15'), bought(month, '02')]);
+  await importInto(page, CHECKING, 'ordem.csv', bankExport(checking), checking.length);
+  await importInto(page, CARD, 'cartao.csv', cardExport(card), card.length);
+  await goTo(page, evolution.title);
+  await expect(table(page).locator('tbody tr')).toHaveCount(3);
+  expect((await names(table(page)))[1]).toBe('maio de 2025 sem movimentos da conta à ordem');
+  expect((await incomplete(page))[1]).toBe(true);
+  await expect(main(page).getByText(evolution.partial.mark)).toBeVisible();
+  await expect(main(page).getByText(/só tem movimentos até/)).toHaveCount(0);
+  await inEveryLook(page, () => expect(main(page).getByText(evolution.partial.withoutAnyChecking).last()).toBeVisible());
 });

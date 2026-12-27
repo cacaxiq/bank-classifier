@@ -5,6 +5,7 @@
 //! temporary folder and refuses anything else.
 
 pub mod statements;
+pub mod workbooks;
 
 use std::io;
 use std::net::{Ipv4Addr, TcpListener};
@@ -14,7 +15,7 @@ use std::process::{Command, ExitCode};
 use axum::Router;
 use bank_classifier_core::importing::StatementReader;
 
-use crate::importing::csv_reader::CsvReader;
+use crate::importing::file_reader::reader_of;
 use crate::platform::settings::{
     default_data_dir, Platform, Settings, StatementLimits, DATA_DIR_VARIABLE,
 };
@@ -125,10 +126,10 @@ pub fn assert_temporary(folder: &Path) {
 }
 
 /// The lines with content of a statement file, each with its line number, as
-/// the reader of the product gives them.
+/// the reader of the product gives them, a text cut at each `;`.
 pub fn read_lines(file: &[u8]) -> Option<Vec<(u32, Vec<String>)>> {
-    let limits = StatementLimits::default();
-    let lines = CsvReader { limits }.read(file).ok()?;
+    let reader = reader_of(file, StatementLimits::default());
+    let lines = reader.read(file).ok()?.next()?.ok()?;
     Some(
         lines
             .into_iter()

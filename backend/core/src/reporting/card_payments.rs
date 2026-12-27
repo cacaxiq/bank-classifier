@@ -6,19 +6,45 @@ use time::{Date, Duration};
 
 use super::accounts_behind::Account;
 use super::SummaryFilter;
+use crate::categorization::CardPaymentCategory;
 use crate::shared::{Money, Month};
 
 /// The two sides of a payment are booked on different days: up to 13 apart in
 /// the files seen (SP-011, Behavior 4).
-const DAYS_APART: i64 = 15;
+pub(super) const DAYS_APART: Duration = Duration::days(15);
 
-/// A movement in a category of the payments of a card.
+/// One side of a payment of a card.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CardPayment {
     pub account_id: String,
     pub is_on_card: bool,
     pub movement_date: Date,
     pub amount: Money,
+}
+
+/// A movement in a category that has payments of a card.
+#[derive(Clone, PartialEq, Eq)]
+pub struct TransferFound {
+    pub category_id: String,
+    pub description: String,
+    /// What it is, if it is one.
+    pub payment: CardPayment,
+}
+
+/// Those that are payments of a card. What is on a card can only answer one
+/// that left a checking account, never ask for an answer, so there it is taken
+/// whatever it says.
+pub(super) fn payments_among(
+    found: Vec<TransferFound>,
+    categories: &[CardPaymentCategory],
+) -> Vec<CardPayment> {
+    let is_payment = |one: &TransferFound| {
+        let mut categories = categories.iter();
+        let category = categories.find(|category| category.category_id == one.category_id);
+        one.payment.is_on_card || category.is_some_and(|it| it.is_payment(&one.description))
+    };
+    let payments = found.into_iter().filter(is_payment);
+    payments.map(|one| one.payment).collect()
 }
 
 /// The card that the payments are of.
@@ -102,7 +128,7 @@ pub(super) fn is_due(cards: &[&Account]) -> impl Fn(&Date) -> bool {
     let latest_last = dates().map(|(_, last)| last).max();
     move |date| {
         latest_first.is_some_and(|first| *date < first)
-            || latest_last.is_some_and(|last| last - *date >= Duration::days(DAYS_APART))
+            || latest_last.is_some_and(|last| last - *date >= DAYS_APART)
     }
 }
 
@@ -125,10 +151,10 @@ pub(super) fn without_other_side(payments: &[CardPayment]) -> Vec<&CardPayment> 
         (made.amount == received.amount.inverted())
             .then(|| made.movement_date - received.movement_date)
     };
-    let days = Duration::days(DAYS_APART);
     received.retain(|received| {
         let after = made.iter().position(|made| {
-            apart(made, received).is_some_and(|apart| (Duration::ZERO..=days).contains(&apart))
+            apart(made, received)
+                .is_some_and(|apart| (Duration::ZERO..=DAYS_APART).contains(&apart))
         });
         match after {
             Some(index) => {
@@ -140,7 +166,8 @@ pub(super) fn without_other_side(payments: &[CardPayment]) -> Vec<&CardPayment> 
     });
     for received in received {
         let before = made.iter().rposition(|made| {
-            apart(made, received).is_some_and(|apart| (-days..Duration::ZERO).contains(&apart))
+            apart(made, received)
+                .is_some_and(|apart| (-DAYS_APART..Duration::ZERO).contains(&apart))
         });
         if let Some(index) = before {
             made.remove(index);
@@ -177,6 +204,40 @@ mod tests {
             .iter()
             .map(|payment| payment.movement_date.day())
             .collect()
+    }
+
+    // SP-021, Behavior 2
+    #[test]
+    fn sp021_the_texts_limit_only_what_leaves_a_checking_account() {
+        let category = |id: &str, texts: Option<&[&str]>| CardPaymentCategory {
+            category_id: id.into(),
+            texts: texts.map(|texts| texts.iter().map(|text| text.to_string()).collect()),
+        };
+        let categories = [
+            category("bills", None),
+            category("mixed", Some(&["pagamento cartao", "no cartao"])),
+        ];
+        for (category_id, description, on_checking) in [
+            ("bills", "TRF POUPANCA", true),
+            ("mixed", "VIS Pagamento  Cartão 7", true),
+            ("mixed", "PAGO NO CARTÃO", true),
+            ("mixed", "TRF POUPANCA", false),
+            ("mixed", "PAGAMENTO", false),
+            ("another", "PAGAMENTO CARTAO", false),
+        ] {
+            for is_on_card in [false, true] {
+                let found = TransferFound {
+                    category_id: category_id.into(),
+                    description: description.into(),
+                    payment: CardPayment {
+                        is_on_card,
+                        ..paid(9)
+                    },
+                };
+                let is_taken = !payments_among(vec![found], &categories).is_empty();
+                assert_eq!(is_taken, is_on_card || on_checking, "{description}");
+            }
+        }
     }
 
     #[test]

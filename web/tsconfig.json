@@ -16,5 +16,5 @@
     "noEmit": true,
     "types": []
   },
-  "include": ["src", "e2e", "gallery", "vite.config.ts", "playwright.config.ts"]
+  "include": ["src", "e2e", "measured", "gallery", "vite.config.ts", "playwright.config.ts"]
 }

@@ -20,7 +20,10 @@ async fn sp019_without_a_movement_the_reports_are_empty() {
         (MONTHS, json!({ "months": [] })),
         (
             EVOLUTION,
-            json!({ "accounts_behind": [], "months_before_card": [], "points": [] }),
+            json!({
+                "accounts_behind": [], "months_before_card": [],
+                "months_without_checking": [], "points": []
+            }),
         ),
     ] {
         let answer = running.get(route).await;

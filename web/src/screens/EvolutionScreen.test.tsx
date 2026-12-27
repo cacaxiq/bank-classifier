@@ -22,11 +22,17 @@ function Address() {
   const { pathname, search } = useLocation();
   return <p data-testid="address">{pathname + search}</p>;
 }
-function open(address: string, rows: Row[], behind?: Parameters<typeof reportsOver>[1], accounts = ACCOUNTS) {
+function open(
+  address: string,
+  rows: Row[],
+  behind?: Parameters<typeof reportsOver>[1],
+  accounts = ACCOUNTS,
+  noChecking?: Parameters<typeof reportsOver>[3],
+) {
   answerWith({
     accounts: accounts.map((one) => ({ ...one, ...daysOf(rows, one.id) })),
     categories: REPORT_CATEGORIES,
-    reports: reportsOver(rows, behind),
+    reports: reportsOver(rows, behind, undefined, noChecking),
   });
   render(
     <MemoryRouter initialEntries={[address]}>
@@ -230,6 +236,44 @@ test('SP-020/TC-1, TC-3, TC-5: a card that stopped is told once, with its import
   await userEvent.selectOptions(await field('Conta'), 'Cartão');
   await waitFor(() => expect(sentences()).toEqual([]));
   expect((await lines(copy.months))[0]![0]).toBe('janeiro de 2026 até 24/01');
+});
+
+test('SP-021/TC-1, TC-3: a bill that proves it is told after the sentence, and no advice is given that does not work', async () => {
+  const PAID = 'Em 11/03/2026 foi paga uma conta do cartão que não está nos ficheiros que importou.';
+  const DETAIL =
+    'E se não faltar nada?O pagamento de 11/03/2026 mostra que falta um extrato do cartão. O aviso desaparece quando importar o ficheiro que o tem.';
+  const details = () => [...document.querySelectorAll('.behind details')].map(({ textContent }) => plain(textContent));
+  const proven = stoppedAt('credit_card', '2026-01-24', '2026-01', '2026-03-11');
+  open('/evolucao', STOPPED, [proven]);
+  await table(copy.months);
+  expect(sentences()).toEqual([
+    `O cartão «Cartão» só tem movimentos até 24/01/2026: podem faltar as compras daí em diante. ${PAID}`,
+  ]);
+  expect(details()).toEqual([DETAIL]);
+  cleanup();
+  // The bill cannot be given to one of two cards; a checking account goes on with its own detail.
+  const other = { ...proven, account_id: 'outro', account_name: 'Outro cartão', last_movement_date: '2026-01-30', in_doubt_from: '2026-02' };
+  open('/evolucao', STOPPED, [proven, other, stoppedAt('checking', '2026-02-14', '2026-02')]);
+  await table(copy.months);
+  expect(sentences().map((said) => said!.endsWith(PAID))).toEqual([true, true, false]);
+  expect(details().slice(0, 2)).toEqual([DETAIL, DETAIL]);
+  expect(details()[2]).toContain('desta conta');
+});
+
+test('SP-021/TC-5: a month in the middle without the checking account is there, drawn as incomplete, without a sentence', async () => {
+  // January has only what was bought with the card.
+  const rows = rowsOf(6).filter(({ month, account }) => month !== '2026-01' || account === CARD);
+  open('/evolucao', rows, [], ACCOUNTS, ['2026-01']);
+  const all = await lines(copy.months);
+  expect(all).toHaveLength(6);
+  expect(all[2]!.slice(0, 2)).toEqual(['janeiro de 2026 sem movimentos da conta à ordem', '0,00 €']);
+  expect(drawn('out')).toEqual([false, false, false, true, false, true]);
+  expect(drawn('difference')).toEqual([false, false, false, true, false, true]);
+  expect(sentences()).toEqual([]);
+  expect(document.querySelector('.evolution__missing')).toBeNull();
+  // A category of what comes in is in doubt there too.
+  await userEvent.selectOptions(await field(copy.category), 'Salário');
+  expect((await lines('Salário por mês'))[2]![0]).toBe('janeiro de 2026 sem movimentos da conta à ordem');
 });
 
 test('SP-020 Behavior 4: with a category followed, only its panel has the sentence; for income, only of checking accounts', async () => {

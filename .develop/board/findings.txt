@@ -75,3 +75,13 @@
 75|closed|reviewer|dev-backend|low|SP-008|Joining card payments into own transfers makes a false note of bills
 76|closed|security|dev-database|low|SP-014|When the store file is itself a link, its journal is looked for in the wrong folder
 77|closed|qa|dev-backend|medium|SP-020|A card file that ends weeks before is not told when an unmatched bill shows it
+78|closed|dev-backend|security|medium|SP-005|A hostile .xls of under 1 MB can take gigabytes of memory and end the program; closing it needs cfb as a direct dependency
+79|closed|dev-backend|po|low|SP-009|In 6 of 184 real groups the proposed rule does not take the whole group; the screen offers it for one of them
+80|closed|security|dev-backend|low|SP-005|C27: a tiny crafted .xlsx can take gigabytes; cap attributes, formats and sheets
+81|closed|security|team|low|SP-005|C28: accepted: a crafted .xls can end the program; no data is lost
+82|closed|security|dev-database|low|SP-021|C29: two folders linked to one store run two programs
+83|closed|qa|dev-backend|medium|SP-009|Rules made from a group: tell what stays out; better proposed text
+84|closed|qa|dev-frontend|medium|SP-005|Refusals with a way out, rows left out and other sheets told before importing
+85|closed|reviewer|dev-backend|high|SP-009|A group can propose the city or the payment method instead of the shop
+86|closed|reviewer|dev-backend|high|SP-005|A comma CSV with unquoted decimals loses the cents in silence
+87|closed|qa|dev-backend|medium|SP-009|A group with a name of three letters proposes it alone: BAR takes BARBEARIA

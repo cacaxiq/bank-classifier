@@ -551,7 +551,10 @@ test.each([
   await waitFor(() => expect(notice()).toEqual(['Esta categoria já não existe.']));
   expect(names('Despesas')).toEqual(['Habitação']);
   expect(screen.queryByRole('alertdialog')).toBeNull();
-  expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Despesas' }));
+  // The focus moves a moment after the message is drawn.
+  await waitFor(() =>
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Despesas' })),
+  );
 });
 
 test('what could not be read is asked for again with one button', async () => {

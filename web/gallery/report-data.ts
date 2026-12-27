@@ -1,6 +1,6 @@
 // A year of invented movements, and the reports of them, calculated here as the
 // application does: every figure is the sum of the same rows.
-import type { Category, CategoryTotal, Evolution, EvolutionPoint, Summary } from '../src/api/client';
+import type { Category, CategoryTotal, Evolution, EvolutionPoint, Group, GroupAsked, GroupPage, RuleInput, RulePreview, RulePreviewInput, Summary, Transaction, TransactionPage } from '../src/api/client';
 
 type Kind = Category['kind'];
 export type Row = { month: string; day: number; place: string; cents: number; category: string; kind: Kind; account: string };
@@ -154,6 +154,30 @@ function olderPayments(all: readonly Row[], rows: readonly Row[]): Summary['olde
       };
 }
 
+/** Without its numbers: what makes two rows be of the same place. */
+const placeOf = ({ place }: Pick<Row, 'place'>) => place.replace(/\d+/g, ' ').replace(/\s+/g, ' ').trim();
+const dateOf = ({ month, day }: Row) => `${month}-${String(day).padStart(2, '0')}`;
+const newestFirst = (rows: readonly Row[]) => [...rows].sort((one, other) => dateOf(other).localeCompare(dateOf(one)));
+const idOfRow = (row: Row) => idOf(`${row.place} ${dateOf(row)} ${row.account} ${row.cents}`);
+
+function groupsOf(rows: readonly Row[], direction: Transaction['direction']): Group[] {
+  const sign = direction === 'out' ? -1 : 1;
+  const counted = rows.filter(({ kind, cents }) => kind !== 'internal_transfer' && cents > 0 === (sign === 1));
+  return groupBy(counted, placeOf, sign).map(({ name, rows: own, total }) => {
+    const [newest] = newestFirst(own);
+    const same = own.every(({ category }) => category === newest!.category);
+    return {
+      group_id: idOfRow(newest!),
+      name,
+      rule_text: newest!.place.split(/\d/).at(-1)!.trim(),
+      transaction_count: own.length,
+      total_cents: total,
+      average_cents: Math.round(total / own.length),
+      ...(same ? { category_id: idOf(newest!.category), category_name: newest!.category } : {}),
+    };
+  });
+}
+
 function summaryOf(all: readonly Row[], rows: readonly Row[], accounts_behind: Behind): Summary {
   const spending = sideOf(rows, 'out');
   const fixed = -sum(spending.filter(({ category }) => FIXED.has(category)));
@@ -173,14 +197,7 @@ function summaryOf(all: readonly Row[], rows: readonly Row[], accounts_behind: B
     internal_transfers: apart(rows, 'internal_transfer'),
     uncategorized: apart(rows, 'uncategorized'),
     older_card_payments: olderPayments(all, rows),
-    top_spending_groups: groupBy(spending, ({ place }) => place, -1)
-      .slice(0, 10)
-      .map(({ name, rows: own, total }) => ({
-        group_id: idOf(`${name} ${own[0]!.month}`),
-        name,
-        transaction_count: own.length,
-        total_cents: total,
-      })),
+    top_spending_groups: groupsOf(spending, 'out').slice(0, 10),
   };
 }
 
@@ -194,10 +211,10 @@ function beforeCard(all: readonly Row[], month: string): boolean {
   return first !== undefined && (month < first.slice(0, 7) || (first.startsWith(month) && Number(first.slice(8)) >= 8));
 }
 
-function evolutionOf(all: readonly Row[], rows: readonly Row[], behind: Behind, doubt: (month: string) => boolean, query: URLSearchParams): Evolution {
+function evolutionOf(all: readonly Row[], rows: readonly Row[], behind: Behind, doubt: (month: string) => boolean, noChecking: readonly string[], query: URLSearchParams): Evolution {
   const months = [...new Set(rows.map(({ month }) => month))].sort();
   if (months.length === 0) {
-    return { accounts_behind: [], months_before_card: [], points: [] };
+    return { accounts_behind: [], months_before_card: [], months_without_checking: [], points: [] };
   }
   const to = query.get('to') ?? months.at(-1)!;
   const from = query.get('from') ?? monthAt(Math.max(at(to) - 11, at(months[0]!)));
@@ -225,24 +242,121 @@ function evolutionOf(all: readonly Row[], rows: readonly Row[], behind: Behind, 
     ...datesOf(inRange),
     accounts_behind: behindUntil(behind, to),
     months_before_card: query.get('account_id') === null ? points.map(({ month }) => month).filter(doubt) : [],
+    months_without_checking:
+      query.get('account_id') === null ? noChecking.filter((month) => month >= from && month <= to) : [],
     older_card_payments: olderPayments(all, inRange),
     points,
   };
 }
 
-/** What the reports answer over these rows. Which accounts are behind is given: the rule is of the application. */
-export const reportsOver = (all: readonly Row[], accountsBehind: Behind = [], doubt: (month: string) => boolean = (month) => beforeCard(all, month)) => (report: string, query: URLSearchParams) => {
+const within = (rows: readonly Row[], query: URLSearchParams) =>
+  rows.filter(
+    ({ month, account }) =>
+      month >= (query.get('from') ?? '') &&
+      month <= (query.get('to') ?? '9') &&
+      (query.get('account_id') === null || account === query.get('account_id')),
+  );
+
+/** The movements of a group; undefined when none of these rows has that id. */
+export const movementsOver = (all: readonly Row[], accounts: Readonly<Record<string, string>> = {}) => (query: URLSearchParams): TransactionPage | undefined => {
+  const one = all.find((row) => idOfRow(row) === query.get('group_id'));
+  if (!one) {
+    return undefined;
+  }
+  const out = query.get('direction') !== 'in';
+  const own = newestFirst(within(all, query)).filter(
+    (row) =>
+      placeOf(row) === placeOf(one) &&
+      (query.get('counted_as') !== 'counted' || row.kind !== 'internal_transfer') &&
+      row.cents < 0 === out &&
+      (query.get('category_id') === null || idOf(row.category) === query.get('category_id')),
+  );
+  const offset = Number(query.get('offset') ?? 0);
+  return {
+    items: own.slice(offset, offset + Number(query.get('limit') ?? 50)).map((row) => ({
+      id: idOfRow(row),
+      movement_date: dateOf(row),
+      description: row.place,
+      amount_cents: row.cents,
+      direction: row.cents < 0 ? 'out' : 'in',
+      account_id: row.account,
+      account_name: accounts[row.account] ?? row.account,
+      category_id: idOf(row.category),
+      category_name: row.category,
+      category_kind: row.kind,
+      import_id: 'ficheiro',
+      source: 'default',
+    })),
+    total_count: own.length,
+    sum_cents: sum(own),
+  };
+};
+
+/** What a new rule takes: what has no category and contains its text. */
+const takenBy = (rows: readonly Row[], { text, direction }: Pick<RuleInput, 'text' | 'direction'>) =>
+  rows.filter(
+    (row) =>
+      row.kind === 'uncategorized' &&
+      row.place.toUpperCase().includes(text.toUpperCase()) &&
+      (direction === 'both' || row.cents < 0 === (direction === 'out')),
+  );
+/** How many of the group it does not take; undefined when no group is asked about. */
+function leftOutOf(rows: readonly Row[], taken: readonly Row[], group: GroupAsked | undefined) {
+  const one = rows.find((row) => idOfRow(row) === group?.group_id);
+  return (
+    one &&
+    rows.filter(
+      (row) =>
+        placeOf(row) === placeOf(one) &&
+        row.kind !== 'internal_transfer' &&
+        row.cents < 0 === (group!.direction === 'out') &&
+        !taken.includes(row),
+    ).length
+  );
+}
+/** The numbers of a rule before it exists. */
+export function previewOver(rows: readonly Row[], input: RulePreviewInput): RulePreview {
+  const taken = takenBy(rows, input);
+  const places = [...new Set(taken.map(({ place }) => place))];
+  return {
+    applies_count: taken.length,
+    match_count: taken.length,
+    held_back: [],
+    examples: places.slice(0, 5).map((description) => ({ description, count: taken.filter(({ place }) => place === description).length })),
+    group_left_out_count: leftOutOf(rows, taken, input.group),
+  };
+}
+/** Gives the category of the rule to what it takes. */
+export function applyRule(rows: Row[], rule: RuleInput) {
+  const { name, kind } = REPORT_CATEGORIES.find(({ id }) => id === rule.category_id)!;
+  const taken = takenBy(rows, rule);
+  const group_left_out_count = leftOutOf(rows, taken, rule.group);
+  taken.forEach((row) => Object.assign(row, { category: name, kind }));
+  return { changed_count: taken.length, group_left_out_count };
+}
+
+/**
+ * What the reports answer over these rows. Which accounts are behind, and
+ * which months have nothing of the checking account, is given: the rules are
+ * of the application.
+ */
+export const reportsOver = (all: readonly Row[], accountsBehind: Behind = [], doubt: (month: string) => boolean = (month) => beforeCard(all, month), noChecking: readonly string[] = []) => (report: string, query: URLSearchParams) => {
   const behind = query.get('account_id') === null ? accountsBehind : [];
   const rows = all.filter(({ account }) => query.get('account_id') === null || account === query.get('account_id'));
   switch (report) {
     case 'months':
       return { months: [...new Set(rows.map(({ month }) => month))].sort().reverse() };
     case 'evolution':
-      return evolutionOf(all, rows, behind, doubt, query);
+      return evolutionOf(all, rows, behind, doubt, noChecking, query);
+    case 'groups': {
+      const all = groupsOf(within(rows, query), query.get('direction') === 'in' ? 'in' : 'out');
+      const offset = Number(query.get('offset') ?? 0);
+      return { items: all.slice(offset, offset + Number(query.get('limit') ?? 50)), total_count: all.length } satisfies GroupPage;
+    }
     default:
       return summaryOf(
         all,
-        rows.filter(({ month }) => month >= (query.get('from') ?? '') && month <= (query.get('to') ?? '9')),
+        within(rows, query),
         behindUntil(behind, query.get('to') ?? '9'),
       );
   }
@@ -270,10 +384,13 @@ export const stoppedAt = (
   account_type: 'credit_card' | 'checking',
   last_movement_date: string,
   in_doubt_from: string,
+  /** When a bill was paid that proves it. */
+  paid?: string,
 ): Behind[number] => ({
   account_id: account_type === 'credit_card' ? CARD : CHECKING,
   account_name: account_type === 'credit_card' ? 'Cartão' : 'Conta à ordem',
   account_type,
   last_movement_date,
   in_doubt_from,
+  ...(paid === undefined ? {} : { unmatched_payment_date: paid }),
 });

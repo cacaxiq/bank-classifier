@@ -1,5 +1,6 @@
 //! Correcting a category and teaching a rule (SP-006).
 
+use std::cmp::Reverse;
 use std::collections::HashMap;
 
 use thiserror::Error;
@@ -11,7 +12,10 @@ use super::assignment::{
 use super::matching::RuleMatcher;
 use super::reevaluation::{Breakdown, Example, LeftByHand, Reevaluation};
 use super::rule::{Rule, RuleDirection, RuleOrigin, RuleSummary};
-use super::rule_text::{rule_text_of, RuleText, RuleTextInvalid};
+use super::rule_text::{
+    is_name_of_shop, letters, parts_without_reference, rule_text_of, RuleText, RuleTextInvalid,
+    MIN_LETTERS_ALONE,
+};
 use super::use_cases::{CategoryRepository, RuleRepository};
 use crate::ports::{Clock, CurrentOwner, IdGenerator, StoreFailure};
 use crate::shared::{normalize, OwnerId};
@@ -213,8 +217,8 @@ impl CorrectCategory<'_> {
         if is_taken_away {
             return Ok(None);
         }
-        let text = rule_text_of(&transaction.description);
         let direction = transaction.direction.into();
+        let text = self.rule_text(&owner, &transaction.description, direction)?;
         let preview = match RuleText::new(&text) {
             Ok(text) => PreviewRule {
                 categories: self.categories,
@@ -236,6 +240,61 @@ impl CorrectCategory<'_> {
             direction,
             preview,
         }))
+    }
+}
+
+impl CorrectCategory<'_> {
+    /// The text to propose from a description. With a short number, only the
+    /// other transactions tell the name of an operation, which gives way to what
+    /// follows it, from that of a shop. When there are none, the longer part,
+    /// which will be in fewer. A name too short to be proposed alone gives the
+    /// whole description, as always.
+    fn rule_text(
+        &self,
+        owner: &OwnerId,
+        description: &str,
+        direction: RuleDirection,
+    ) -> Result<String, StoreFailure> {
+        let mut parts = parts_without_reference(description);
+        let is_short = |part: &String| letters(part) < MIN_LETTERS_ALONE;
+        if parts.first().is_none_or(is_short) {
+            return Ok(rule_text_of(description));
+        }
+        // Descriptions that differ only in digits are of the same place.
+        let place = |normalized: &str| normalized.replace(|one: char| one.is_ascii_digit(), "");
+        let its_own = place(&normalize(description));
+        // An empty text is in every description.
+        let all = self.transactions.containing(owner, "")?.into_iter();
+        let others: Vec<_> = all
+            .filter(|one| direction.fits(one.direction))
+            .map(|one| {
+                (
+                    place(&one.normalized_description),
+                    one.normalized_description,
+                )
+            })
+            .filter(|(place, _)| *place != its_own)
+            .collect();
+        let is_doubtful = is_short(&parts[1]);
+        let is_shop = is_name_of_shop(
+            &normalize(&parts[0]),
+            is_doubtful,
+            others
+                .iter()
+                .map(|(place, one)| (one.as_str(), place.as_str())),
+        );
+        let chosen = if !others.is_empty() && is_shop {
+            parts.swap_remove(0)
+        } else if is_doubtful {
+            RuleText::whole(description)
+        } else if others.is_empty() {
+            // Of equal ones, the first.
+            parts.sort_by_key(|part| Reverse(letters(part)));
+            parts.swap_remove(0)
+        } else {
+            parts.swap_remove(1)
+        };
+        Ok(chosen)
     }
 }
 

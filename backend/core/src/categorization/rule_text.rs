@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+
 use thiserror::Error;
 
 use super::rule::Rule;
@@ -46,6 +48,13 @@ impl RuleText {
         Ok(RuleText { text, normalized })
     }
 
+    /// The whole of a description, as much of it as a rule can have.
+    pub(crate) fn whole(description: &str) -> String {
+        let visible = without_invisible(description);
+        let cut: String = visible.chars().take(Rule::MAX_TEXT_LENGTH).collect();
+        cut.trim().to_string()
+    }
+
     pub fn as_str(&self) -> &str {
         &self.text
     }
@@ -80,15 +89,84 @@ pub fn rule_text_of(description: &str) -> String {
     cut.trim().to_string()
 }
 
+/// The parts of a description that could name the place when no number in it is
+/// long enough to end the name of the operation (SP-006, Behavior 1a): the
+/// words before a short number can be the operation, "COMPRA 77 LOJA AZUL", or
+/// the name of a shop with its number, "LOJA CENTRAL 12 LISBOA". Nothing when
+/// there is nothing to choose.
+pub(super) fn parts_without_reference(description: &str) -> Vec<String> {
+    let visible = without_invisible(description);
+    if is_operation_ended(&visible) {
+        return Vec::new();
+    }
+    let parts: Vec<_> = visible
+        .split(|character: char| character.is_ascii_digit())
+        .filter(|part| letters(part) >= MIN_LETTERS_OF_A_NAME)
+        .map(|part| {
+            let name = part.trim_matches(|character: char| !character.is_alphanumeric());
+            let cut: String = name.chars().take(Rule::MAX_TEXT_LENGTH).collect();
+            cut.trim().to_string()
+        })
+        .collect();
+    if parts.len() > 1 {
+        parts
+    } else {
+        Vec::new()
+    }
+}
+
 /// Fewer are a code or an abbreviation, and the name may come after.
 const MIN_LETTERS_OF_A_NAME: usize = 3;
 /// Fewer are easily found inside other words.
-const MIN_LETTERS_ALONE: usize = 4;
+pub(crate) const MIN_LETTERS_ALONE: usize = 4;
 /// Fewer can be part of a name: the number of a shop.
 const MIN_DIGITS_OF_A_REFERENCE: usize = 4;
 
-fn letters(text: &str) -> usize {
+pub(crate) fn letters(text: &str) -> usize {
     text.chars().filter(|one| one.is_alphabetic()).count()
+}
+
+/// Whether a long number tells that this part of a description is the name of
+/// the operation: it is before the number and not after it.
+pub(crate) fn is_operation(description: &str, part: &str) -> bool {
+    is_operation_ended(description) && !after_operation(description).contains(part)
+}
+
+/// Whether the words before a short number name a shop and not an operation,
+/// told from the descriptions of other places, normalized, each with its place;
+/// there is at least one. An operation is in more than a quarter of the places,
+/// or is what comes before a long number in one of them. Before a name too
+/// short to be proposed, there is doubt as soon as one other place has them.
+pub(crate) fn is_name_of_shop<'a>(
+    beginning: &str,
+    is_name_after_short: bool,
+    others: impl Iterator<Item = (&'a str, &'a str)>,
+) -> bool {
+    let (mut places, mut with_beginning) = (HashSet::new(), HashSet::new());
+    for (description, place) in others {
+        if operation_of(description) == Some(beginning) {
+            return false;
+        }
+        if description.contains(beginning) {
+            with_beginning.insert(place);
+        }
+        places.insert(place);
+    }
+    let is_in_few = with_beginning.len() * 4 <= places.len();
+    is_in_few && (!is_name_after_short || with_beginning.is_empty())
+}
+
+/// What is before the first long number, when a name comes after it.
+fn operation_of(description: &str) -> Option<&str> {
+    let after = after_operation(description);
+    let before = &description[..description.len() - after.len()];
+    let is_followed = !before.is_empty() && letters(after) >= MIN_LETTERS_OF_A_NAME;
+    is_followed.then(|| before.trim_end_matches(|one: char| !one.is_alphabetic()))
+}
+
+/// Whether the description has a number that ends the name of the operation.
+pub(crate) fn is_operation_ended(description: &str) -> bool {
+    after_operation(description).len() < description.len()
 }
 
 /// What follows the first number that is long enough for a card number, a

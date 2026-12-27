@@ -16,7 +16,7 @@ export const navigation: readonly NavigationGroup[] = [
     entries: [
       { path: '/movimentos', label: entries.transactions, icon: 'list', ready: true },
       { path: '/importar', label: entries.import, icon: 'upload', ready: true },
-      { path: '/grupos', label: entries.groups, icon: 'stack', ready: false },
+      { path: '/grupos', label: entries.groups, icon: 'stack', ready: true },
     ],
   },
   {

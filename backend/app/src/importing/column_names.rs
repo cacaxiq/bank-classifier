@@ -14,6 +14,8 @@ struct File {
     date: Vec<String>,
     description: Vec<String>,
     amount: Vec<String>,
+    debit: Vec<String>,
+    credit: Vec<String>,
 }
 
 impl ColumnNameSource for EmbeddedColumnNames {
@@ -24,6 +26,8 @@ impl ColumnNameSource for EmbeddedColumnNames {
             date: file.date,
             description: file.description,
             amount: file.amount,
+            debit: file.debit,
+            credit: file.credit,
         }
     }
 }
@@ -42,8 +46,17 @@ mod tests {
         assert_eq!(names.date.len(), 11);
         assert_eq!(names.description.len(), 4);
         assert_eq!(names.amount.len(), 4);
+        assert_eq!(names.debit.len(), 3);
+        assert_eq!(names.credit.len(), 3);
         let mut seen = HashSet::new();
-        for name in [names.date, names.description, names.amount].concat() {
+        let all = [
+            names.date,
+            names.description,
+            names.amount,
+            names.debit,
+            names.credit,
+        ];
+        for name in all.concat() {
             assert_eq!(normalize(&name), name);
             assert!(!name.ends_with(['.', ':', ')']), "{name}");
             assert_ne!(name, "data valor", "the value date is never proposed");

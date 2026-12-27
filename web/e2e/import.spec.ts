@@ -147,7 +147,8 @@ test('S-001/AC-8, SP-003/TC-6: a file that cannot be read says what to do @a11y'
   expect(sent).toEqual([]);
 
   for (const [name, content, problem] of [
-    ['imagem.csv', IMAGE, problems.file_not_readable],
+    // What Excel may open and the product does not read (SP-005/TC-11).
+    ['imagem.csv', IMAGE, `${problems.file_not_readable} ${problems.openedByExcel}`],
     ['vazio.csv', '', problems.file_not_readable],
     ['linhas.csv', 'a;b;c\n'.repeat(50_001), problems.file_too_large],
   ] as const) {
@@ -163,8 +164,10 @@ test('S-001/AC-8: columns with which nothing can be read import nothing', async 
   await read(page, save('extrato.csv', bankExport()));
   await select(page, copy.amount).selectOption('Tipo');
   await expect(reading(page).nth(1)).toContainText('Montante ilegível');
-  await button(page, copy.submit).click();
-  await expect(page.getByRole('alert')).toContainText(problems.no_readable_rows);
+  await expect(page.getByRole('status').filter({ hasText: copy.nothingReadable.title })).toContainText(
+    copy.nothingReadable.amount_unreadable,
+  );
+  await expect(button(page, copy.submit)).toBeDisabled();
   await expect(select(page, copy.amount)).toHaveValue('Tipo');
   await page.getByRole('link', { name: messages.product.name }).click();
   await expect(page.getByRole('row', { name: /Conta à ordem CGD/ }).getByRole('cell').nth(1)).toHaveText('0');

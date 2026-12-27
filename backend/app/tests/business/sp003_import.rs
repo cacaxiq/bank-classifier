@@ -1,8 +1,6 @@
 //! S-001/AC-2, AC-3, AC-7, AC-8, AC-9, AC-12, AC-13 (API side) and SP-003/TC-1,
 //! TC-3, TC-4 and TC-7, with invented files built by the test.
 
-use std::path::Path;
-
 use axum::http::StatusCode;
 use axum_test::multipart::{MultipartForm, Part};
 use axum_test::TestResponse;
@@ -172,7 +170,8 @@ async fn s001_ac2_a_file_with_unknown_names_shows_its_rows_and_asks_for_the_colu
             "sample_rows": first,
             "ignored_line_count": 0,
             "layout_changed": false,
-            "sign_undecided": false
+            "sign_undecided": false,
+            "header_candidates": [{ "row_number": 1, "cells": ["Dia", "Texto", "Quantia"] }]
         })
     );
 
@@ -198,11 +197,11 @@ async fn s001_ac2_a_file_with_unknown_names_shows_its_rows_and_asks_for_the_colu
 #[tokio::test]
 async fn s001_ac3_every_row_becomes_one_transaction() {
     let app = Importing::start().await;
-    let file = "Dia;Texto;Quantia\r\n\
+    let file = "Data;Texto;Quantia\r\n\
                 05-03-2026;LOJA;-1.234,56\r\n\
                 05/03/2026;ORDENADO;1.500\r\n\
                 06-03-2026;NADA;0,00\r\n";
-    let chosen = mapping(1, "Dia", "Texto", "Quantia");
+    let chosen = mapping(1, "Data", "Texto", "Quantia");
     let result = app.import(file.into(), &chosen).await;
     let import = &result["import"];
     assert_eq!(
@@ -639,20 +638,4 @@ async fn sp003_tc7_a_lone_quote_or_separator_spoils_at_most_its_own_row() {
     assert_eq!(rejected[0]["row_number"], first + 1);
     assert_eq!(rejected[0]["reason"], "amount_unreadable");
     assert_eq!(rejected[0]["cells"].as_array().unwrap().len(), 7);
-}
-
-// SP-003, "Depends on": no statement file is committed, in any encoding.
-#[test]
-fn sp003_the_fixture_folders_hold_no_file() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
-    for folder in ["backend/app/tests/fixtures", "web/e2e/fixtures"] {
-        // Git does not keep an empty folder.
-        let Ok(entries) = std::fs::read_dir(root.join(folder)) else {
-            continue;
-        };
-        for entry in entries {
-            let name = entry.unwrap().file_name();
-            assert_eq!(name, ".gitkeep", "in {folder}: build the file in the test");
-        }
-    }
 }

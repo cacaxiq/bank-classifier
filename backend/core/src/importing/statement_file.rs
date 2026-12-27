@@ -4,18 +4,23 @@
 use time::Date;
 
 use super::account::AccountType;
-use super::mapping::{ColumnMapping, NotRemembered};
+use super::column_names::{ColumnNameSource, ColumnNames};
+use super::mapping::{AmountColumns, ColumnMapping, NotRemembered};
 use super::money_in::{is_mostly_money_in, side, sign_shown};
-use super::row::{read_rows, ColumnPositions, RejectReason, StatementRow};
-use super::statement::{StatementLine, StatementReader, StatementUnreadable};
+use super::row::{read_rows, AmountPositions, ColumnPositions, RejectReason, StatementRow};
+use super::separation::choose_reading;
+use super::statement::{SheetRead, StatementLine, StatementReader, StatementUnreadable};
 use super::table::{
-    find_table, fit_mapping, not_remembered, ColumnNameSource, StatementTable, TableRefused,
+    find_table, fit_mapping, not_remembered, reads_half_of_the_amounts, HeaderCandidate,
+    StatementTable, TableRefused,
 };
 use super::use_cases::AccountReading;
 use crate::ports::Clock;
 use crate::shared::Direction;
 
 const SAMPLE_ROWS: usize = 10;
+/// How many of the rows that would be left out are told in a preview.
+const REJECTED_ROWS_SHOWN: usize = 100;
 
 /// Why a file cannot be previewed or imported.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -29,6 +34,8 @@ pub enum StatementRefused {
     SignRequired,
     /// The mapping names a header or a column the file does not have.
     MappingInvalid,
+    /// The one amount column of the mapping is a debit or a credit column.
+    DebitCreditColumns,
     NoReadableRows,
     /// The file is mostly money in, and the person did not confirm it.
     MoneyInUnconfirmed,
@@ -77,6 +84,14 @@ pub struct StatementPreview {
     pub interpreted_rows: Option<Vec<InterpretedRow>>,
     /// Of the whole file, when a mapping applies.
     pub mostly_money_in: Option<bool>,
+    /// The lines that the person can choose as the header.
+    pub header_candidates: Vec<HeaderCandidate>,
+    /// Of the whole file, when a mapping applies.
+    pub rejected_row_count: Option<u32>,
+    /// The first of them.
+    pub rejected_rows: Option<Vec<RejectedRow>>,
+    /// Nothing for a text.
+    pub sheet: Option<SheetRead>,
 }
 
 pub struct InterpretedRow {
@@ -96,15 +111,21 @@ impl PreviewStatementFile<'_> {
         &self,
         file: &[u8],
         sent: Option<&ColumnMapping>,
+        chosen_header: Option<u32>,
         account: &AccountReading,
     ) -> Result<StatementPreview, StatementRefused> {
         let today = self.clock.now().date();
-        let lines = self.reader.read(file)?;
-        let remembered = account.remembered();
-        let fitting = remembered.and_then(|mapping| fit_mapping(&lines, mapping));
+        let names = self.column_names.column_names();
+        let lines = choose_reading(self.reader.read(file)?, &names)?;
+        let remembered = account.remembered(&names);
+        let fitting =
+            remembered.and_then(|mapping| fit_mapping(&lines, &names, mapping, chosen_header));
         let known = sent.or(fitting.as_ref());
-        let header = known.map(|mapping| mapping.header_row);
-        let table = find_table(lines, &self.column_names.column_names(), header)?;
+        let header = known.map(|mapping| mapping.header_row).or(chosen_header);
+        let table = find_table(lines, &names, header)?;
+        if let Some(sent) = sent {
+            check_amount_column(&table, &names, sent)?;
+        }
         let to_complete = match (sent, &fitting) {
             (Some(sent), _) if sent.positive_is_spending.is_none() => Some(sent.clone()),
             (_, Some(_)) => None,
@@ -117,13 +138,26 @@ impl PreviewStatementFile<'_> {
             .filter(|mapping| mapping.positive_is_spending.is_some())
             .or(proposed_mapping.as_ref());
         let sign_undecided = applied.is_some_and(|mapping| mapping.positive_is_spending.is_none());
-        let not_remembered = applied.and_then(|mapping| not_remembered(&table.header, mapping));
+        let not_remembered =
+            applied.and_then(|mapping| not_remembered(&table.header, &names, mapping));
         let readings = applied
             .map(|mapping| read_table(&table, mapping, today))
             .transpose()?
             .unwrap_or_default();
         let is_read = applied.is_some() && !sign_undecided;
         let mostly_money_in = is_read.then(|| is_mostly_money_in(readings.iter().flatten()));
+        let left_out = table.rows.iter().zip(&readings);
+        let left_out =
+            left_out.filter_map(|(line, reading)| Some((line, *reading.as_ref().err()?)));
+        // The reader accepts far fewer lines than this can hold.
+        let rejected_row_count =
+            is_read.then(|| u32::try_from(left_out.clone().count()).unwrap_or(u32::MAX));
+        let rejected_rows = is_read.then(|| {
+            let first = left_out.take(REJECTED_ROWS_SHOWN);
+            first
+                .map(|(line, reason)| RejectedRow::of(line.clone(), reason, table.columns.len()))
+                .collect()
+        });
         let shown = rows_to_show(table.rows.len(), &readings);
         let interpreted_rows = is_read.then(|| {
             shown
@@ -136,7 +170,7 @@ impl PreviewStatementFile<'_> {
         });
         let sample_rows = shown
             .iter()
-            .map(|index| cells(&table.rows[*index], table.columns.len()))
+            .map(|index| cells(table.rows[*index].clone(), table.columns.len()))
             .collect();
         Ok(StatementPreview {
             header_row: table.header_row,
@@ -144,6 +178,9 @@ impl PreviewStatementFile<'_> {
             row_count: table.rows.len(),
             ignored_line_count: table.ignored_line_count,
             interpreted_rows,
+            rejected_row_count,
+            rejected_rows,
+            sheet: self.reader.sheet(),
             mostly_money_in,
             layout_changed: remembered.is_some() && fitting.is_none(),
             remembered_mapping: fitting.or_else(|| remembered.cloned()),
@@ -151,6 +188,7 @@ impl PreviewStatementFile<'_> {
             sign_undecided,
             not_remembered,
             rows: readings.into_iter().flatten().collect(),
+            header_candidates: table.candidates,
             columns: table.columns,
         })
     }
@@ -176,6 +214,16 @@ pub struct RejectedRow {
     pub cells: Vec<String>,
 }
 
+impl RejectedRow {
+    fn of(line: StatementLine, reason: RejectReason, column_count: usize) -> Self {
+        RejectedRow {
+            number: line.number,
+            reason,
+            cells: cells(line, column_count),
+        }
+    }
+}
+
 /// The first half of an import: everything that needs no store.
 pub struct ReadStatementFile<'a> {
     pub reader: &'a dyn StatementReader,
@@ -191,19 +239,19 @@ impl ReadStatementFile<'_> {
         account: &AccountReading,
         money_in_confirmed: bool,
     ) -> Result<ReadStatement, StatementRefused> {
-        let known = sent.as_ref().or(account.remembered());
+        let names = self.column_names.column_names();
+        let known = sent.as_ref().or(account.remembered(&names));
         let known = known.ok_or(StatementRefused::MappingRequired)?;
         if known.positive_is_spending.is_none() {
             return Err(StatementRefused::SignRequired);
         }
-        let names = self.column_names.column_names();
         let today = self.clock.now().date();
-        let lines = self.reader.read(file)?;
+        let lines = choose_reading(self.reader.read(file)?, &names)?;
         let is_mapping_sent = sent.is_some();
         let fitting = if is_mapping_sent {
             Some(known.clone())
         } else {
-            fit_mapping(&lines, known)
+            fit_mapping(&lines, &names, known, None)
         };
         let Some(mapping) = fitting else {
             // A file that has no table is told as such, as in the preview.
@@ -211,16 +259,17 @@ impl ReadStatementFile<'_> {
             return Err(StatementRefused::LayoutChanged);
         };
         let table = find_table(lines, &names, Some(mapping.header_row))?;
+        check_amount_column(&table, &names, &mapping)?;
+        let readings = read_table(&table, &mapping, today)?;
         let mut rows = Vec::new();
         let mut rejected = Vec::new();
-        for (line, reading) in table.rows.iter().zip(read_table(&table, &mapping, today)?) {
+        // The lines are used up, so that a large file is not in memory twice.
+        for (line, reading) in table.rows.into_iter().zip(readings) {
             match reading {
                 Ok(row) => rows.push(row),
-                Err(reason) => rejected.push(RejectedRow {
-                    number: line.number,
-                    reason,
-                    cells: cells(line, table.columns.len()),
-                }),
+                Err(reason) => {
+                    rejected.push(RejectedRow::of(line, reason, table.columns.len()));
+                }
             }
         }
         if rows.is_empty() {
@@ -230,7 +279,7 @@ impl ReadStatementFile<'_> {
             return Err(StatementRefused::MoneyInUnconfirmed);
         }
         Ok(ReadStatement {
-            not_remembered: not_remembered(&table.header, &mapping),
+            not_remembered: not_remembered(&table.header, &names, &mapping),
             mapping,
             is_mapping_sent,
             rows,
@@ -239,18 +288,32 @@ impl ReadStatementFile<'_> {
     }
 }
 
+fn check_amount_column(
+    table: &StatementTable,
+    names: &ColumnNames,
+    mapping: &ColumnMapping,
+) -> Result<(), StatementRefused> {
+    if reads_half_of_the_amounts(&table.header, names, mapping) {
+        return Err(StatementRefused::DebitCreditColumns);
+    }
+    Ok(())
+}
+
 /// The mapping with the sign that the file shows. Banks write the purchases of
 /// a card as positive amounts or as negative ones (SP-011, Behavior 2a); in a
-/// checking account a negative amount is money out.
+/// checking account a negative amount is money out. A debit and a credit column
+/// say it themselves.
 fn with_sign(
     table: &StatementTable,
     mapping: ColumnMapping,
     account_type: AccountType,
     today: Date,
 ) -> Result<ColumnMapping, StatementRefused> {
-    let positive_is_spending = match account_type {
-        AccountType::Checking => Some(false),
-        AccountType::CreditCard => sign_shown(read_table(table, &mapping, today)?.iter().flatten()),
+    let positive_is_spending = match (&mapping.amount, account_type) {
+        (AmountColumns::DebitCredit { .. }, _) | (_, AccountType::Checking) => Some(false),
+        (_, AccountType::CreditCard) => {
+            sign_shown(read_table(table, &mapping, today)?.iter().flatten())
+        }
     };
     Ok(ColumnMapping {
         positive_is_spending,
@@ -294,7 +357,13 @@ fn read_table(
     let positions = ColumnPositions {
         date: position(&mapping.date_column)?,
         description: position(&mapping.description_column)?,
-        amount: position(&mapping.amount_column)?,
+        amount: match &mapping.amount {
+            AmountColumns::Signed(amount) => AmountPositions::Signed(position(amount)?),
+            AmountColumns::DebitCredit { debit, credit } => AmountPositions::DebitCredit {
+                debit: position(debit)?,
+                credit: position(credit)?,
+            },
+        },
         count: table.columns.len(),
     };
     let mut readings = read_rows(&table.rows, positions, today);
@@ -307,20 +376,18 @@ fn read_table(
 }
 
 /// The row as text: one cell per column, and what there is beyond them.
-fn cells(line: &StatementLine, column_count: usize) -> Vec<String> {
-    let filled = line
-        .fields
+fn cells(line: StatementLine, column_count: usize) -> Vec<String> {
+    let mut cells = line.fields;
+    let filled = cells
         .iter()
         .rposition(|field| !field.is_empty())
         .map_or(0, |last| last + 1);
-    let mut cells = line.fields.clone();
     cells.resize(filled.max(column_count), String::new());
     cells
 }
 
 #[cfg(test)]
 mod tests {
-    use super::super::table::ColumnNames;
     use super::*;
 
     fn today() -> Date {
@@ -333,6 +400,8 @@ mod tests {
             date: list("data"),
             description: list("descricao"),
             amount: list("montante"),
+            debit: list("debito"),
+            credit: list("credito"),
         }
     }
 
@@ -345,6 +414,8 @@ mod tests {
             .map(|(number, fields)| StatementLine {
                 number,
                 fields: fields.map(str::to_string).to_vec(),
+                numbers: Vec::new(),
+                separator: Some(';'),
             })
             .collect();
         find_table(lines, &names(), None).ok().unwrap()
@@ -411,9 +482,11 @@ mod tests {
         let line = |fields: &[&str]| StatementLine {
             number: 1,
             fields: fields.iter().map(|field| field.to_string()).collect(),
+            numbers: Vec::new(),
+            separator: Some(';'),
         };
-        assert_eq!(cells(&line(&["a"]), 3), ["a", "", ""]);
-        assert_eq!(cells(&line(&["a", "b", "", "", ""]), 3), ["a", "b", ""]);
-        assert_eq!(cells(&line(&["a", "", "", "d", ""]), 3), ["a", "", "", "d"]);
+        assert_eq!(cells(line(&["a"]), 3), ["a", "", ""]);
+        assert_eq!(cells(line(&["a", "b", "", "", ""]), 3), ["a", "b", ""]);
+        assert_eq!(cells(line(&["a", "", "", "d", ""]), 3), ["a", "", "", "d"]);
     }
 }

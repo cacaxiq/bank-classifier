@@ -323,3 +323,41 @@
 2026-12-27T16:55:04Z|team|||Finding 22 resolved
 2026-12-27T16:55:05Z|architect|team|SP-022|The last cycle: 14 tasks and a gate of 8 lines
 2026-12-27T17:46:37Z|deploy|user|SP-014|Published: categories, deletions, missing statements
+2026-12-27T18:07:17Z|dev-frontend|team|SP-009|Groups screens built: list, detail, category for a whole group
+2026-12-27T18:26:17Z|dev-backend|team|SP-005|Excel, header row, debit and credit are read; five real files unchanged
+2026-12-27T18:26:18Z|dev-backend|security|SP-005|Finding 78 (medium): A hostile .xls of under 1 MB can take gigabytes of memory and end the program; closing it needs cfb as a direct dependency
+2026-12-27T18:48:12Z|dev-frontend|team|SP-022|Six journeys and every limit measured: all met here
+2026-12-27T18:51:27Z|dev-backend|team|SP-009|Groups calculated: every group equals its movements to the cent
+2026-12-27T18:51:34Z|dev-backend|po|SP-009|Finding 79 (low): In 6 of 184 real groups the proposed rule does not take the whole group; the screen offers it for one of them
+2026-12-27T19:00:32Z|infra|team|SP-005|Guide and README cover Excel and groups
+2026-12-27T19:00:59Z|team|user|SP-021|The last cycle is being checked by reviewer, security and QA
+2026-12-27T19:14:32Z|security|team|SP-005|Approved: hostile spreadsheets never touched the stored data; 3 low
+2026-12-27T19:14:33Z|team|||Finding 78 resolved
+2026-12-27T19:14:34Z|security|dev-backend|SP-005|Finding 80 (low): C27: a tiny crafted .xlsx can take gigabytes; cap attributes, formats and sheets
+2026-12-27T19:14:35Z|security|team|SP-005|Finding 81 (low): C28: accepted: a crafted .xls can end the program; no data is lost
+2026-12-27T19:14:36Z|security|dev-database|SP-021|Finding 82 (low): C29: two folders linked to one store run two programs
+2026-12-27T19:32:01Z|team|||Finding 80 resolved
+2026-12-27T19:32:05Z|security|team|SP-005|Second look approved: crafted spreadsheets are refused at 9 MB
+2026-12-27T19:32:12Z|team|||Finding 81 resolved
+2026-12-27T19:32:14Z|team|||Finding 82 resolved
+2026-12-27T19:39:57Z|qa|team|SP-009|Approved: 465 of 465 real movements, groups equal to the cent; 5 medium to improve
+2026-12-27T19:39:57Z|qa|dev-backend|SP-009|Finding 83 (medium): Rules made from a group: tell what stays out; better proposed text
+2026-12-27T19:39:58Z|qa|dev-frontend|SP-005|Finding 84 (medium): Refusals with a way out, rows left out and other sheets told before importing
+2026-12-27T19:51:14Z|deploy|user|SP-017|Version 2026-12-27-7c70b3b passed on Windows and both Macs
+2026-12-27T20:07:53Z|dev-frontend|team|SP-009|A rule made from a group says how many stay out, before and after
+2026-12-27T20:15:48Z|team|||Finding 84 resolved
+2026-12-27T20:15:49Z|dev-frontend|team|SP-005|Before importing: which rows and sheets stay out, and why
+2026-12-27T20:19:18Z|team|||Finding 83 resolved
+2026-12-27T20:19:19Z|team|||Finding 79 resolved
+2026-12-27T20:19:20Z|dev-backend|team|SP-009|Real files: groups whose rule leaves something out, from 6 to 0
+2026-12-27T20:19:59Z|reviewer|dev-backend|SP-009|Finding 85 (high): A group can propose the city or the payment method instead of the shop
+2026-12-27T20:42:18Z|reviewer|team|SP-009|Approved: 63 faults planted, 57 found; one blocking finding corrected
+2026-12-27T20:42:20Z|team|||Finding 85 resolved
+2026-12-27T20:42:20Z|reviewer|dev-backend|SP-005|Finding 86 (high): A comma CSV with unquoted decimals loses the cents in silence
+2026-12-27T20:46:45Z|qa|dev-backend|SP-009|Finding 87 (medium): A group with a name of three letters proposes it alone: BAR takes BARBEARIA
+2026-12-27T20:53:35Z|team|||Finding 86 resolved
+2026-12-27T20:53:38Z|dev-backend|team|SP-005|A separator inside a value can no longer cost the cents in silence
+2026-12-27T21:05:55Z|team|||Finding 87 resolved
+2026-12-27T21:05:57Z|dev-backend|team|SP-009|240 rules and later months: none took another shop
+2026-12-27T21:15:38Z|qa|team|SP-005|Second look approved: 148 end-to-end tests, 465 of 465 real movements
+2026-12-27T21:22:08Z|reviewer|team|SP-022|Last difference approved

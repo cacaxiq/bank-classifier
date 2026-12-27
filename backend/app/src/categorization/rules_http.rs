@@ -10,18 +10,20 @@ use axum::http::StatusCode;
 use axum::routing::{patch, post, put};
 use axum::{Json, Router};
 use bank_classifier_core::categorization::{
-    self, ChangeRule, CorrectCategory, CorrectCategoryError, CreateRule, DeleteRule, ListRules,
-    NewRule, PreviewRule, RuleRefused, RuleText, RuleTextInvalid,
+    self, ChangeRule, CorrectCategory, CorrectCategoryError, CountLeftOut, CreateRule, DeleteRule,
+    ListRules, NewRule, PreviewRule, RuleRefused, RuleText, RuleTextInvalid,
 };
-use bank_classifier_core::reporting::GetTransaction;
+use bank_classifier_core::reporting::{FindGroup, GetTransaction, SummaryFilter};
 use serde::{Deserialize, Serialize};
 
+use crate::importing::imports_http::Direction;
 use crate::platform::application::Application;
 use crate::platform::http::{
     default_limit, page, present, read_json, read_query, ApiError, Id, ProblemCode,
 };
 use crate::platform::logging::{identifier, record, Cause, Event, Field};
-use crate::reporting::http::Transaction;
+use crate::platform::store::UnitOfWork;
+use crate::reporting::http::{Month, Transaction};
 
 pub fn routes() -> Router<Application> {
     Router::new()
@@ -61,7 +63,8 @@ pub struct Correction {
 #[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
 pub struct RuleProposal {
     /// The part of the description that names the place, at most 100
-    /// characters. It can have fewer than the 3 a rule needs.
+    /// characters. With a short number, the other transactions tell it from
+    /// the name of the operation. It can have fewer than the 3 a rule needs.
     text: String,
     /// The one of the transaction.
     direction: RuleDirection,
@@ -96,6 +99,34 @@ pub struct RulePreviewInput {
     #[cfg_attr(feature = "test-support", schema(format = "uuid", nullable = false))]
     #[serde(default, deserialize_with = "present")]
     rule_id: Option<String>,
+    /// The group that the text comes from, as it was asked for: the answer
+    /// then says how many of its transactions the rule leaves out. Unknown:
+    /// `404`, and nothing is done.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(default, deserialize_with = "present")]
+    group: Option<GroupAsked>,
+}
+
+/// A group of `listGroups`, with the direction, the period and the account it
+/// was listed with.
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+#[serde(deny_unknown_fields)]
+pub struct GroupAsked {
+    #[cfg_attr(feature = "test-support", schema(value_type = String, format = "uuid"))]
+    group_id: Id,
+    direction: Direction,
+    /// The first month, included.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(default, deserialize_with = "present")]
+    from: Option<Month>,
+    /// The last month, included.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(default, deserialize_with = "present")]
+    to: Option<Month>,
+    #[cfg_attr(feature = "test-support", schema(value_type = Option<String>, format = "uuid", nullable = false))]
+    #[serde(default, deserialize_with = "present")]
+    account_id: Option<Id>,
 }
 
 /// What a rule would do. Transactions set by hand are never counted;
@@ -117,6 +148,13 @@ pub struct RulePreview {
     #[cfg_attr(feature = "test-support", schema(nullable = false))]
     #[serde(skip_serializing_if = "Option::is_none")]
     released_count: Option<u32>,
+    /// Always there with a `group` and absent without it: the transactions of
+    /// the group whose category the rule does not decide. They have not its
+    /// text, an older rule decides them (they are in `held_back` too), or
+    /// they were set by hand.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    group_left_out_count: Option<u32>,
 }
 
 /// The transactions set by hand, in the category the rule had, with the text
@@ -164,6 +202,12 @@ pub struct RuleInput {
     direction: RuleDirection,
     /// Not the uncategorized one.
     category_id: String,
+    /// The group that the text comes from, as it was asked for: the answer
+    /// then says how many of its transactions the rule leaves out. Unknown:
+    /// `404`, and nothing is done.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(default, deserialize_with = "present")]
+    group: Option<GroupAsked>,
 }
 
 /// What to change in a rule; what is absent stays as it is. Its age never
@@ -225,6 +269,13 @@ pub struct RuleOutcome {
     #[cfg_attr(feature = "test-support", schema(nullable = false))]
     #[serde(skip_serializing_if = "Option::is_none")]
     left_by_hand: Option<LeftByHand>,
+    /// Always there with a `group` and absent without it: the transactions of
+    /// the group whose category the rule does not decide. They have not its
+    /// text, an older rule decides them (they are in `held_back` too), or
+    /// they were set by hand.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    group_left_out_count: Option<u32>,
 }
 
 #[derive(Debug, Serialize)]
@@ -348,22 +399,28 @@ pub async fn preview_rule(
     let text = RuleText::new(&input.text)?;
     let preview = application
         .run(move |application, unit| {
-            PreviewRule {
+            let (direction, rule_id) = (input.direction.into(), input.rule_id.as_deref());
+            let preview = PreviewRule {
                 categories: unit,
                 rules: unit,
                 transactions: unit,
                 assignments: unit,
                 current_owner: &application.current_owner,
             }
-            .run(
-                &text,
-                input.direction.into(),
-                input.category_id.as_deref(),
-                input.rule_id.as_deref(),
-            )
+            .run(&text, direction, input.category_id.as_deref(), rule_id)?;
+            let group = of_group(application, unit, input.group.as_ref())?;
+            let left_out = group
+                .map(|ids| {
+                    count_left_out(application, unit).before(&ids, &text, direction, rule_id)
+                })
+                .transpose()?;
+            Ok::<_, ApiError>(RulePreview {
+                group_left_out_count: left_out,
+                ..preview.into()
+            })
         })
         .await?;
-    Ok(Json(preview.into()))
+    Ok(Json(preview))
 }
 
 #[cfg_attr(feature = "test-support", utoipa::path(
@@ -390,9 +447,11 @@ pub async fn create_rule(
         direction: input.direction.into(),
         category_id: input.category_id,
     };
-    let outcome = application
+    let (outcome, left_out) = application
         .run(move |application, unit| {
-            CreateRule {
+            // Before the rule, that may move them out of it.
+            let group = of_group(application, unit, input.group.as_ref())?;
+            let outcome = CreateRule {
                 categories: unit,
                 rules: unit,
                 transactions: unit,
@@ -401,11 +460,52 @@ pub async fn create_rule(
                 clock: &application.clock,
                 ids: &application.ids,
             }
-            .run(&new)
+            .run(&new)?;
+            let rule_id = &outcome.rule.rule.id;
+            let left_out = group
+                .map(|ids| count_left_out(application, unit).after(&ids, rule_id))
+                .transpose()?;
+            Ok::<_, ApiError>((outcome, left_out))
         })
         .await?;
     record_outcome(Event::RuleCreated, started, &outcome);
-    Ok((StatusCode::CREATED, Json(outcome.into())))
+    let outcome = RuleOutcome {
+        group_left_out_count: left_out,
+        ..outcome.into()
+    };
+    Ok((StatusCode::CREATED, Json(outcome)))
+}
+
+/// The transactions of the group that was sent.
+fn of_group(
+    application: &Application,
+    unit: &UnitOfWork<'_>,
+    group: Option<&GroupAsked>,
+) -> Result<Option<Vec<String>>, ApiError> {
+    let Some(group) = group else {
+        return Ok(None);
+    };
+    let filter = SummaryFilter {
+        account_id: group.account_id.as_ref().map(|id| id.0.clone()),
+        from: group.from.map(|month| month.0),
+        to: group.to.map(|month| month.0),
+    };
+    let found = FindGroup {
+        transactions: unit,
+        current_owner: &application.current_owner,
+    }
+    .run(&group.group_id.0, &filter, group.direction.into())?;
+    found.map(Some).ok_or_else(ApiError::not_found)
+}
+
+fn count_left_out<'a>(application: &'a Application, unit: &'a UnitOfWork<'a>) -> CountLeftOut<'a> {
+    CountLeftOut {
+        categories: unit,
+        rules: unit,
+        transactions: unit,
+        assignments: unit,
+        current_owner: &application.current_owner,
+    }
 }
 
 #[cfg_attr(feature = "test-support", utoipa::path(
@@ -623,6 +723,7 @@ impl From<categorization::RulePreview> for RulePreview {
             held_back: preview.held_back.into_iter().map(HeldBack::from).collect(),
             examples: examples(preview.examples),
             released_count: preview.released_count,
+            group_left_out_count: None,
         }
     }
 }
@@ -682,6 +783,7 @@ impl From<categorization::RuleOutcome> for RuleOutcome {
             changed_count: outcome.changed_count,
             held_back: outcome.held_back.into_iter().map(HeldBack::from).collect(),
             left_by_hand: outcome.left_by_hand.map(LeftByHand::from),
+            group_left_out_count: None,
         }
     }
 }

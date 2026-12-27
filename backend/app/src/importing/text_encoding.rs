@@ -4,22 +4,9 @@
 use bank_classifier_core::importing::StatementUnreadable;
 use encoding_rs::{Encoding, UTF_16BE, UTF_16LE, UTF_8, WINDOWS_1252};
 
-const SPREADSHEET_SIGNATURES: [&[u8]; 4] = [
-    b"PK\x03\x04",
-    b"PK\x05\x06",
-    b"PK\x07\x08",
-    b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1",
-];
-
 pub fn decode(file: &[u8]) -> Result<String, StatementUnreadable> {
     if file.is_empty() {
         return Err(StatementUnreadable::Empty);
-    }
-    if SPREADSHEET_SIGNATURES
-        .iter()
-        .any(|signature| file.starts_with(signature))
-    {
-        return Err(StatementUnreadable::Spreadsheet);
     }
     let (encoding, content) = choose(file).ok_or(StatementUnreadable::NotText)?;
     let text = encoding
@@ -28,9 +15,14 @@ pub fn decode(file: &[u8]) -> Result<String, StatementUnreadable> {
     let is_text = !text
         .chars()
         .any(|character| character.is_control() && !"\t\r\n".contains(character));
-    is_text
-        .then(|| text.into_owned())
-        .ok_or(StatementUnreadable::NotText)
+    if !is_text {
+        return Err(StatementUnreadable::NotText);
+    }
+    // A web page saved with the name of an Excel file, or XML.
+    if text.trim_start().starts_with('<') {
+        return Err(StatementUnreadable::Markup);
+    }
+    Ok(text.into_owned())
 }
 
 /// The encoding, and the content without the mark that told it.
@@ -74,7 +66,9 @@ fn choose_utf16(file: &[u8]) -> Option<&'static Encoding> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::statements::{Pseudorandom, Statement, TextEncoding, TEXT_ENCODINGS};
+    use crate::testing::statements::{
+        encode, Pseudorandom, Statement, TextEncoding, TEXT_ENCODINGS,
+    };
 
     fn not_text(file: &[u8]) -> bool {
         decode(file) == Err(StatementUnreadable::NotText)
@@ -95,10 +89,6 @@ mod tests {
     #[test]
     fn what_is_no_text_is_refused() {
         assert_eq!(decode(b""), Err(StatementUnreadable::Empty));
-        for signature in SPREADSHEET_SIGNATURES {
-            let file = [signature, b"rest"].concat();
-            assert_eq!(decode(&file), Err(StatementUnreadable::Spreadsheet));
-        }
         assert!(not_text(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR"));
         assert!(not_text(b"a;b\0;c"));
         assert!(not_text(b"a;b\x07;c"));
@@ -108,6 +98,19 @@ mod tests {
         assert!(not_text(b"\xFF\xFEa"));
         // Half of a surrogate pair.
         assert!(not_text(b"\xFF\xFEa\0\x00\xD8b\0"));
+    }
+
+    // SP-005/TC-11 (reading)
+    #[test]
+    fn sp005_tc11_a_web_page_or_xml_is_no_statement() {
+        let page = "<html><table><tr><td>Data</td></tr></table></html>";
+        for text in [page, "\r\n  <?xml version=\"1.0\"?><Workbook/>", "<a>"] {
+            for encoding in TEXT_ENCODINGS {
+                let found = decode(&encode(text, encoding));
+                assert_eq!(found, Err(StatementUnreadable::Markup), "{encoding:?}");
+            }
+        }
+        assert!(decode(b"a;<b>;c").is_ok());
     }
 
     // SP-003/TC-3

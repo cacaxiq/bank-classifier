@@ -55,7 +55,8 @@ type Task = 'undoing' | 'notUndone' | 'givingBack' | 'notGivenBack' | 'gone' | '
  * correction it began with. Only the person closes it.
  */
 export function RuleCreatedMessage({
-  outcome: { rule, changed_count, held_back },
+  outcome: { rule, changed_count, held_back, group_left_out_count: leftOut = 0 },
+  toGroup,
   earlier = false,
   corrected,
   uncategorizedName,
@@ -66,20 +67,22 @@ export function RuleCreatedMessage({
   onClose,
 }: {
   outcome: RuleOutcome;
+  /** Where the movements of the group are, when the rule began with one. */
+  toGroup?: string;
   /** She has done something else since: it only says which rule it is about. */
   earlier?: boolean;
-  /** The movement the rule began with, as it is now. */
-  corrected: Corrected;
+  /** The movement the rule began with, as it is now. Without it the rule began with a group, and nothing is said of one. */
+  corrected?: Corrected;
   /** Without it the movement cannot be given back. */
-  uncategorizedName: string | undefined;
+  uncategorizedName?: string;
   /** The rule is about to go: from now on the movements can change. */
   onUndoing?: () => void;
   /** The rule is gone, by this button, and so many movements changed. Without it there is no button. */
   onUndone?: (changed: number) => void;
   /** Takes the category of the movement away. */
-  onGiveBack: () => Promise<void>;
+  onGiveBack?: () => Promise<void>;
   /** The movement is no longer there. */
-  onGone: () => void;
+  onGone?: () => void;
   onClose: () => void;
 }) {
   const [task, setTask] = useState<Task>();
@@ -93,7 +96,7 @@ export function RuleCreatedMessage({
     try {
       const { changed_count, left_by_hand } = await deleteRule(rule.id);
       // The movement corrected has a sentence of its own.
-      done = { changed: changed_count, left: othersThan(corrected, rule, left_by_hand) };
+      done = { changed: changed_count, left: corrected ? othersThan(corrected, rule, left_by_hand) : left_by_hand };
     } catch (failure) {
       // Gone already: what she wanted is done.
       if (!isGone(failure)) {
@@ -105,15 +108,15 @@ export function RuleCreatedMessage({
     setUndone(done);
     tell(done.changed);
   }
-  async function giveBack() {
+  async function giveBack(give: () => Promise<void>) {
     setTask('givingBack');
     try {
-      await onGiveBack();
+      await give();
       setTask('givenBack');
     } catch (failure) {
       setTask(isGone(failure) ? 'gone' : 'notGivenBack');
       if (isGone(failure)) {
-        onGone();
+        onGone?.();
       }
     }
   }
@@ -122,18 +125,18 @@ export function RuleCreatedMessage({
       {text}
     </p>
   );
-  const aboutMovement = (text: string, category = corrected.category_name): ReactNode => (
+  const aboutMovement = (text: string, category = corrected?.category_name): ReactNode => (
     <FilledText
       text={text}
       values={{
-        description: <bdi>{corrected.description}</bdi>,
+        description: <bdi>{corrected?.description}</bdi>,
         category: <bdi>{category}</bdi>,
         uncategorized: <bdi>{uncategorizedName}</bdi>,
       }}
     />
   );
 
-  const others = undone?.left && <LeftByHand left={undone.left} of={rule} others />;
+  const others = undone?.left && <LeftByHand left={undone.left} of={rule} others={corrected !== undefined} />;
 
   if (task === 'gone') {
     return <Message kind="info" title={messages.transactions.category.gone} onClose={onClose} />;
@@ -150,23 +153,24 @@ export function RuleCreatedMessage({
     );
   }
   if (undone !== undefined) {
-    const has = corrected.category_kind !== 'uncategorized' && uncategorizedName !== undefined;
+    const give =
+      corrected && corrected.category_kind !== 'uncategorized' && uncategorizedName !== undefined ? onGiveBack : undefined;
     return (
       <Message
-        kind={has || others ? 'warning' : 'success'}
+        kind={give || others ? 'warning' : 'success'}
         title={
           <NamedRule text={undone.changed === 0 ? copy.undoneNothing : formatCounted(undone.changed, copy.undone)} rule={rule} />
         }
         action={
-          has && (
-            <Button busy={task === 'givingBack'} busyLabel={copy.givingBack} onClick={() => void giveBack()}>
+          give && (
+            <Button busy={task === 'givingBack'} busyLabel={copy.givingBack} onClick={() => void giveBack(give)}>
               {copy.giveBack}
             </Button>
           )
         }
         onClose={onClose}
       >
-        <p>{aboutMovement(has ? copy.corrected : copy.withoutCategory)}</p>
+        {corrected && <p>{aboutMovement(give ? copy.corrected : copy.withoutCategory)}</p>}
         {task === 'notGivenBack' && failure(copy.notGivenBack)}
         {others}
       </Message>
@@ -178,7 +182,7 @@ export function RuleCreatedMessage({
   const said = changed_count === 0 ? nothing : formatCounted(changed_count, copy.changed);
   return (
     <Message
-      kind={earlier ? 'info' : some ? 'warning' : 'success'}
+      kind={earlier ? 'info' : some || leftOut > 0 ? 'warning' : 'success'}
       title={<NamedRule text={earlier ? copy.earlier : said} rule={rule} />}
       action={
         onUndone && (
@@ -190,12 +194,17 @@ export function RuleCreatedMessage({
       onClose={onClose}
     >
       {task === 'notUndone' && failure(copy.undoFailed)}
+      {leftOut > 0 && toGroup !== undefined && (
+        <p>
+          {formatCounted(leftOut, messages.groups.rule.left)} <Link to={toGroup}>{messages.groups.rule.seeGroup}</Link>
+        </p>
+      )}
       {some && !earlier && (
         <>
           <HeldBackLines heldBack={held_back} />
           <p>
-            {formatCounted(heldBackCount(held_back), copy.advice)}{' '}
-            <FilledText text={copy.older} values={{ rules: <Link to={RULES_PATH}>{copy.olderLink}</Link> }} />
+            {formatCounted(heldBackCount(held_back), corrected ? copy.advice : copy.adviceOfGroup)}{' '}
+            <FilledText text={corrected ? copy.older : copy.olderOfGroup} values={{ rules: <Link to={RULES_PATH}>{copy.olderLink}</Link> }} />
           </p>
         </>
       )}

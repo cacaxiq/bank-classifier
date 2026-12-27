@@ -23,5 +23,15 @@
     "valor",
     "importancia",
     "valor do movimento"
+  ],
+  "debit": [
+    "debito",
+    "debitos",
+    "valor a debito"
+  ],
+  "credit": [
+    "credito",
+    "creditos",
+    "valor a credito"
   ]
 }

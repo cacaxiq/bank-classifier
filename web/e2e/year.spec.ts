@@ -2,11 +2,12 @@
 // checking account and nine months of a card; a few corrections and a rule; the
 // report month by month; the evolution; from a figure to its movements and back.
 import type { Locator, Page } from '@playwright/test';
-import { formatCount, formatDate, formatMoney, formatMonth } from '../src/format';
+import { formatDate, formatMoney, formatMonth } from '../src/format';
 import { messages } from '../src/messages';
 import { expectAccessible } from './checks';
 import { button, copy as columnsCopy, expect, expectResult, fileCopy, read, select, step, tabTo, test } from './importing';
 import { categoryOf, dialog, notice, rows } from './movements';
+import { cells, expectEvolution, expectReport, figure, goTo, main, money, table } from './reading-reports';
 import { bankExport, cardExport, inMemory } from './statement.mjs';
 import {
   billsWithoutPurchases,
@@ -33,24 +34,6 @@ import { pressTab } from './keyboard';
 
 const { report, evolution, transactions, navigation } = messages;
 const { list } = transactions;
-const main = (page: Page) => page.getByRole('main');
-const plain = (text: string | null) => (text ?? '').replaceAll('\u00a0', ' ').trim();
-const money = (cents: number) => plain(formatMoney(cents));
-
-const goTo = async (page: Page, name: string, title = name) => {
-  await page.getByRole('navigation').getByRole('link', { name, exact: true }).click();
-  await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible();
-};
-const figure = (page: Page, label: string) =>
-  main(page).locator('dt', { hasText: new RegExp(`^${label}$`) }).first().locator('xpath=..').getByRole('definition').first();
-const table = (page: Page, name: string) => page.getByRole('table', { name, exact: true });
-const cells = (of: Locator) =>
-  of.locator('tbody tr').evaluateAll((all) =>
-    all.map((row) => [
-      row.querySelector('th a')?.textContent ?? row.querySelector('th')!.firstChild!.textContent,
-      ...[...row.querySelectorAll('td')].map(({ textContent }) => textContent),
-    ].map((text) => (text ?? '').replaceAll('\u00a0', ' ').trim())),
-  );
 const total = (page: Page) => page.locator('.filter__sum');
 const said = (cents: number) => list.sum.replace('{total}', formatMoney(cents));
 
@@ -70,29 +53,6 @@ async function importYear(page: Page, createAccount: (one: { name: string; type:
     await button(page, columnsCopy.submit).click();
     await expectResult(page, `${file.length} movimentos importados.`);
   }
-}
-
-/** Every figure of the report of this month is the one of the rows. */
-async function expectReport(page: Page, all: readonly Movement[], month: string, account?: string) {
-  await expect(select(page, report.month)).toHaveValue(month);
-  const expected = figuresOf(inMonth(all, month, account));
-  await expect(figure(page, report.income)).toHaveText(formatMoney(expected.income));
-  await expect(figure(page, report.spending)).toHaveText(formatMoney(expected.spending));
-  await expect(figure(page, report.balance)).toHaveText(formatMoney(expected.balance));
-  await expect(figure(page, report.fixed.total)).toHaveText(formatMoney(expected.fixed));
-  await expect(figure(page, report.fixed.other)).toHaveText(formatMoney(expected.other));
-  const lines = (some: readonly { name: string; cents: number }[]) => some.map(({ name, cents }) => [name, money(cents)]);
-  expect(await cells(table(page, report.spendingByCategory))).toEqual(lines(expected.spendingByCategory));
-  if (expected.incomeByCategory.length > 0) {
-    expect(await cells(table(page, report.incomeByCategory))).toEqual(lines(expected.incomeByCategory));
-  }
-  expect(await cells(table(page, report.groups.heading))).toEqual(
-    expected.places.map(({ name, count, cents }) => [
-      name,
-      `${formatCount(count)} ${count === 1 ? report.groups.unit.one : report.groups.unit.other}`,
-      money(cents),
-    ]),
-  );
 }
 
 /** Every figure that leads somewhere is followed, and the list there adds up to it. */
@@ -116,15 +76,6 @@ async function followEveryFigure(page: Page, all: readonly Movement[], month: st
     await expect(select(page, report.month)).toHaveValue(month);
     await expect(figure(page, report.balance)).toBeVisible();
   }
-}
-
-/** The table of the months, the newest first, is the one of the rows. */
-async function expectEvolution(page: Page, all: readonly Movement[], months: readonly string[], account?: string) {
-  const expected = [...months].reverse().map((month) => {
-    const { income, spending, balance } = figuresOf(inMonth(all, month, account));
-    return [formatMonth(month), money(income), money(spending), money(balance)];
-  });
-  await expect.poll(() => cells(table(page, evolution.months))).toEqual(expected);
 }
 
 test('S-007/AC-1, AC-2, AC-8, AC-9, AC-10, AC-12, SP-013/TC-2: a year of two accounts, corrected, read and followed @a11y', async ({

@@ -13,6 +13,7 @@ use axum::http::header::HOST;
 use axum::routing::{get, post};
 use axum::Router;
 use axum_test::TestServer;
+use bank_classifier::platform::settings::DATA_DIR_VARIABLE;
 use bank_classifier::testing::{free_port, run_process_with, start_with};
 use serde_json::Value;
 
@@ -234,6 +235,9 @@ fn sp002_tc10_a_stop_with_nothing_in_progress_is_immediate() {
     );
 }
 
+/// Written in the data folder when the thread below is blocked.
+const BLOCKING: &str = "blocking";
+
 /// Not a test by itself: the process the next test starts, with a handler
 /// that never returns on a blocking thread.
 #[test]
@@ -244,8 +248,12 @@ fn blocking_child() {
     let extra = Router::new().route(
         "/api/blocks",
         get(|| async {
-            tokio::task::spawn_blocking(|| loop {
-                std::thread::sleep(Duration::from_secs(60));
+            tokio::task::spawn_blocking(|| {
+                let folder = std::env::var_os(DATA_DIR_VARIABLE).unwrap();
+                fs::write(Path::new(&folder).join(BLOCKING), "").unwrap();
+                loop {
+                    std::thread::sleep(Duration::from_secs(60));
+                }
             })
             .await
             .unwrap()
@@ -274,7 +282,14 @@ fn sp002_tc10_a_handler_on_a_blocking_thread_does_not_hold_the_stop() {
         running.token()
     )
     .unwrap();
-    assert_eq!(running.session_status().as_deref(), Some("204"));
+    // An answer on another connection does not say that this request was read:
+    // each connection has its own task, and a busy computer starts them in any
+    // order. A stop that comes before it has nothing to wait for.
+    let limit = Instant::now() + LIMIT;
+    while !folder.path().join(BLOCKING).exists() {
+        assert!(Instant::now() < limit, "the handler did not begin");
+        std::thread::sleep(Duration::from_millis(10));
+    }
 
     let asked = Instant::now();
     running.signal("INT");

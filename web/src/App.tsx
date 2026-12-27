@@ -7,6 +7,9 @@ import { AccountsScreen } from './screens/AccountsScreen';
 import { CategoriesScreen } from './screens/CategoriesScreen';
 import { FIRST_RUN_AGAIN, HOME_PATH } from './screens/deleted';
 import { EvolutionScreen } from './screens/EvolutionScreen';
+import { GROUP_PATH, GROUPS_PATH } from './screens/groups/address';
+import { GroupScreen } from './screens/GroupScreen';
+import { GroupsScreen } from './screens/GroupsScreen';
 import { HistoryScreen } from './screens/HistoryScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { ImportScreen } from './screens/ImportScreen';
@@ -76,6 +79,8 @@ export function App() {
             <Routes>
               <Route path="/importar" element={<ImportScreen />} />
               <Route path="/movimentos" element={<TransactionsScreen />} />
+              <Route path={GROUPS_PATH} element={<GroupsScreen />} />
+              <Route path={GROUP_PATH} element={<GroupScreen />} />
               <Route path="/relatorio" element={<ReportScreen />} />
               <Route path="/evolucao" element={<EvolutionScreen />} />
               <Route path="/categorias" element={<CategoriesScreen />} />

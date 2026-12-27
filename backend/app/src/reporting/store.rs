@@ -1,10 +1,12 @@
+use std::collections::BTreeMap;
+
 use bank_classifier_core::categorization::CategoryKind;
 use bank_classifier_core::importing::AccountType;
 use bank_classifier_core::ports::StoreFailure;
 use bank_classifier_core::reporting::{
     Account, AssignmentSource, CardPayment, CategorizedTransaction, CategorizedTransactionReader,
     CategoryAmount, CountedAs, ListedTransaction, SummaryFilter, TransactionFilter,
-    TransactionPage,
+    TransactionPage, TransferFound,
 };
 use bank_classifier_core::shared::{Direction, Money, Month, OwnerId, Page};
 use rusqlite::types::Value;
@@ -75,7 +77,8 @@ impl CategorizedTransactionReader for UnitOfWork<'_> {
         let conditions = Conditions::of_list(owner, filter);
         self.connection()
             .prepare(&format!(
-                "SELECT transaction_id, movement_date, description, amount_cents
+                "SELECT transaction_id, movement_date, description, amount_cents,
+                     category_id, category_name
                  FROM categorized_transactions WHERE {} ORDER BY {NEWEST_FIRST}",
                 conditions.sql
             ))
@@ -87,6 +90,8 @@ impl CategorizedTransactionReader for UnitOfWork<'_> {
                             movement_date: stored_date(row, 1)?,
                             description: row.get(2)?,
                             amount: Money::from_cents(row.get(3)?),
+                            category_id: row.get(4)?,
+                            category_name: row.get(5)?,
                         })
                     })?
                     .collect()
@@ -214,16 +219,17 @@ impl CategorizedTransactionReader for UnitOfWork<'_> {
             .map_err(failure)
     }
 
-    fn card_payments(
+    fn transfers_in(
         &self,
         owner: &OwnerId,
-        category_ids: &[String],
-    ) -> Result<Vec<CardPayment>, StoreFailure> {
+        category_ids: &[&str],
+    ) -> Result<Vec<TransferFound>, StoreFailure> {
         let places = vec!["?"; category_ids.len()].join(", ");
-        let values = std::iter::once(owner.as_str()).chain(category_ids.iter().map(String::as_str));
+        let values = std::iter::once(owner.as_str()).chain(category_ids.iter().copied());
         self.connection()
             .prepare(&format!(
-                "SELECT account_id, account_type = 'credit_card', movement_date, amount_cents
+                "SELECT account_id, account_type = 'credit_card', movement_date, amount_cents,
+                     category_id, description
                  FROM categorized_transactions
                  WHERE owner_id = ? AND category_kind = 'internal_transfer'
                      AND category_id IN ({places})"
@@ -231,12 +237,32 @@ impl CategorizedTransactionReader for UnitOfWork<'_> {
             .and_then(|mut statement| {
                 statement
                     .query_map(params_from_iter(values), |row| {
-                        Ok(CardPayment {
-                            account_id: row.get(0)?,
-                            is_on_card: row.get(1)?,
-                            movement_date: stored_date(row, 2)?,
-                            amount: Money::from_cents(row.get(3)?),
+                        Ok(TransferFound {
+                            category_id: row.get(4)?,
+                            description: row.get(5)?,
+                            payment: CardPayment {
+                                account_id: row.get(0)?,
+                                is_on_card: row.get(1)?,
+                                movement_date: stored_date(row, 2)?,
+                                amount: Money::from_cents(row.get(3)?),
+                            },
                         })
+                    })?
+                    .collect()
+            })
+            .map_err(failure)
+    }
+
+    fn checking_movements(&self, owner: &OwnerId) -> Result<BTreeMap<Month, u32>, StoreFailure> {
+        self.connection()
+            .prepare(
+                "SELECT month, count(*) FROM categorized_transactions
+                 WHERE owner_id = ?1 AND account_type = 'checking' GROUP BY month",
+            )
+            .and_then(|mut statement| {
+                statement
+                    .query_map([owner.as_str()], |row| {
+                        Ok((stored_month(row, 0)?, row.get(1)?))
                     })?
                     .collect()
             })

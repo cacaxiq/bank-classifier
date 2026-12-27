@@ -16,6 +16,8 @@ use crate::shared::{Money, Month};
 /// The months of a range that nobody chose.
 const MONTHS_SHOWN: u32 = 12;
 const MAX_MONTHS: u32 = 60;
+/// With as many movements in a month, a checking account is in use every month.
+const IN_USE: u32 = 5;
 
 /// The figures of one month.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -43,6 +45,9 @@ pub struct Evolution {
     /// Of the range, those without some purchases because a card begins later;
     /// the oldest first.
     pub months_before_card: Vec<Month>,
+    /// Of the range, those in which no checking account moved, between two in
+    /// use; the oldest first.
+    pub months_without_checking: Vec<Month>,
     /// Every month of the range, the oldest first.
     pub points: Vec<EvolutionPoint>,
 }
@@ -105,6 +110,11 @@ impl GetEvolution<'_> {
                 (month, Summary::of(of_month))
             })
             .collect();
+        // One account says what it has by its own months.
+        let checking = match filter.account_id {
+            Some(_) => BTreeMap::new(),
+            None => self.transactions.checking_movements(&owner)?,
+        };
         let categories = self.card_payment_categories;
         let missing = what_may_be_missing(self.transactions, categories, &owner, &filter)?;
         Ok(Evolution {
@@ -117,9 +127,25 @@ impl GetEvolution<'_> {
                 .map(|(month, _)| *month)
                 .filter(|month| missing.before_card.is_in_doubt(*month))
                 .collect(),
+            months_without_checking: summaries
+                .iter()
+                .map(|(month, _)| *month)
+                .filter(|month| is_missing_between(&checking, *month))
+                .collect(),
             points: points(&summaries, category_id),
         })
     }
+}
+
+/// Whether nothing moved in a month and the nearest ones that have movements,
+/// before and after it, have enough of them. So a savings account that moves
+/// each quarter lacks nothing. `movements` has only the months with any,
+/// whatever the range that is shown.
+fn is_missing_between(movements: &BTreeMap<Month, u32>, month: Month) -> bool {
+    let is_in_use = |nearest: Option<(&Month, &u32)>| nearest.is_some_and(|(_, n)| *n >= IN_USE);
+    !movements.contains_key(&month)
+        && is_in_use(movements.range(..month).next_back())
+        && is_in_use(movements.range(month..).next())
 }
 
 /// The first and the last month to show. `with_data` has the months with data,
@@ -245,6 +271,37 @@ mod tests {
         ] {
             let found = shown(from, to, &["2026-03"]);
             assert_eq!(found, Err(EvolutionError::RangeInvalid), "{from} {to}");
+        }
+    }
+
+    // SP-021/TC-5, Behavior 3
+    #[test]
+    fn sp021_a_month_without_movements_between_two_in_use() {
+        for (movements, expected) in [
+            (&[("2026-04", 5), ("2026-06", 5)][..], &["2026-05"][..]),
+            (&[("2026-04", 4), ("2026-06", 5)], &[]),
+            (&[("2026-04", 5), ("2026-06", 4)], &[]),
+            // A gap of three months, at the turn of the year.
+            (
+                &[("2025-11", 9), ("2026-03", 5)],
+                &["2025-12", "2026-01", "2026-02"],
+            ),
+            // The nearest one decides, not one further away.
+            (&[("2026-03", 50), ("2026-04", 1), ("2026-06", 9)], &[]),
+            (&[("2026-04", 9), ("2026-05", 1), ("2026-06", 9)], &[]),
+            // Nothing on one side.
+            (&[("2026-04", 9)], &[]),
+            (&[], &[]),
+        ] {
+            let counts = movements.iter().map(|(at, count)| (month(at), *count));
+            let counts = counts.collect();
+            let year = std::iter::successors(Some(month("2025-10")), |month| month.next());
+            let told: Vec<_> = year
+                .take(12)
+                .filter(|month| is_missing_between(&counts, *month))
+                .map(|month| month.to_string())
+                .collect();
+            assert_eq!(told, expected, "{movements:?}");
         }
     }
 

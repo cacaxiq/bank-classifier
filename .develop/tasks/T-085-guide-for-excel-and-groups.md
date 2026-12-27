@@ -4,7 +4,7 @@ title: The guide for Excel and groups
 spec: SP-005
 story: S-002
 owner: infra
-status: pending         # pending | in-progress | in-review | in-qa | done | blocked
+status: done
 depends_on: [T-017, T-025, T-084, T-089]
 date: 2026-12-27
 ---
@@ -32,3 +32,16 @@ SP-005/TC-11.
 
 ## Delivery notes
 <!-- filled in by the dev: what was done, files, how to run the tests, open items -->
+
+**2026-12-27, infra.**
+- Guide: CSV or Excel, CSV first and why; a table for what can be wrong before importing (columns, debit and credit, header, "Entrada", an Excel file that is not read); "Grupos"; the card statement that a payment shows to be missing; keep the program beside the copy. Section 7 no longer repeats what the window says by itself. `README.md`: nothing still to come, and "Not proven": no spreadsheet of a real bank, no other bank, no real file with debit and credit.
+- The steps of section 4 were done on the running program, a release build of the tree of 18:55 UTC, with the words of the guide only and invented files: `.xlsx` with debit and credit, CSV, a second CSV with the columns remembered, an `.xls` that is refused, a group given a category by a rule, and its undo offered. Chromium. `scripts/secret-scan` passes.
+
+**Not verified**
+- Sections 1, 2 and 6, and the names of the buttons of Windows, macOS and Excel in Portuguese. Choosing another line as the header: the files of this pass had only one that could be it; `formats.spec.ts` does it.
+
+**Skipped or deviated**
+- "No longer than today": 1 667 words against 1 561, because of the table of the import.
+
+**Only the user can do**
+- None.

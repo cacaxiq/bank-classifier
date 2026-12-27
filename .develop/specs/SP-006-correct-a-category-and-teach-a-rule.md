@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 1
 estimate: L
 change: C-007
-version: 6
+version: 7
 external:
 date: 2026-12-26
 ---
@@ -48,6 +48,12 @@ Read [[architecture]] sections 1.3 (Categorization: rule, rule matching, re-eval
 A result of more than 100 characters, the limit of a rule, is cut at 100 and trimmed. When the normalized result has fewer than 3 characters it is proposed all the same, `preview` is then all zeros with `held_back` empty, and the dialog asks for a longer text (Behavior 6).
 
 The result is always found, unbroken, in the description, so the rule always matches the transaction it came from. Examples: "COMPRA 4821 GINASIO FITUP PORTO" → "GINASIO FITUP PORTO"; "PAG BXVAL- 0000 VIAVERDE" → "VIAVERDE"; "CAFE CENTRAL" → "CAFE CENTRAL"; "12345" → "12345". It is a proposal: the person edits it before confirming. Checked on real rows whose description repeats with other numbers: the whole description matches all the others of its set for 55% of the rows, the rule text for 100%.
+
+*Since cycle 10 (version of the text for short numbers and for groups):*
+- **Which part is the name.** With a number of four digits or more, what is before it is the operation and the first name after it is proposed: `COMPRA 1234 FNAC 3 COIMBRA` gives `FNAC`. With only shorter numbers, the beginning is the name (`CAFE 12 LISBOA` gives `CAFE`), unless it is found in more than a quarter of the other places, or begins the description of any other place before a long number, or the name after the number has only three letters and another place begins in the same way: then it is an operation, and what follows is the name (`COMPRA 77 LOJA AZUL` gives `LOJA AZUL`).
+- **What follows the name**, a city or a payment method, is never preferred to it, even when it takes fewer movements today: the rule would take the shops of that city that come later.
+- **From a group**, the text must also be in every movement of the group. How many others it takes decides only whether the whole description, where the list above proposes it, is better than the name; when nothing but an operation is common to all, the whole description is proposed and the screen says how many stay out.
+- **Limits, accepted:** with no other place in the store nothing tells an operation from a shop, and the longer part is proposed; a shop of three letters or fewer is never proposed alone, from a group either (`BAR` would take `BARBEARIA`): it goes with the words that follow it when all the group has them (`GAP 3 COIMBRA`), otherwise the whole description is proposed, and the screen says what stays out; an operation found in few other places is taken for the name, and a shop that appears with long and with short numbers can give the city. The dialog always shows what the rule takes, and the text can be changed there.
 
 **2. Previewing** — `POST /api/rules/preview` `{text, direction}` changes nothing and returns:
 - `match_count` — the owner's transactions, **not set by hand**, whose normalized description contains the normalized text and whose direction fits;
@@ -159,3 +165,5 @@ After T-052 the three tasks touch different files: `categorization` and its port
 - **Version 5 — 2026-12-27.** What changed: comes right after SP-004 (order 5, was 7), in the same cycle as SP-015; it needs no migration, so it does not depend on it. Added: the way from the note of the summary to what is uncategorized (Behavior 7, TC-1); the kind of each line and the dates covered in the summary (Behavior 8, TC-2); what happens when saving fails (TC-3); the limits of the proposed text (1a, TC-4); a measure (TC-5). No story criterion changed. Contract first, then three tasks side by side; estimate from M to L. Why: with the owner's files 51% of the movements and 67% of the spending arrive uncategorized; QA finding 4 and the observation of security on repeated readings of the list, cycle 04; the note of T-014 on `category_kind`. Tasks: T-052, T-053, T-054 new; T-018, T-019 updated. Change record: to be opened by the orchestrator. The spec had not started.
 
 - **Version 6 — 2026-12-27.** What changed, after the checks of cycle 05: the dialog shows which movements a rule changes; no rule is proposed or accepted for "Por categorizar"; a rule text needs a letter or a digit; the proposed text is narrower (Behavior 1a); the messages say what the person can do today; S-003/AC-10 revised with the story. Why: a person understood how many movements would change, not which, and a wrong rule cannot be undone before SP-010. Decided by the team under the owner's autonomy grant.
+
+- **Version 7 — 2026-12-27.** What changed: Behavior 1a, the proposed text for short numbers and for groups. Reason: QA of cycle 10, findings 1 and 2: a group could propose `COMPRA`, which takes nearly everything. No criterion of S-003 changes. Decided by the orchestrator as product owner, the exception for a common operation included.

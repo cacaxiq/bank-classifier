@@ -12,6 +12,9 @@ import type {
   Rule,
   RuleChange,
   RuleInput,
+  RuleOutcome,
+  RulePreview,
+  RulePreviewInput,
   StorageLocation,
 } from '../src/api/client';
 
@@ -32,11 +35,17 @@ export type FakeData = {
   storage?: Partial<StorageLocation>;
   /** The answers of the reports, by the end of their address. */
   reports?: (report: string, query: URLSearchParams) => unknown;
+  /** The list of movements; undefined when what it is limited to is not there. */
+  transactions?: (query: URLSearchParams) => unknown;
+  /** What a new rule does to the movements: answers with what changed. Without it, always twelve. */
+  onRule?: (rule: RuleInput) => Pick<RuleOutcome, 'changed_count' | 'group_left_out_count'>;
+  /** The numbers of a rule before it exists. Without it, always twelve. */
+  onPreview?: (input: RulePreviewInput) => RulePreview;
   /** `loading` answers nothing; `failing` refuses what changes something; `failed` refuses all. */
   mode?: 'loading' | 'failing' | 'failed';
 };
 
-export function answerWith({ rules = [], categories = [], imports = [], accounts = [], heldBack = [], left, storage, reports, mode }: FakeData) {
+export function answerWith({ rules = [], categories = [], imports = [], accounts = [], heldBack = [], left, storage, reports, transactions, onRule, onPreview, mode }: FakeData) {
   let theRules = rules;
   let theImports = imports;
   let theAccounts = accounts;
@@ -56,6 +65,7 @@ export function answerWith({ rules = [], categories = [], imports = [], accounts
     if (mode === 'loading') return never();
     if (mode === 'failed') return problem(500, 'unexpected_error');
     if (pathname === '/api/rules/preview') {
+      if (onPreview) return json(onPreview(body as RulePreviewInput));
       const { rule_id } = body as { rule_id?: string };
       const applies = rule_id === undefined ? 12 : (theRules.find(({ id }) => id === rule_id)?.decided_count ?? 0);
       return json({
@@ -149,6 +159,10 @@ export function answerWith({ rules = [], categories = [], imports = [], accounts
         const of = searchParams.get('category_id');
         return page(of === null ? theRules : theRules.filter(({ category_id }) => category_id === of), searchParams);
       }
+      case 'GET transactions': {
+        const listed = transactions?.(searchParams);
+        return listed === undefined ? problem(404, 'not_found') : json(listed);
+      }
       case 'GET imports':
         return page(theImports, searchParams);
       case 'POST rules': {
@@ -162,7 +176,7 @@ export function answerWith({ rules = [], categories = [], imports = [], accounts
           decided_count: 12,
         };
         theRules = [...theRules, rule];
-        return json(outcome(rule, 12), 201);
+        return json({ ...outcome(rule, 12), ...onRule?.(input) }, 201);
       }
       case 'PATCH rules': {
         const old = theRules.find((rule) => rule.id === id);

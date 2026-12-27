@@ -15,33 +15,33 @@ use crate::sp010_contract::import_address;
 use crate::sp019_contract::EVOLUTION;
 
 /// Positions in `Ledger::accounts`.
-const CHECKING: usize = 0;
-const SECOND: usize = 1;
-const CARD: usize = 2;
+pub const CHECKING: usize = 0;
+pub const SECOND: usize = 1;
+pub const CARD: usize = 2;
 
 /// Positions in `report_model::CATEGORIES`, and a place of each.
-const SHOPPING: (usize, usize) = (1, 11);
-const BILL: (usize, usize) = (6, 23);
+pub const SHOPPING: (usize, usize) = (1, 11);
+pub const BILL: (usize, usize) = (6, 23);
 
 /// Account, date and what it is.
-type Row<'a> = (usize, &'a str, (usize, usize), i64);
+pub type Row<'a> = (usize, &'a str, (usize, usize), i64);
 
-fn bought(account: usize, date: &str) -> Row<'_> {
+pub fn bought(account: usize, date: &str) -> Row<'_> {
     (account, date, SHOPPING, -1_000)
 }
 
 /// Left the checking account, without its other side on a card.
-fn paid(date: &str) -> Row<'_> {
+pub fn paid(date: &str) -> Row<'_> {
     (CHECKING, date, BILL, -5_000)
 }
 
-struct Reports {
-    running: Running,
-    ledger: Ledger,
+pub struct Reports {
+    pub running: Running,
+    pub ledger: Ledger,
 }
 
 impl Reports {
-    async fn with(rows: &[Row<'_>]) -> Self {
+    pub async fn with(rows: &[Row<'_>]) -> Self {
         let running = Running::start();
         let movement = |(number, row): (usize, &Row<'_>)| Movement {
             id: format!("00000000-0000-4000-8000-{number:012}"),
@@ -69,7 +69,7 @@ impl Reports {
     }
 
     /// Imports the file of an account again on this day, with nothing new.
-    fn bring_again(&self, account: usize, day: &str) {
+    pub fn bring_again(&self, account: usize, day: &str) {
         self.store()
             .execute(
                 "INSERT INTO imports
@@ -83,7 +83,7 @@ impl Reports {
             .unwrap();
     }
 
-    fn make_a_card(&self, account: usize) {
+    pub fn make_a_card(&self, account: usize) {
         self.store()
             .execute(
                 "UPDATE accounts SET type = 'credit_card' WHERE id = ?1",
@@ -98,14 +98,14 @@ impl Reports {
         months.map(|one| one.as_str().unwrap().into()).collect()
     }
 
-    async fn get(&self, address: &str) -> Value {
+    pub async fn get(&self, address: &str) -> Value {
         let answer = self.running.get(address).await;
         answer.assert_status_ok();
         body(&answer)
     }
 
     /// The same in the two reports; of a range, `from=…&to=…`.
-    async fn behind(&self, query: &str) -> Vec<Value> {
+    pub async fn behind(&self, query: &str) -> Vec<Value> {
         let [summary, evolution] = [
             self.get(&format!("{SUMMARY}?{query}")).await,
             self.get(&format!("{EVOLUTION}?{query}")).await,
@@ -118,7 +118,7 @@ impl Reports {
     }
 
     /// Which accounts, until when and from which month in doubt.
-    async fn told(&self, query: &str) -> Vec<(usize, String, String)> {
+    pub async fn told(&self, query: &str) -> Vec<(usize, String, String)> {
         let text = |value: &Value| value.as_str().unwrap().to_string();
         let position = |id: &Value| {
             let mut accounts = self.ledger.accounts.iter();
@@ -137,17 +137,17 @@ impl Reports {
             .collect()
     }
 
-    fn store(&self) -> rusqlite::Connection {
+    pub fn store(&self) -> rusqlite::Connection {
         let folder = &self.running.app.data_dir;
         rusqlite::Connection::open(folder.join("bank-classifier.sqlite")).unwrap()
     }
 }
 
-fn told(account: usize, last: &str, from: &str) -> (usize, String, String) {
+pub fn told(account: usize, last: &str, from: &str) -> (usize, String, String) {
     (account, last.into(), from.into())
 }
 
-const NONE: [(usize, String, String); 0] = [];
+pub const NONE: [(usize, String, String); 0] = [];
 
 /// SP-020/TC-1: a checking account from January to 31 August, with a bill paid
 /// each month, and a card from 20 March to 30 May.
@@ -172,7 +172,9 @@ async fn sp020_tc1_a_card_that_ends_before_the_checking_account_is_told() {
     let expected = json!({
         "account_id": reports.ledger.accounts[CARD], "account_name": "Cartão",
         "account_type": "credit_card", "last_movement_date": "2026-05-30",
-        "in_doubt_from": "2026-06"
+        "in_doubt_from": "2026-06",
+        // SP-021: 16 days before the checking account ends.
+        "unmatched_payment_date": "2026-08-15"
     });
     // Without a range too, and in a range after all of it.
     for query in [
@@ -477,7 +479,7 @@ async fn sp020_tc7_the_months_before_the_only_card() {
 }
 
 /// A stopped store as another process sees it.
-fn copied(reports: &Reports) -> tempfile::TempDir {
+pub fn copied(reports: &Reports) -> tempfile::TempDir {
     let folder = data_folder();
     let name = "bank-classifier.sqlite";
     let file = reports.running.app.data_dir.join(name);

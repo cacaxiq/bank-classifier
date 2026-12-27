@@ -1,6 +1,7 @@
 import { Fragment, useId, useRef, useState } from 'react';
 import {
   previewStatement,
+  previewWithHeader,
   type Account,
   type ColumnMapping,
   type ImportPreview,
@@ -16,8 +17,17 @@ import { useFocusMain } from '../../components/Shell';
 import { Table, type Column } from '../../components/Table';
 import { formatCounted } from '../../format';
 import { messages } from '../../messages';
-import { MoneyInWarning, NotRemembered, NowInSight, OtherAccountNote, useOneAtATime } from './Confirmation';
-import { importProblem } from './problems';
+import {
+  MoneyInWarning,
+  NothingReadable,
+  NotRemembered,
+  NowInSight,
+  OtherAccountNote,
+  useOneAtATime,
+} from './Confirmation';
+import { HeaderRow } from './HeaderRow';
+import { headerProblem, importProblem, needsTwoColumns } from './problems';
+import { LeftOut, OtherSheets } from './LeftOut';
 import { ReadingTable } from './ReadingTable';
 import { Step } from './Step';
 import { useImport } from './useImport';
@@ -26,10 +36,17 @@ const { columns: copy, row: rowCopy, problems } = messages.import;
 
 const SIGNS = (['spending', 'received'] as const).map((value) => ({ value, label: copy.sign[value] }));
 
-const ROLES = ['date', 'description', 'amount'] as const;
-type Role = (typeof ROLES)[number];
-/** The column chosen for each role; empty while none is. */
-type Choice = Readonly<Record<Role, string>>;
+type Mode = ColumnMapping['amount_mode'];
+const MODES = (['signed', 'debit_credit'] as const).map((value) => ({ value, label: copy.amountMode[value] }));
+
+/** What is asked of the columns, by how the file writes its amounts. */
+const ROLES = {
+  signed: ['date', 'description', 'amount'],
+  debit_credit: ['date', 'description', 'debit', 'credit'],
+} as const;
+type Role = (typeof ROLES)[Mode][number];
+/** The column chosen for each role, empty while none is. What the other mode has is kept, for her to come back to. */
+type Choice = Readonly<Record<Role, string> & { mode: Mode }>;
 
 /** Whether positive amounts are spending: what she said or, before that, what the file tells. */
 type Sign = {
@@ -44,50 +61,87 @@ type Reading =
   /** The columns are not chosen yet, or the sign is not. */
   | { state: 'none' }
   | { state: 'shown' | 'asking'; rows: readonly InterpretedRow[]; mostlyMoneyIn: boolean }
-  | { state: 'failed'; problem: string };
+  /** `ofAmount`: it is the column of the amount that is wrong, and is said beside it. */
+  | { state: 'failed'; problem: string; ofAmount: boolean };
 
 function proposedChoice(mapping: ColumnMapping | undefined): Choice {
   return {
+    mode: mapping?.amount_mode ?? 'signed',
     date: mapping?.date_column ?? '',
     description: mapping?.description_column ?? '',
     amount: mapping?.amount_column ?? '',
+    debit: mapping?.debit_column ?? '',
+    credit: mapping?.credit_column ?? '',
+  };
+}
+
+/** She has chosen to do it again, though the remembered one fits. */
+const isRemapping = ({ remembered_mapping, layout_changed }: ImportPreview) =>
+  remembered_mapping !== undefined && !layout_changed;
+
+/** What is chosen when a file, or a file with another header, has just been read. */
+function startOf(preview: ImportPreview): { choice: Choice; sign: Sign } {
+  const remembered = isRemapping(preview) ? preview.remembered_mapping : undefined;
+  return {
+    choice: proposedChoice(preview.proposed_mapping ?? remembered),
+    sign: {
+      hers: remembered?.positive_is_spending,
+      ofFile: preview.proposed_mapping?.positive_is_spending,
+      asked: preview.sign_undecided,
+    },
   };
 }
 
 const readingOf = ({ interpreted_rows: rows, mostly_money_in }: ImportPreview): Reading =>
   rows ? { state: 'shown', rows, mostlyMoneyIn: mostly_money_in ?? false } : { state: 'none' };
 
-const isComplete = (choice: Choice) => ROLES.every((role) => choice[role] !== '');
+const isComplete = (choice: Choice) => ROLES[choice.mode].every((role) => choice[role] !== '');
 
 /** The role to correct when a column has two: the last one changed, if it can. */
 function repeatedRole(choice: Choice, changed: Role | undefined): Role | undefined {
-  const repeated = ROLES.filter(
-    (role) => choice[role] !== '' && ROLES.some((other) => other !== role && choice[other] === choice[role]),
+  const roles: readonly Role[] = ROLES[choice.mode];
+  const repeated = roles.filter(
+    (role) => choice[role] !== '' && roles.some((other) => other !== role && choice[other] === choice[role]),
   );
   return repeated.find((role) => role === changed) ?? repeated.at(-1);
 }
 
-/** What is said above the columns: why she is asked for them. */
-function Reason({ preview, remapping }: { preview: ImportPreview; remapping: boolean }) {
+/** What is said above the columns: why she is asked for them, or why none of them can be used. */
+function Reason({
+  preview,
+  remapping,
+  unreadable,
+}: {
+  preview: ImportPreview;
+  remapping: boolean;
+  /** The first rows, when no row of the file can be read. */
+  unreadable: readonly InterpretedRow[] | undefined;
+}) {
+  const nothingReadable = unreadable && <NothingReadable rows={unreadable} />;
   if (preview.layout_changed) {
     return (
-      <Message kind="warning">
-        <p>{copy.layoutChanged}</p>
-        {preview.proposed_mapping && <p>{copy.recognised}</p>}
-      </Message>
+      <>
+        <Message kind="warning">
+          <p>{copy.layoutChanged}</p>
+          {preview.proposed_mapping && !unreadable && <p>{copy.recognised}</p>}
+        </Message>
+        {nothingReadable}
+      </>
     );
   }
   return (
-    <Message kind="info">
-      <p>{remapping ? copy.remapping : preview.proposed_mapping ? copy.recognised : copy.unknown}</p>
-    </Message>
+    nothingReadable ?? (
+      <Message kind="info">
+        <p>{remapping ? copy.remapping : preview.proposed_mapping ? copy.recognised : copy.unknown}</p>
+      </Message>
+    )
   );
 }
 
 export function ColumnsStep({
   statement,
   account,
-  preview,
+  preview: first,
   importConfirmed,
   onImporting,
   onImported,
@@ -101,18 +155,15 @@ export function ColumnsStep({
   onImporting: (importing: boolean) => void;
   onImported: (result: ImportResult) => void;
 }) {
+  /** The file as it was read with the header in use. */
+  const [preview, setPreview] = useState(first);
   const remembered = preview.remembered_mapping;
-  /** She has chosen to do it again, though the remembered one fits. */
-  const remapping = remembered !== undefined && !preview.layout_changed;
-  const [choice, setChoice] = useState(() =>
-    proposedChoice(preview.proposed_mapping ?? (remapping ? remembered : undefined)),
-  );
+  const remapping = isRemapping(preview);
+  const [choice, setChoice] = useState(() => startOf(first).choice);
   const [changed, setChanged] = useState<Role>();
-  const [sign, setSign] = useState<Sign>(() => ({
-    hers: remapping ? remembered.positive_is_spending : undefined,
-    ofFile: preview.proposed_mapping?.positive_is_spending,
-    asked: preview.sign_undecided,
-  }));
+  const [sign, setSign] = useState(() => startOf(first).sign);
+  /** Another line for the header: being read, in use because she chose it, or not read. */
+  const [header, setHeader] = useState<{ asked?: number; chosen?: boolean; problem?: string }>({});
   /** Another column of amounts has cleared the sign that was in sight. */
   const [signCleared, setSignCleared] = useState(false);
   const [reading, setReading] = useState<Reading>(() => readingOf(preview));
@@ -139,16 +190,23 @@ export function ColumnsStep({
     header_row: preview.header_row,
     date_column: columns.date,
     description_column: columns.description,
-    amount_mode: 'signed',
-    amount_column: columns.amount,
-    positive_is_spending: positiveIsSpending,
+    amount_mode: columns.mode,
+    // With two columns, the column says which side it is: there is no sign to choose.
+    ...(columns.mode === 'signed'
+      ? { amount_column: columns.amount, positive_is_spending: positiveIsSpending }
+      : { debit_column: columns.debit, credit_column: columns.credit, positive_is_spending: false }),
   });
 
   async function read(columns: Choice, { hers }: Sign) {
     const current = ++question.current;
     if (!isComplete(columns) || repeatedRole(columns, undefined)) {
       setReading({ state: 'none' });
-      setLatest((last) => ({ ...last, found_in_other_account: undefined, mapping_not_remembered: undefined }));
+      setLatest((last) => ({
+        ...last,
+        found_in_other_account: undefined,
+        mapping_not_remembered: undefined,
+        rejected_row_count: undefined,
+      }));
       return;
     }
     setReading(
@@ -162,13 +220,44 @@ export function ColumnsStep({
       if (current === question.current) {
         setReading(readingOf(answer));
         setLatest(answer);
-        if (hers === undefined) {
+        if (columns.mode === 'signed' && hers === undefined) {
           setSign({ ofFile: answer.proposed_mapping?.positive_is_spending, asked: answer.sign_undecided });
         }
       }
     } catch (failure) {
       if (current === question.current) {
-        setReading({ state: 'failed', problem: importProblem(failure) });
+        setReading({ state: 'failed', problem: importProblem(failure), ofAmount: needsTwoColumns(failure) });
+      }
+    }
+  }
+
+  /** Reads the file again with another line as the header: its columns are others, and so is all that follows. */
+  async function chooseHeader(row: number) {
+    const current = ++question.current;
+    setHeader({ asked: row });
+    setReading(
+      'rows' in reading ? { ...reading, state: 'asking' } : { state: 'asking', rows: [], mostlyMoneyIn: false },
+    );
+    forget();
+    try {
+      // The line the application had found needs no choice.
+      const answer = await (row === first.header_row ? previewStatement(statement) : previewWithHeader(statement, row));
+      if (current === question.current) {
+        const start = startOf(answer);
+        setPreview(answer);
+        setLatest(answer);
+        setChoice(start.choice);
+        setSign(start.sign);
+        setChanged(undefined);
+        setSignCleared(false);
+        setReading(readingOf(answer));
+        setHeader({ chosen: true });
+      }
+    } catch (failure) {
+      if (current === question.current) {
+        setHeader({ problem: headerProblem(failure) });
+        // What was there before is still what is chosen.
+        void read(choice, sign);
       }
     }
   }
@@ -188,13 +277,25 @@ export function ColumnsStep({
     // Another column of amounts has a sign of its own.
     change({ ...choice, [role]: column }, role === 'amount' ? { asked: sign.asked } : sign);
   }
+  function chooseMode(mode: Mode) {
+    setChanged(undefined);
+    setSignCleared(false);
+    change({ ...choice, mode }, sign);
+  }
   function chooseSign(hers: boolean) {
     setSignCleared(false);
     change(choice, { ...sign, hers });
   }
 
   const wrong = repeatedRole(choice, changed);
+  const roles: readonly Role[] = ROLES[choice.mode];
+  const signed = choice.mode === 'signed';
+  /** Nothing below is of the header she has just chosen. */
+  const locked = importing || header.asked !== undefined;
   const mostlyMoneyIn = 'rows' in reading && reading.mostlyMoneyIn;
+  const unreadable = 'rows' in reading && latest.readable_row_count === 0 ? reading.rows : undefined;
+  /** Of the whole file. With no row to import, the reason is already above. */
+  const leftOut = 'rows' in reading && !unreadable ? (latest.rejected_row_count ?? 0) : 0;
   const { found_in_other_account: found, mapping_not_remembered: notRemembered } = latest;
   const { held, opened } = useOneAtATime(preview.found_in_other_account, confirmed.otherAccount);
   const unconfirmed = [
@@ -227,9 +328,16 @@ export function ColumnsStep({
   // Until the reading is back the file can still propose a sign, and say so.
   const signToSay = signCleared && !signProposed && reading.state !== 'asking';
   const signNoted = signProposed || signToSay;
+  function errorOf(role: Role): string | undefined {
+    if (role === wrong) {
+      return signed ? problems.mapping_invalid : problems.four_columns;
+    }
+    return role === 'amount' && reading.state === 'failed' && reading.ofAmount ? reading.problem : undefined;
+  }
   const rest = (
     <>
-      <Reason preview={preview} remapping={remapping} />
+      <Reason preview={preview} remapping={remapping} unreadable={unreadable} />
+      <OtherSheets sheet={preview.sheet} />
       {/* It stops nothing: after what does. */}
       {!found?.confirmation_required && elsewhere}
       {preview.ignored_line_count > 0 && (
@@ -237,14 +345,32 @@ export function ColumnsStep({
           {formatCounted(preview.ignored_line_count, copy.ignored, { row: String(preview.header_row) })}
         </p>
       )}
-      <div className="fields fields--3">
-        {ROLES.map((role) => (
+      <HeaderRow
+        candidates={preview.header_candidates}
+        row={header.asked ?? preview.header_row}
+        reading={header.asked !== undefined}
+        announced={header.chosen === true}
+        problem={header.problem}
+        disabled={importing}
+        onChoose={(row) => void chooseHeader(row)}
+      />
+      <div className="choice-long">
+        <ChoiceField
+          label={copy.amountMode.label}
+          options={MODES}
+          value={choice.mode}
+          disabled={locked}
+          onChoose={chooseMode}
+        />
+      </div>
+      <div className={signed ? 'fields fields--3' : 'fields fields--4'}>
+        {roles.map((role) => (
           <Fragment key={role}>
             <SelectField
               label={copy[role]}
-              error={role === wrong ? problems.mapping_invalid : undefined}
+              error={errorOf(role)}
               value={choice[role]}
-              disabled={importing}
+              disabled={locked}
               onChange={(event) => choose(role, event.target.value)}
             >
               {choice[role] === '' && <option value="">{copy.choose}</option>}
@@ -266,37 +392,39 @@ export function ColumnsStep({
           </Fragment>
         ))}
       </div>
-      <div className={sign.asked || signNoted ? 'sign sign--proposed' : 'sign'}>
-        {/* Always there, so that what comes into it is announced. */}
-        <div className="sign__said" id={signId} role="status">
-          {signSaid && <p>{signSaid}</p>}
-          {likeChecking && (
-            <p>
-              <FilledText text={copy.sign.likeChecking} values={{ account: <bdi>{likeChecking.name}</bdi> }} />
-            </p>
+      {signed && (
+        <div className={sign.asked || signNoted ? 'sign sign--proposed' : 'sign'}>
+          {/* Always there, so that what comes into it is announced. */}
+          <div className="sign__said" id={signId} role="status">
+            {signSaid && <p>{signSaid}</p>}
+            {likeChecking && (
+              <p>
+                <FilledText text={copy.sign.likeChecking} values={{ account: <bdi>{likeChecking.name}</bdi> }} />
+              </p>
+            )}
+            {signToSay && <p>{copy.sign.otherColumn}</p>}
+          </div>
+          {sign.asked ? (
+            <ChoiceField
+              label={copy.sign.question}
+              hint={copy.sign.why}
+              options={SIGNS}
+              value={chosenSign === undefined ? undefined : chosenSign ? 'spending' : 'received'}
+              disabled={locked}
+              onChoose={(value) => chooseSign(value === 'spending')}
+            />
+          ) : (
+            <CheckboxField
+              label={copy.sign.label}
+              describedBy={signNoted ? signId : undefined}
+              checked={chosenSign ?? false}
+              disabled={locked}
+              onChange={({ target }) => chooseSign(target.checked)}
+            />
           )}
-          {signToSay && <p>{copy.sign.otherColumn}</p>}
         </div>
-        {sign.asked ? (
-          <ChoiceField
-            label={copy.sign.question}
-            hint={copy.sign.why}
-            options={SIGNS}
-            value={chosenSign === undefined ? undefined : chosenSign ? 'spending' : 'received'}
-            disabled={importing}
-            onChoose={(value) => chooseSign(value === 'spending')}
-          />
-        ) : (
-          <CheckboxField
-            label={copy.sign.label}
-            describedBy={signNoted ? signId : undefined}
-            checked={chosenSign ?? false}
-            disabled={importing}
-            onChange={({ target }) => chooseSign(target.checked)}
-          />
-        )}
-      </div>
-      {reading.state === 'failed' && (
+      )}
+      {reading.state === 'failed' && !reading.ofAmount && (
         <>
           <Message kind="danger">
             <p>{reading.problem}</p>
@@ -317,9 +445,10 @@ export function ColumnsStep({
       {(reading.state === 'shown' || reading.state === 'asking') && (
         <ReadingTable rows={reading.rows} asking={reading.state === 'asking'} />
       )}
+      {leftOut > 0 && <LeftOut preview={latest} />}
       {mostlyMoneyIn && (
         <MoneyInWarning
-          sign={sign.asked ? 'choice' : 'box'}
+          sign={!signed ? 'columns' : sign.asked ? 'choice' : 'box'}
           {...answerTo('moneyIn', reading.state === 'asking')}
         />
       )}
@@ -343,16 +472,22 @@ export function ColumnsStep({
           icon="upload"
           busy={importing}
           busyLabel={copy.submitting}
-          disabled={reading.state !== 'shown' || unconfirmed > 0}
+          disabled={reading.state !== 'shown' || unreadable !== undefined || unconfirmed > 0}
           onClick={() => void submit(mappingOf(choice, chosenSign ?? false))}
         >
           {copy.submit}
         </Button>
         {/* The warning can be out of sight, above or below this bar. */}
-        {!held && sign.asked && chosenSign === undefined ? (
+        {!held && unreadable ? (
+          <p className="note">{copy.nothingReadable.title}</p>
+        ) : !held && signed && sign.asked && chosenSign === undefined ? (
           <p className="note">{copy.sign.missing}</p>
         ) : (
-          unconfirmed > 0 && <p className="note">{formatCounted(unconfirmed, copy.pending)}</p>
+          (unconfirmed > 0 || leftOut > 0) && (
+            <p className="note">
+              {unconfirmed > 0 ? formatCounted(unconfirmed, copy.pending) : formatCounted(leftOut, copy.willBeLeftOut)}
+            </p>
+          )
         )}
       </div>
     </Step>
@@ -372,7 +507,7 @@ function RawTable({ preview, choice }: { preview: ImportPreview; choice: Choice 
       columns={Array.from({ length: width }, (_, index): Column<[number, string[]]> => {
         const header = columns[index];
         // Two while the same column is chosen twice.
-        const roles = ROLES.filter((name) => header !== undefined && choice[name] === header);
+        const roles = ROLES[choice.mode].filter((name) => header !== undefined && choice[name] === header);
         return {
           key: String(index),
           header: header ?? copy.unnamed,

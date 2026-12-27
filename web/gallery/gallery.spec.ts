@@ -61,6 +61,12 @@ const VIEWS = [
   'import-card-wrong-sign',
   'import-card-remembered',
   'import-failed-elsewhere',
+  'import-two-columns',
+  'import-two-columns-swapped',
+  'import-two-columns-remembered',
+  'import-left-out',
+  'import-nothing-readable',
+  'import-nothing-readable-remembered',
   'import-result',
   'import-nothing-new',
   'transactions',
@@ -128,6 +134,9 @@ const VIEWS = [
   'evolution-card-stopped-category',
   'evolution-both-stopped',
   'report-card-stopped',
+  'report-card-proven',
+  'evolution-card-proven',
+  'evolution-without-checking',
   'evolution-one-month',
   'evolution-two-months',
   'evolution-sixty',
@@ -135,6 +144,23 @@ const VIEWS = [
   'evolution-none',
   'evolution-loading',
   'evolution-failed',
+  'groups',
+  'groups-month',
+  'groups-range',
+  'groups-in',
+  'groups-empty',
+  'groups-empty-account',
+  'groups-none',
+  'groups-loading',
+  'groups-failed',
+  'group',
+  'group-mixed',
+  'group-without-category',
+  'group-long-name',
+  'group-nothing',
+  'group-gone',
+  'group-loading',
+  'group-failed',
 ];
 /** By `confirm`: only the dialog, what follows it, or (null) a button that asks nothing. What opens on top of "Regras" and "Histórico", and what is said afterwards. */
 const TASKS: readonly [view: string, opener: RegExp, confirm?: string | null][] = [
@@ -169,6 +195,18 @@ const TASKS: readonly [view: string, opener: RegExp, confirm?: string | null][] 
 ];
 const DIALOGS = ['Abrir confirmação', 'Abrir confirmação ocupada', 'Abrir confirmação com erro', 'Abrir formulário'];
 
+/** A category chosen for a whole group: the rule it asks for, what is said afterwards, and a refusal. */
+const CHOICES: readonly [view: string, name: RegExp, end?: '.notice' | '.message--danger'][] = [
+  ['groups-month', /^Escolher categoria para COMPRA OFICINA/],
+  ['groups-month', /^Escolher categoria para COMPRA OFICINA/, '.notice'],
+  ['groups-refused', /^Escolher categoria para COMPRA OFICINA/, '.message--danger'],
+  ['group-without-category', /^Escolher categoria/, '.notice'],
+  ['group-long-name', /^Escolher categoria/],
+  ['group-taken-in-part', /^Escolher categoria/],
+  ['group-taken-in-part', /^Escolher categoria/, '.notice'],
+  ['groups-month', /^Escolher categoria para COMPRA LOJA AZUL$/, '.notice'],
+];
+
 /** Everything there is to look at, each one opened and scanned by itself. */
 const LOOKS: readonly { name: string; open: (page: Page, theme: string) => Promise<void> }[] = [
   ...VIEWS.map((view) => ({
@@ -198,6 +236,29 @@ const LOOKS: readonly { name: string; open: (page: Page, theme: string) => Promi
       } else {
         expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
       }
+    },
+  })),
+  ...CHOICES.map(([view, name, end]) => ({
+    name: `${view}: ${name.source} ${end ?? ''}`,
+    open: async (page: Page, theme: string) => {
+      await page.goto(`/gallery/?view=${view}&theme=${theme}`);
+      await page.getByRole('combobox', { name }).selectOption({ label: 'Transportes e combustível' });
+      const dialog = page.locator('dialog[open]');
+      await expect(dialog.getByText(/^\d+ passam? para/)).toBeVisible();
+      expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+      if (end) {
+        await dialog.getByRole('button', { name: 'Criar regra', exact: true }).click();
+        await expect(page.locator(end)).toBeVisible();
+      }
+    },
+  })),
+  // The lines that can be the header, behind their question.
+  ...['import-columns', 'import-two-columns'].map((view) => ({
+    name: `${view}: header`,
+    open: async (page: Page, theme: string) => {
+      await page.goto(`/gallery/?view=${view}&theme=${theme}`);
+      await page.getByRole('button', { name: 'O cabeçalho não está certo?', exact: true }).click();
+      await expect(page.getByRole('group', { name: 'Linha de cabeçalho' })).toBeVisible();
     },
   })),
   ...DIALOGS.map((name) => ({
@@ -260,6 +321,7 @@ test('first run with the keyboard only: order, visible focus, error', async ({ p
     page.getByRole('link', { name: 'Classificador Bancário' }),
     page.getByRole('link', { name: 'Movimentos' }),
     page.getByRole('link', { name: 'Importar' }),
+    page.getByRole('link', { name: 'Grupos' }),
     page.getByRole('link', { name: 'Relatório' }),
     page.getByRole('link', { name: 'Evolução' }),
     page.getByRole('link', { name: 'Categorias' }),

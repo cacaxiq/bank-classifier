@@ -6,8 +6,8 @@ use axum::extract::{Query, State};
 use axum::routing::get;
 use axum::{Json, Router};
 use bank_classifier_core::reporting::{
-    self, EvolutionError, GetEvolution, GetSummary, ListMonthsWithData, ListTransactions,
-    SummaryFilter, TransactionFilter,
+    self, EvolutionError, GetEvolution, GetSummary, ListGroups, ListMonthsWithData,
+    ListTransactions, SummaryFilter, TransactionFilter,
 };
 use bank_classifier_core::shared::{self, MonthUnreadable};
 use serde::{Deserialize, Serialize};
@@ -25,6 +25,7 @@ pub fn routes() -> Router<Application> {
         .route("/api/reports/months", get(list_months_with_data))
         .route("/api/reports/summary", get(get_summary))
         .route("/api/reports/evolution", get(get_evolution))
+        .route("/api/reports/groups", get(list_groups))
 }
 
 /// A calendar month, `YYYY-MM`.
@@ -35,7 +36,7 @@ pub fn routes() -> Router<Application> {
     schema(value_type = String, pattern = r"^\d{4}-(0[1-9]|1[0-2])$")
 )]
 #[serde(try_from = "String", into = "String")]
-pub struct Month(shared::Month);
+pub struct Month(pub(crate) shared::Month);
 
 impl TryFrom<String> for Month {
     type Error = MonthUnreadable;
@@ -175,6 +176,35 @@ pub struct EvolutionQuery {
     category_id: Option<Id>,
 }
 
+#[derive(Debug, Deserialize)]
+#[cfg_attr(
+    feature = "test-support",
+    derive(utoipa::IntoParams),
+    into_params(parameter_in = Query)
+)]
+#[serde(deny_unknown_fields)]
+pub struct GroupQuery {
+    /// Money out or money in: a place with both has a group in each.
+    direction: Direction,
+    /// The first month, included.
+    #[cfg_attr(feature = "test-support", param(nullable = false))]
+    from: Option<Month>,
+    /// The last month, included.
+    #[cfg_attr(feature = "test-support", param(nullable = false))]
+    to: Option<Month>,
+    #[cfg_attr(feature = "test-support", param(value_type = Option<String>, format = "uuid", nullable = false))]
+    account_id: Option<Id>,
+    #[cfg_attr(
+        feature = "test-support",
+        param(minimum = 1, maximum = 200, default = 50)
+    )]
+    #[serde(default = "default_limit")]
+    limit: u32,
+    #[cfg_attr(feature = "test-support", param(default = 0))]
+    #[serde(default)]
+    offset: u32,
+}
+
 /// What gave a transaction its category: the person, a rule or nothing.
 #[derive(Debug, Clone, Copy, Serialize)]
 #[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
@@ -282,10 +312,18 @@ pub struct AccountBehind {
     /// the one after. So may every later one, to the last month with data of
     /// all the accounts.
     in_doubt_from: Month,
+    /// Of the latest payment of a card that proves that its statement is old:
+    /// made after the last movement of the card, 15 days or more before the
+    /// last one of the checking accounts, and without its other side on any
+    /// card. Absent without one, and for a checking account.
+    #[cfg_attr(feature = "test-support", schema(format = Date, nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    unmatched_payment_date: Option<String>,
 }
 
 /// The transactions of one place: those whose descriptions differ only in case,
-/// accents, spaces and numbers.
+/// accents, spaces and numbers. A mobile number and the entity of a payment of
+/// services tell places apart when no name comes after them.
 #[derive(Debug, Serialize)]
 #[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
 pub struct Group {
@@ -294,9 +332,35 @@ pub struct Group {
     group_id: String,
     /// The description of that transaction without its numbers.
     name: String,
+    /// The text to propose for a rule for the same direction, out of the
+    /// description of that transaction: `name` would not match. It is the
+    /// first name after the operation that is in every transaction of the
+    /// place, in every account and month, and can take others too. When only
+    /// the name of an operation, or one of three letters, is in all of them, a
+    /// text that leaves some out. It can be too short for a rule.
+    rule_text: String,
     transaction_count: u32,
     /// As a positive amount.
     total_cents: i64,
+    /// The total divided by the count, half a cent rounded up.
+    average_cents: i64,
+    /// Of the category of all its transactions; absent, with `category_name`,
+    /// when they are in more than one.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    category_id: Option<String>,
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    category_name: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+pub struct GroupPage {
+    /// The largest total first, then by name.
+    items: Vec<Group>,
+    /// Of all the groups that match, not of the page.
+    total_count: u32,
 }
 
 /// Internal transfers are in no total. What is uncategorized is in the totals,
@@ -390,6 +454,12 @@ pub struct Evolution {
     /// The oldest first; empty when an account is asked.
     #[cfg_attr(feature = "test-support", schema(max_items = 60))]
     months_before_card: Vec<Month>,
+    /// The months of the range in which no checking account has a movement,
+    /// between two that have: a statement may be missing. Only when the nearest
+    /// month with movements on each side has 5 or more, all checking accounts
+    /// together. The oldest first; empty when an account is asked.
+    #[cfg_attr(feature = "test-support", schema(max_items = 60))]
+    months_without_checking: Vec<Month>,
     /// Every month of the range, the oldest first, those without transactions
     /// at zero. Empty when there is no data and no range was asked.
     #[cfg_attr(feature = "test-support", schema(max_items = 60))]
@@ -560,6 +630,46 @@ pub async fn get_evolution(
     Ok(Json(Evolution::of(evolution, category_id)))
 }
 
+#[cfg_attr(feature = "test-support", utoipa::path(
+    get,
+    path = "/reports/groups",
+    operation_id = "listGroups",
+    tag = "reporting",
+    summary = "The places where money went, or came from, internal transfers apart: the largest total first. The list behind one has its group_id, the same direction, period and account, and counted_as=counted",
+    params(GroupQuery),
+    responses(
+        (status = 200, description = "A page of the groups", body = GroupPage),
+        (status = 401, response = crate::platform::contract::ProblemResponse),
+        (status = 422, response = crate::platform::contract::ProblemResponse)
+    )
+))]
+pub async fn list_groups(
+    State(application): State<Application>,
+    query: Result<Query<GroupQuery>, QueryRejection>,
+) -> Result<Json<GroupPage>, ApiError> {
+    let query = read_query(query)?;
+    let page = page(query.limit, query.offset)?;
+    let direction = query.direction.into();
+    let filter = SummaryFilter {
+        account_id: query.account_id.map(|id| id.0),
+        from: query.from.map(|month| month.0),
+        to: query.to.map(|month| month.0),
+    };
+    let found = application
+        .run(move |application, unit| {
+            ListGroups {
+                transactions: unit,
+                current_owner: &application.current_owner,
+            }
+            .run(&filter, direction, page)
+        })
+        .await?;
+    Ok(Json(GroupPage {
+        items: found.items.into_iter().map(Group::from).collect(),
+        total_count: found.total_count,
+    }))
+}
+
 impl From<EvolutionError> for ApiError {
     fn from(error: EvolutionError) -> Self {
         match error {
@@ -697,6 +807,7 @@ fn behind(accounts: Vec<reporting::AccountBehind>) -> Vec<AccountBehind> {
             account_type: account.account_type.into(),
             last_movement_date: date_text(account.last_movement_date),
             in_doubt_from: Month(account.in_doubt_from),
+            unmatched_payment_date: account.unmatched_payment_date.map(date_text),
         })
         .collect()
 }
@@ -735,11 +846,16 @@ impl Summary {
 
 impl From<reporting::Group> for Group {
     fn from(group: reporting::Group) -> Self {
+        let (category_id, category_name) = group.category.map(|one| (one.id, one.name)).unzip();
         Group {
             group_id: group.id,
             name: group.name,
+            rule_text: group.rule_text,
             transaction_count: group.transaction_count,
             total_cents: group.total.cents(),
+            average_cents: group.average.cents(),
+            category_id,
+            category_name,
         }
     }
 }
@@ -754,6 +870,11 @@ impl Evolution {
             accounts_behind: behind(evolution.accounts_behind),
             months_before_card: evolution
                 .months_before_card
+                .into_iter()
+                .map(Month)
+                .collect(),
+            months_without_checking: evolution
+                .months_without_checking
                 .into_iter()
                 .map(Month)
                 .collect(),

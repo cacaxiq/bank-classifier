@@ -2,9 +2,10 @@ import { expect, test } from 'vitest';
 import type { Evolution } from '../../api/client';
 import { cardsBeginning, cutEnds, partialMonths, type Card } from './partial';
 
-const over = (months: string[], first?: string, last?: string, before: string[] = []): Evolution => ({
+const over = (months: string[], first?: string, last?: string, before: string[] = [], noChecking: string[] = []): Evolution => ({
   accounts_behind: [],
   months_before_card: before,
+  months_without_checking: noChecking,
   points: months.map((month) => ({ month, income_cents: 0, spending_cents: 0, balance_cents: 0 })),
   first_movement_date: first,
   last_movement_date: last,
@@ -127,5 +128,20 @@ test('SP-020/TC-4: a checking account that stopped leaves everything in doubt, a
     undefined,
     'conta à ordem até 10/02',
     'até 14/03 · sem movimentos de uma conta à ordem',
+  ]);
+});
+
+test('SP-021/TC-5: a month in the middle without the checking account leaves everything in doubt, said once', () => {
+  const evolution = over(MONTHS, undefined, undefined, [], ['2026-01', '2026-02']);
+  const cards = [card('2025-01-02', '2026-03-30')];
+  expect(seen(evolution, cards)).toEqual(['', '* sem movimentos da conta à ordem', '* sem movimentos da conta à ordem', '']);
+  expect(partialMonths(evolution, {}, cards)('2026-01').noteOfIncome).toBe('sem movimentos da conta à ordem');
+  // With one that stopped before too: there is none, and that says it all.
+  const stopped = { ...evolution, accounts_behind: [behind('checking', '2025-12-10', '2025-12')] };
+  expect(seen(stopped, cards)).toEqual([
+    '* conta à ordem até 10/12',
+    '* sem movimentos da conta à ordem',
+    '* sem movimentos da conta à ordem',
+    '* sem movimentos de uma conta à ordem',
   ]);
 });

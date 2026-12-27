@@ -5,14 +5,15 @@ use bank_classifier_core::categorization::{TransactionLookup, TransactionText};
 use bank_classifier_core::datacontrol::PurgeAccounts;
 use bank_classifier_core::importing::{
     Account, AccountName, AccountReading, AccountRepository, AccountSummary, AccountType,
-    ColumnMapping, HeldByImport, Import, ImportPage, ImportRepository, MovementKey, StoredImport,
-    Transaction,
+    AmountColumns, ColumnMapping, ColumnNameSource, HeldByImport, Import, ImportPage,
+    ImportRepository, MovementKey, StoredImport, Transaction,
 };
 use bank_classifier_core::ports::StoreFailure;
 use bank_classifier_core::shared::{Money, OwnerId, Page};
 use rusqlite::{params, OptionalExtension, Row};
 use time::{Date, OffsetDateTime};
 
+use super::column_names::EmbeddedColumnNames;
 use crate::platform::application::{date_text, instant_text};
 use crate::platform::store::{failure, stored_date, stored_instant, UnitOfWork};
 
@@ -27,8 +28,9 @@ fn account_type(row: &Row<'_>, index: usize) -> rusqlite::Result<AccountType> {
     })
 }
 
-/// The columns from `index` on: header row, date, description, amount and sign;
-/// nothing when the account has no mapping.
+/// The columns from `index` on: header row, date, description, amount, debit,
+/// credit and sign; nothing when the account has no mapping. The schema has
+/// either the amount or the other two.
 fn column_mapping(row: &Row<'_>, index: usize) -> rusqlite::Result<Option<ColumnMapping>> {
     let Some(header_row) = row.get(index)? else {
         return Ok(None);
@@ -37,8 +39,14 @@ fn column_mapping(row: &Row<'_>, index: usize) -> rusqlite::Result<Option<Column
         header_row,
         date_column: row.get(index + 1)?,
         description_column: row.get(index + 2)?,
-        amount_column: row.get(index + 3)?,
-        positive_is_spending: Some(row.get(index + 4)?),
+        amount: match row.get(index + 3)? {
+            Some(amount) => AmountColumns::Signed(amount),
+            None => AmountColumns::DebitCredit {
+                debit: row.get(index + 4)?,
+                credit: row.get(index + 5)?,
+            },
+        },
+        positive_is_spending: Some(row.get(index + 6)?),
     }))
 }
 
@@ -95,13 +103,13 @@ impl AccountRepository for UnitOfWork<'_> {
         self.connection()
             .query_row(
                 "SELECT header_row, date_column, description_column, amount_column,
-                     positive_is_spending, type
+                     debit_column, credit_column, positive_is_spending, type
                  FROM accounts LEFT JOIN column_mappings ON account_id = id
                  WHERE owner_id = ?1 AND id = ?2",
                 params![owner.as_str(), id],
                 |row| {
                     Ok(AccountReading {
-                        account_type: account_type(row, 5)?,
+                        account_type: account_type(row, 7)?,
                         mapping: column_mapping(row, 0)?,
                     })
                 },
@@ -117,18 +125,27 @@ impl AccountRepository for UnitOfWork<'_> {
         mapping: &ColumnMapping,
         now: OffsetDateTime,
     ) -> Result<(), StoreFailure> {
+        let (amount, debit, credit) = match &mapping.amount {
+            AmountColumns::Signed(amount) => (Some(amount), None, None),
+            AmountColumns::DebitCredit { debit, credit } => (None, Some(debit), Some(credit)),
+        };
         self.connection()
             .execute(
                 "INSERT INTO column_mappings
                      (account_id, header_row, date_column, description_column, amount_mode,
-                      amount_column, positive_is_spending, updated_at)
-                 SELECT id, ?3, ?4, ?5, 'signed', ?6, ?7, ?8
+                      amount_column, debit_column, credit_column, positive_is_spending,
+                      updated_at)
+                 SELECT id, ?3, ?4, ?5,
+                     CASE WHEN ?6 IS NULL THEN 'debit_credit' ELSE 'signed' END,
+                     ?6, ?7, ?8, ?9, ?10
                  FROM accounts WHERE owner_id = ?1 AND id = ?2
                  ON CONFLICT (account_id) DO UPDATE SET
                      updated_at = CASE
                          WHEN date_column = excluded.date_column
                              AND description_column = excluded.description_column
-                             AND amount_column = excluded.amount_column
+                             AND amount_column IS excluded.amount_column
+                             AND debit_column IS excluded.debit_column
+                             AND credit_column IS excluded.credit_column
                              AND positive_is_spending = excluded.positive_is_spending
                          THEN updated_at ELSE excluded.updated_at END,
                      header_row = excluded.header_row,
@@ -136,8 +153,8 @@ impl AccountRepository for UnitOfWork<'_> {
                      description_column = excluded.description_column,
                      amount_mode = excluded.amount_mode,
                      amount_column = excluded.amount_column,
-                     debit_column = NULL,
-                     credit_column = NULL,
+                     debit_column = excluded.debit_column,
+                     credit_column = excluded.credit_column,
                      positive_is_spending = excluded.positive_is_spending",
                 params![
                     owner.as_str(),
@@ -145,7 +162,9 @@ impl AccountRepository for UnitOfWork<'_> {
                     mapping.header_row,
                     mapping.date_column,
                     mapping.description_column,
-                    mapping.amount_column,
+                    amount,
+                    debit,
+                    credit,
                     mapping.positive_is_spending,
                     instant_text(now),
                 ],
@@ -206,13 +225,14 @@ impl AccountRepository for UnitOfWork<'_> {
     }
 
     fn list(&self, owner: &OwnerId) -> Result<Vec<AccountSummary>, StoreFailure> {
+        let names = EmbeddedColumnNames.column_names();
         self.connection()
             .prepare(
                 "SELECT id, name, type,
                      (SELECT count(*) FROM transactions
                       WHERE owner_id = ?1 AND account_id = accounts.id),
                      header_row, date_column, description_column, amount_column,
-                     positive_is_spending,
+                     debit_column, credit_column, positive_is_spending,
                      (SELECT min(movement_date) FROM transactions
                       WHERE owner_id = ?1 AND account_id = accounts.id),
                      (SELECT max(movement_date) FROM transactions
@@ -224,9 +244,9 @@ impl AccountRepository for UnitOfWork<'_> {
             .and_then(|mut statement| {
                 statement
                     .query_map([owner.as_str()], |row| {
-                        let first: Option<String> = row.get(9)?;
+                        let first: Option<String> = row.get(11)?;
                         let movement_dates = match first {
-                            Some(_) => Some((stored_date(row, 9)?, stored_date(row, 10)?)),
+                            Some(_) => Some((stored_date(row, 11)?, stored_date(row, 12)?)),
                             None => None,
                         };
                         Ok(AccountSummary {
@@ -236,7 +256,7 @@ impl AccountRepository for UnitOfWork<'_> {
                             account_type: account_type(row, 2)?,
                             transaction_count: row.get(3)?,
                             has_mapping: column_mapping(row, 4)?
-                                .is_some_and(|mapping| mapping.has_only_real_names()),
+                                .is_some_and(|mapping| mapping.has_only_real_names(&names)),
                         })
                     })?
                     .collect()

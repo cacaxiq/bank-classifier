@@ -1,11 +1,11 @@
 po|done|
 dev-ux|idle|
-reviewer|idle|
-security|idle|
-qa|idle|
 architect|done|
-dev-backend|working|T-086 contract, groups
-dev-database|working|T-015, T-051 Excel and formats
-dev-frontend|working|T-089, T-017 screens
-infra|working|T-091 criteria check
 deploy|done|
+infra|done|
+security|done|
+dev-database|done|
+dev-frontend|done|
+dev-backend|done|
+qa|done|
+reviewer|done|

@@ -143,7 +143,8 @@ jobs:
     name: Test on ${{ matrix.machine }}
     needs: build
     runs-on: ${{ matrix.machine }}
-    timeout-minutes: 75
+    # The whole run stays under an hour: about 5 minutes are outside this job.
+    timeout-minutes: 54
     strategy:
       fail-fast: false
       matrix:
@@ -201,45 +202,109 @@ jobs:
 
       # From here on each suite runs even when an earlier one failed, so that
       # one run shows everything that is wrong. A failed one still fails the job.
-      # The output is public: a start-up token in it is hidden by `sed`.
+      # The output is public: `perl` hides a start-up token in it, and passes each
+      # line on at once, so that a suite that hangs shows how far it got.
+      # Each suite has a time of its own, well under that of the job: GitHub
+      # keeps the log of a step that ended, and none of one that never did.
       - name: Rust suite
         id: rust
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: cargo test --manifest-path backend/Cargo.toml --workspace --locked --no-fail-fast 2>&1 | sed -E 's/[0-9a-f]{64}/***/g'
+        timeout-minutes: 20
+        run: cargo test --manifest-path backend/Cargo.toml --workspace --locked --no-fail-fast 2>&1 | perl -pe 'BEGIN { $| = 1 } s/\r//g; s/[0-9a-f]{64}/***/g'
 
       - name: Interface suite
         id: interface
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
-        run: pnpm --dir web test 2>&1 | sed -E 's/[0-9a-f]{64}/***/g'
+        timeout-minutes: 8
+        run: pnpm --dir web test 2>&1 | perl -pe 'BEGIN { $| = 1 } s/\r//g; s/[0-9a-f]{64}/***/g'
 
       # Firefox and Chromium on every machine. WebKit is the engine of Safari,
       # which nobody has on Windows: it is tested on the two Macs only.
       - name: Install the browser engines of this machine
         id: engines
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 10
         run: |
-          case $SYSTEM in windows) engines=chromium,firefox ;; *) engines=chromium,firefox,webkit ;; esac
-          pnpm --dir web exec playwright install --with-deps ${engines//,/ }
-          echo "names=$engines" >>"$GITHUB_OUTPUT"
+          case $SYSTEM in windows) engines='chromium firefox' ;; *) engines='chromium firefox webkit' ;; esac
+          # shellcheck disable=SC2086 # one argument for each engine
+          pnpm --dir web exec playwright install --with-deps $engines
         env:
           SYSTEM: ${{ matrix.system }}
 
-      - name: End-to-end suite on the file, in the engines of this machine
-        id: e2e
+      # One step for each engine: when one hangs, the logs of the others are kept.
+      # Each test has a browser and often a program of its own: two at a time, so
+      # that a slow machine does not pass for a fault.
+      - name: End-to-end suite on the file, in Chromium
+        id: chromium
         if: ${{ !cancelled() && steps.engines.outcome == 'success' }}
+        timeout-minutes: 15
         run: |
           case $SYSTEM in windows) end=.exe ;; *) end= ;; esac
           export BANK_CLASSIFIER_E2E_PROGRAM="$RUNNER_TEMP/program/Classificador-Bancario$end"
-          # Each test has a browser and often a program of its own: two at a
-          # time, so that a slow machine does not pass for a fault.
-          pnpm --dir web e2e --workers=2 2>&1 | sed -E 's/[0-9a-f]{64}/***/g'
+          pnpm --dir web e2e --workers=2 2>&1 | perl -pe 'BEGIN { $| = 1 } s/\r//g; s/[0-9a-f]{64}/***/g' | tee "$RUNNER_TEMP/e2e-$BANK_CLASSIFIER_E2E_ENGINES.txt"
         env:
           SYSTEM: ${{ matrix.system }}
-          BANK_CLASSIFIER_E2E_ENGINES: ${{ steps.engines.outputs.names }}
+          BANK_CLASSIFIER_E2E_ENGINES: chromium
+
+      - name: End-to-end suite on the file, in Firefox
+        id: firefox
+        if: ${{ !cancelled() && steps.engines.outcome == 'success' }}
+        timeout-minutes: 15
+        run: |
+          case $SYSTEM in windows) end=.exe ;; *) end= ;; esac
+          export BANK_CLASSIFIER_E2E_PROGRAM="$RUNNER_TEMP/program/Classificador-Bancario$end"
+          pnpm --dir web e2e --workers=2 2>&1 | perl -pe 'BEGIN { $| = 1 } s/\r//g; s/[0-9a-f]{64}/***/g' | tee "$RUNNER_TEMP/e2e-$BANK_CLASSIFIER_E2E_ENGINES.txt"
+        env:
+          SYSTEM: ${{ matrix.system }}
+          BANK_CLASSIFIER_E2E_ENGINES: firefox
+
+      - name: End-to-end suite on the file, in WebKit
+        id: webkit
+        if: ${{ !cancelled() && steps.engines.outcome == 'success' && matrix.system == 'mac' }}
+        timeout-minutes: 15
+        run: |
+          case $SYSTEM in windows) end=.exe ;; *) end= ;; esac
+          export BANK_CLASSIFIER_E2E_PROGRAM="$RUNNER_TEMP/program/Classificador-Bancario$end"
+          pnpm --dir web e2e --workers=2 2>&1 | perl -pe 'BEGIN { $| = 1 } s/\r//g; s/[0-9a-f]{64}/***/g' | tee "$RUNNER_TEMP/e2e-$BANK_CLASSIFIER_E2E_ENGINES.txt"
+        env:
+          SYSTEM: ${{ matrix.system }}
+          BANK_CLASSIFIER_E2E_ENGINES: webkit
+
+      # One test at a time, in Chromium only, because it measures (SP-022). Each
+      # measure is a line of its output, which goes to the summary of the run:
+      #   MEASURED | <name> | <value> | <target> | <met or not met>
+      - name: Journeys and limits on the file, measured
+        id: measured
+        if: ${{ !cancelled() && steps.engines.outcome == 'success' }}
+        timeout-minutes: 14
+        run: |
+          case $SYSTEM in windows) end=.exe ;; *) end= ;; esac
+          export BANK_CLASSIFIER_E2E_PROGRAM="$RUNNER_TEMP/program/Classificador-Bancario$end"
+          output=$RUNNER_TEMP/measured.txt
+          result=0
+          pnpm --dir web measured 2>&1 | perl -pe 'BEGIN { $| = 1 } s/\r//g; s/[0-9a-f]{64}/***/g' | tee "$output" || result=$?
+          { echo "### Measured on $MACHINE"
+            echo
+            echo "| Measure | Value | Target | Result |"
+            echo "|---|---|---|---|"
+            sed -n -E 's/^MEASURED( [|] [^|]+ [|] [^|]+ [|] [^|]+ [|] (not )?met)$/\1 |/p' "$output" | sed 's/^ //'
+            echo
+          } >>"$GITHUB_STEP_SUMMARY"
+          grep -q -E '^MEASURED .* [|] met$' "$output" || { echo "::error::nothing was measured"; result=1; }
+          if grep -E '^MEASURED ' "$output" | grep -v -E '^MEASURED( [|] [^|]+){3} [|] met$'; then
+            echo "::error::a target was not met, or a measure cannot be read"
+            result=1
+          fi
+          exit "$result"
+        env:
+          SYSTEM: ${{ matrix.system }}
+          MACHINE: ${{ matrix.machine }}
+          BANK_CLASSIFIER_E2E_ENGINES: chromium
 
       - name: The file opened as a person opens it
         id: opened
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        timeout-minutes: 8
         run: |
           case $SYSTEM in
             windows) node scripts/check-program.mjs por-testar/por-testar.exe "$WINDOWS_VERSION" backend/target/debug/bank-classifier.exe ;;
@@ -251,8 +316,11 @@ jobs:
           WINDOWS_VERSION: ${{ needs.build.outputs.windows_version }}
           MAC_VERSION: ${{ needs.build.outputs.mac_version }}
 
+      # Also after a run that was cancelled or took too long, for as long as the
+      # machine still answers.
       - name: What passed on this machine
-        if: ${{ !cancelled() }}
+        if: always()
+        timeout-minutes: 3
         run: |
           { echo "### Suites on $MACHINE"
             echo
@@ -260,15 +328,37 @@ jobs:
             echo "|---|---|"
             echo "| Rust | $RUST |"
             echo "| Interface | $INTERFACE |"
-            echo "| End to end, in ${ENGINES//,/, } | $E2E |"
+            echo "| End to end, in Chromium | $CHROMIUM |"
+            echo "| End to end, in Firefox | $FIREFOX |"
+            echo "| End to end, in WebKit (only on a Mac) | $WEBKIT |"
+            echo "| Journeys and limits, measured | $MEASURED |"
             echo "| The file opened as a person opens it | $OPENED |"
+            echo
           } >>"$GITHUB_STEP_SUMMARY"
+          # A line of a test that finished: its mark, its number, its engine. The
+          # numbers are given at the start: one that misses did not finish.
+          line='^ *[^ ]+ +[0-9]+ [[](chromium|firefox|webkit)[]]'
+          for engine in chromium firefox webkit; do
+            list=$RUNNER_TEMP/e2e-$engine.txt
+            [ -f "$list" ] || continue
+            { echo "<details><summary>$engine on $MACHINE: $(grep -c -E "$line" "$list" || true) tests finished</summary>"
+              echo
+              echo '~~~'
+              grep -E "$line" "$list" || true
+              echo '~~~'
+              echo
+              echo "</details>"
+              echo
+            } >>"$GITHUB_STEP_SUMMARY"
+          done
         env:
           MACHINE: ${{ matrix.machine }}
           RUST: ${{ steps.rust.outcome }}
           INTERFACE: ${{ steps.interface.outcome }}
-          E2E: ${{ steps.e2e.outcome }}
-          ENGINES: ${{ steps.engines.outputs.names }}
+          CHROMIUM: ${{ steps.chromium.outcome }}
+          FIREFOX: ${{ steps.firefox.outcome }}
+          WEBKIT: ${{ steps.webkit.outcome }}
+          MEASURED: ${{ steps.measured.outcome }}
           OPENED: ${{ steps.opened.outcome }}
 
   # ---- only now the names of the program ---------------------------------------

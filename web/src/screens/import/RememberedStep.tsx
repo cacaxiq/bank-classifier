@@ -11,7 +11,8 @@ import { Button } from '../../components/Button';
 import { Message } from '../../components/Message';
 import { formatCounted } from '../../format';
 import { messages } from '../../messages';
-import { MoneyInWarning, NowInSight, OtherAccountNote, useOneAtATime } from './Confirmation';
+import { MoneyInWarning, NothingReadable, NowInSight, OtherAccountNote, useOneAtATime } from './Confirmation';
+import { LeftOut, OtherSheets } from './LeftOut';
 import { ReadingTable } from './ReadingTable';
 import { Step } from './Step';
 import { useImport } from './useImport';
@@ -57,25 +58,43 @@ export function RememberedStep({
     mostlyMoneyIn && !held && !confirmed.moneyIn,
     found?.confirmation_required && !confirmed.otherAccount,
   ].filter(Boolean).length;
+  const twoColumns = mapping.amount_mode === 'debit_credit';
+  const rows = preview.interpreted_rows ?? [];
+  const unreadable = preview.readable_row_count === 0;
+  const leftOut = unreadable ? 0 : (preview.rejected_row_count ?? 0);
   const rest = (
     <>
+      {unreadable && <NothingReadable rows={rows} />}
+      <OtherSheets sheet={preview.sheet} />
       <dl className="mapping">
         <Fact name={copy.headerRow} value={String(mapping.header_row)} />
         <Fact name={row.date} value={mapping.date_column} />
         <Fact name={row.description} value={mapping.description_column} />
-        <Fact name={row.amount} value={mapping.amount_column ?? ''} />
-        <div className="mapping__sign">
-          <dt>{copy.sign}</dt>
-          <dd>{mapping.positive_is_spending ? copy.positive : copy.negative}</dd>
-        </div>
+        {twoColumns ? (
+          <>
+            <Fact name={row.debit} value={mapping.debit_column ?? ''} />
+            <Fact name={row.credit} value={mapping.credit_column ?? ''} />
+          </>
+        ) : (
+          <>
+            <Fact name={row.amount} value={mapping.amount_column ?? ''} />
+            <div className="mapping__sign">
+              <dt>{copy.sign}</dt>
+              <dd>{mapping.positive_is_spending ? copy.positive : copy.negative}</dd>
+            </div>
+          </>
+        )}
       </dl>
       {preview.ignored_line_count > 0 && (
         <p className="note">
           {formatCounted(preview.ignored_line_count, columns.ignored, { row: String(mapping.header_row) })}
         </p>
       )}
-      <ReadingTable rows={preview.interpreted_rows ?? []} />
-      {mostlyMoneyIn && <MoneyInWarning sign="remembered" {...answerTo('moneyIn', false)} />}
+      <ReadingTable rows={rows} />
+      {leftOut > 0 && <LeftOut preview={preview} />}
+      {mostlyMoneyIn && (
+        <MoneyInWarning sign={twoColumns ? 'columnsRemembered' : 'remembered'} {...answerTo('moneyIn', false)} />
+      )}
     </>
   );
   return (
@@ -95,7 +114,7 @@ export function RememberedStep({
           icon="upload"
           busy={importing}
           busyLabel={columns.submitting}
-          disabled={unconfirmed > 0}
+          disabled={unreadable || unconfirmed > 0}
           onClick={() => void submit(mapping)}
         >
           {columns.submit}
@@ -105,7 +124,11 @@ export function RememberedStep({
             {copy.remap}
           </Button>
         )}
-        {unconfirmed > 0 && <p className="note">{formatCounted(unconfirmed, columns.pending)}</p>}
+        {(unconfirmed > 0 || (leftOut > 0 && !held)) && (
+          <p className="note">
+            {unconfirmed > 0 ? formatCounted(unconfirmed, columns.pending) : formatCounted(leftOut, columns.willBeLeftOut)}
+          </p>
+        )}
       </div>
     </Step>
   );

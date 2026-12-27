@@ -18,7 +18,8 @@
     "gallery": "vite --open /gallery/",
     "gallery:test": "playwright test --config gallery/playwright.config.ts",
     "e2e": "playwright test",
-    "e2e:a11y": "playwright test --grep @a11y"
+    "e2e:a11y": "playwright test --grep @a11y",
+    "measured": "playwright test --config measured/playwright.config.ts"
   },
   "dependencies": {
     "react": "19.3.1",

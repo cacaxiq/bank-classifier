@@ -4,6 +4,7 @@ import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { answerWith } from '../../gallery/fake-api';
 import { CARD, CHECKING, idOf, reportsOver, rowsOf, stoppedAt, type Row } from '../../gallery/report-data';
+import type { Summary } from '../api/client';
 import { messages } from '../messages';
 import { ReportScreen } from './ReportScreen';
 
@@ -215,10 +216,11 @@ test('S-007/AC-8: every figure leads to its movements, with the month and the ac
   leads(toKnow, /^0,00/, `category_id=${uncategorized}&direction=in`);
   leads(toKnow, 'Ver este movimento', `category_id=${uncategorized}`);
   const group = screen.getByRole('table', { name: copy.groups.heading });
+  const { top_spending_groups: places } = reportsOver(ROWS)('summary', new URLSearchParams(scope)) as Summary;
   leads(
     group,
     'CINEMA INVENTADO',
-    `group_id=${idOf('CINEMA INVENTADO 2026-03')}&direction=out&counted_as=counted`,
+    `group_id=${places.find(({ name }) => name === 'CINEMA INVENTADO')!.group_id}&direction=out&counted_as=counted`,
   );
 }, 10_000);
 
@@ -282,4 +284,19 @@ test('SP-020/TC-5: a month that an account left in doubt says so, with its impor
   open(`/relatorio?month=2026-01&account_id=${CARD}`, rows, behind);
   await showing('janeiro de 2026');
   expect(screen.queryByText(/só tem movimentos/)).toBeNull();
+});
+
+test('SP-021/TC-1: with a bill that proves it, the month says so too, and what makes the sentence go away', async () => {
+  const rows = rowsOf(6, { cardUntil: 2 });
+  open('/relatorio?month=2026-03', rows, [stoppedAt('credit_card', '2026-01-24', '2026-01', '2026-02-11')]);
+  await showing('março de 2026');
+  const toKnow = within(screen.getByRole('region', { name: copy.toKnow }));
+  expect(toKnow.getByText(/^O cartão/).textContent).toBe(
+    'O cartão «Cartão» só tem movimentos até 24/01/2026: podem faltar compras deste mês. Em 11/02/2026 foi paga uma conta do cartão que não está nos ficheiros que importou.',
+  );
+  expect(
+    toKnow.getByText(
+      'O pagamento de 11/02/2026 mostra que falta um extrato do cartão. O aviso desaparece quando importar o ficheiro que o tem.',
+    ),
+  ).toBeDefined();
 });

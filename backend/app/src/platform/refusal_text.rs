@@ -134,14 +134,23 @@ pub fn refusal_text(cause: Cause, settings: Option<&Settings>) -> String {
         | Cause::LayoutChanged
         | Cause::MappingRequired
         | Cause::MappingInvalid
+        | Cause::DebitCreditColumns
         | Cause::FileEmpty
-        | Cause::FileIsSpreadsheet
+        | Cause::FileNotAWorkbook
+        | Cause::FileIsMarkup
+        | Cause::TooManyEntries
+        | Cause::TooMuchContent
+        | Cause::TooManyCells
+        | Cause::WorkbookUnreadable
+        | Cause::NoVisibleSheet
+        | Cause::ReadingTooSlow
         | Cause::FileNotText
         | Cause::TooManyLines
         | Cause::TooManyFields
         | Cause::FieldTooLong
         | Cause::LineUnreadable
         | Cause::TableNotFound
+        | Cause::HeaderMissing
         | Cause::NoDataRow
         | Cause::ReaderPanicked
         | Cause::NoReadableRows

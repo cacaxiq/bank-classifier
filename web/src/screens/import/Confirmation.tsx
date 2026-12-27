@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode, type Ref } from 'react';
 import { Link } from 'react-router';
-import type { FoundInOtherAccount, MappingNotRemembered } from '../../api/client';
+import type { FoundInOtherAccount, InterpretedRow, MappingNotRemembered } from '../../api/client';
 import { CheckboxField } from '../../components/Field';
 import { FilledText } from '../../components/FilledText';
 import { Message } from '../../components/Message';
@@ -12,6 +12,9 @@ const HISTORY_PATH = '/historico';
 /** More equal rows than these are no coincidence. */
 const MOST_BY_CHANCE = 2;
 const { moneyIn, otherAccount, notRemembered } = messages.import;
+const { nothingReadable } = messages.import.columns;
+
+type RejectReason = NonNullable<InterpretedRow['reject_reason']>;
 
 type Answer = {
   ref: Ref<HTMLInputElement>;
@@ -49,14 +52,15 @@ function Confirmation({
 }
 
 /**
- * The purchases of a card would become income. `sign`: how the sign is chosen
- * in the step that shows this, so that it never names what is not in sight.
+ * The purchases of a card would become income. `sign`: how the sign is chosen, or
+ * that two columns tell it, in the step that shows this, so that it never names what is not in sight.
  */
 export function MoneyInWarning({ sign, ...answer }: Answer & { sign: keyof typeof moneyIn.card }) {
   return (
     <Confirmation title={moneyIn.title} label={moneyIn.confirm} {...answer}>
       <p>{moneyIn.card[sign]}</p>
-      <p>{moneyIn.debits}</p>
+      {/* With two columns there is no column of debits alone. */}
+      {!sign.startsWith('columns') && <p>{moneyIn.debits}</p>}
       <p>{moneyIn.right}</p>
     </Confirmation>
   );
@@ -155,5 +159,20 @@ export function NotRemembered({ reason }: { reason: MappingNotRemembered }) {
     <p className="note" role="status">
       {notRemembered[reason]}
     </p>
+  );
+}
+
+/** No row of the file can be read: why, by what is wrong with most of the first ones. */
+export function NothingReadable({ rows }: { rows: readonly InterpretedRow[] }) {
+  const reasons = rows.flatMap(({ reject_reason }) => reject_reason ?? []);
+  const times = (reason: RejectReason) => reasons.filter((other) => other === reason).length;
+  const most = reasons.reduce<RejectReason | undefined>(
+    (found, reason) => (found === undefined || times(reason) > times(found) ? reason : found),
+    undefined,
+  );
+  return (
+    <Message kind="warning" title={nothingReadable.title}>
+      {most && <p>{nothingReadable[most]}</p>}
+    </Message>
   );
 }

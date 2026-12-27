@@ -6,7 +6,7 @@ import {
   type RuleDirection,
   type RuleInput,
   type RuleOutcome,
-  type RulePreview,
+  type RulePreviewInput,
 } from '../../api/client';
 import { Button } from '../../components/Button';
 import { CategoryOptions } from '../../components/CategoryOptions';
@@ -14,7 +14,7 @@ import { Dialog } from '../../components/Dialog';
 import { ChoiceField, SelectField, TextField } from '../../components/Field';
 import { Message } from '../../components/Message';
 import { messages } from '../../messages';
-import { RulePreviewBlock, type PreviewWording } from './RulePreviewBlock';
+import { RulePreviewBlock, type PreviewWording, type ShownPreview } from './RulePreviewBlock';
 
 const copy = messages.rules;
 
@@ -41,7 +41,7 @@ function problemOf(text: string): 'too-short' | 'no-letters' | undefined {
 const isGone = (failure: unknown) => failure instanceof ApiFailure && failure.code === 'not_found';
 
 /** How the form starts. `preview` is absent when there are no numbers yet, or they are too old to be shown. */
-export type RuleDraft = { text: string; direction: RuleDirection; preview?: RulePreview };
+export type RuleDraft = { text: string; direction: RuleDirection; preview?: ShownPreview };
 
 /** The numbers of the rule as it is written, asked for once typing stops. */
 function usePreview(
@@ -50,6 +50,7 @@ function usePreview(
   direction: RuleDirection,
   ruleId: string | undefined,
   onGone: (() => void) | undefined,
+  onPreview: (input: RulePreviewInput) => Promise<ShownPreview>,
 ) {
   const [answer, setAnswer] = useState({
     ...draft,
@@ -61,8 +62,10 @@ function usePreview(
   const problem = problemOf(text);
   const answered = answer.text === text && answer.direction === direction;
   const gone = useRef(onGone);
+  const ask = useRef(onPreview);
   useEffect(() => {
     gone.current = onGone;
+    ask.current = onPreview;
   });
 
   useEffect(() => {
@@ -71,7 +74,7 @@ function usePreview(
     }
     let current = true;
     const timer = setTimeout(() => {
-      previewRule({ text, direction, ...(ruleId === undefined ? {} : { rule_id: ruleId }) }).then(
+      ask.current({ text, direction, ...(ruleId === undefined ? {} : { rule_id: ruleId }) }).then(
         // An answer to an earlier text or direction is dropped.
         (preview) => {
           if (!current) {
@@ -128,6 +131,7 @@ export function RuleFormDialog({
   categories,
   ruleId,
   above,
+  onPreview = previewRule,
   onSave,
   onSaved,
   onCancel,
@@ -143,10 +147,12 @@ export function RuleFormDialog({
   /** Of the rule that changes: its numbers are counted at its own age. */
   ruleId?: string;
   above?: ReactNode;
+  /** Where the numbers come from; without it, those of any rule. */
+  onPreview?: (input: RulePreviewInput) => Promise<ShownPreview>;
   onSave: (rule: RuleInput) => Promise<RuleOutcome>;
   onSaved: (outcome: RuleOutcome) => void;
   onCancel: () => void;
-  /** The rule that changes is no longer there. */
+  /** The rule that changes, or the group it is for, is no longer there. */
   onGone?: () => void;
 }) {
   const form = useId();
@@ -159,7 +165,7 @@ export function RuleFormDialog({
   const [categoryError, setCategoryError] = useState<string>();
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const { preview, state, again } = usePreview(draft, text, direction, ruleId, onGone);
+  const { preview, state, again } = usePreview(draft, text, direction, ruleId, onGone, onPreview);
 
   // Shortening starts at the end of the text.
   useLayoutEffect(() => {

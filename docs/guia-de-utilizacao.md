@@ -18,11 +18,11 @@ Os nomes dos botões do Windows e do Mac podem mudar um pouco. Entre parênteses
    - Windows: `Classificador-Bancario.exe`
    - Mac: `Classificador-Bancario-Mac.zip`
 
-**Use só esta lista.** Nunca aceite o programa vindo de uma mensagem, de outra página ou de um «pull request», mesmo que tenha o mesmo nome. Cada ficheiro fica disponível 90 dias. Se vir também ficheiros com nomes que começam por `por-testar`, deixe-os: não são para usar.
+**Use só esta lista.** Nunca aceite o programa vindo de uma mensagem, de outra página ou de um «pull request», mesmo que tenha o mesmo nome. Se vir também ficheiros com nomes que começam por `por-testar`, deixe-os: não são para usar.
 
 ## 2. Abrir pela primeira vez
 
-O sistema vai avisar que não conhece o programa. É esperado: o programa não tem um certificado pago. Continue só se o descarregou da lista acima. **Nunca desligue a proteção do computador.**
+O sistema vai avisar que não conhece o programa. É esperado: não tem um certificado pago. Continue só se o descarregou da lista acima. **Nunca desligue a proteção do computador.**
 
 ### No Windows
 
@@ -55,12 +55,20 @@ Num Mac mais antigo (macOS 11 a 14) é mais simples: prima a tecla Control enqua
 
 Cada extrato vai para a **sua** conta: uma para a conta à ordem e uma para cada cartão de crédito.
 
-1. No site do banco, exporte os movimentos em formato **CSV**. O programa ainda não lê Excel.
+1. No site do banco, exporte os movimentos em **CSV** ou em **Excel**. Se puder escolher, prefira CSV: só esse foi experimentado com ficheiros de um banco verdadeiro.
 2. Na primeira vez, o programa pede-lhe uma conta. Escreva um nome, escolha o tipo e prima **Criar conta**. As outras criam-se em «Contas», em **Nova conta**.
 3. Vá a «Importar» e escolha a **Conta** e o ficheiro. Prima **Continuar**.
-4. Veja em «Como vai ser lido» se as compras aparecem como «Saída». Se aparecerem como «Entrada», confirme a conta e mude a resposta sobre os valores positivos.
-5. **Confirme outra vez a conta** e prima **Importar**.
-6. Repita para cada ficheiro.
+4. Veja em «Como vai ser lido» se as datas, as descrições e os valores estão certos e se as compras aparecem como «Saída». Se não, veja a tabela em baixo.
+5. **Confirme outra vez a conta** e prima **Importar**. Se houver um aviso, leia-o e confirme-o primeiro.
+6. Repita para cada ficheiro. O programa lembra-se das colunas de cada conta; para as mudar, prima **Mapear de novo**.
+
+| O que vê | O que fazer |
+|---|---|
+| Uma coluna está trocada | Escolha a certa nas listas «Coluna da data», «Coluna da descrição» e «Coluna do montante» |
+| Os débitos e os créditos estão em colunas separadas | Escolha «Colunas separadas de débito e crédito». Débito é o que saiu, crédito o que entrou |
+| Os nomes das colunas não são os do ficheiro | Prima «O cabeçalho não está certo?» e escolha a linha que tem os nomes |
+| As compras aparecem como «Entrada» | Confirme a conta e mude a resposta sobre os valores positivos |
+| O programa não consegue ler o ficheiro Excel | Abra-o no Excel, use «Guardar como», escolha «Livro do Excel (.xlsx)» e importe esse. Se pede uma palavra-passe para abrir, retire-a antes. Os movimentos têm de estar na primeira folha visível |
 
 **Pôs um ficheiro na conta errada?** Vá a «Histórico», prima **Eliminar** na linha desse ficheiro e confirme. Só depois o importe na conta certa.
 
@@ -68,22 +76,21 @@ Cada extrato vai para a **sua** conta: uma para a conta à ordem e uma para cada
 
 ### Ver para onde vai o dinheiro
 
-1. Em «Movimentos», prima **Categorizar estes movimentos**. Cerca de metade fica por categorizar da primeira vez: é normal. Comece por «Mais repetidos primeiro».
+1. Em «Movimentos», prima **Categorizar estes movimentos**. Da primeira vez são muitos: é normal.
 2. Escolha a categoria na linha do movimento. O programa pergunta se quer uma regra para os parecidos e mostra quais mudam. Enganou-se? Prima **Anular regra**, ou vá mais tarde a «Regras».
 3. Abra «**Relatório**» para ver um mês: o que entrou, o que saiu e onde gastou mais. Prima qualquer valor para ver os movimentos que o formam.
-4. Abra «**Evolução**» para comparar os meses. Um mês com «Pode estar incompleto» tem dados a menos: não o leia como poupança.
+4. Abra «**Grupos**» para ver quanto gastou em cada sítio. Se um grupo não tiver categoria, abra a lista «Escolher categoria» na linha dele, escolha uma e prima **Criar regra**.
+5. Abra «**Evolução**» para comparar os meses. Um mês com «Pode estar incompleto» tem dados a menos: não o leia como poupança.
 
-Exporte a conta à ordem e o cartão **até ao mesmo dia**. Se uma conta ficar para trás, aparece um aviso: «só tem movimentos até…». Importe o ficheiro mais recente dessa conta. Se não faltar nada, abra «E se não faltar nada?», em «Evolução».
+Exporte a conta à ordem e o cartão **até ao mesmo dia**. Se uma conta ficar para trás, aparece um aviso: «só tem movimentos até…». Importe o ficheiro mais recente dessa conta. Se o aviso disser que «foi paga uma conta do cartão que não está nos ficheiros», falta um extrato do cartão: importe-o. Se não faltar nada, abra «E se não faltar nada?», em «Evolução».
 
-Um reembolso entra em «Reembolsos», que é uma receita. Se quiser, mude-lhe a categoria à mão para a da compra.
+Um reembolso entra em «Reembolsos», que é uma receita. Pode mudá-lo à mão para a categoria da compra.
 
 ### Arrumar as categorias
 
-Em «Categorias» pode:
+Em «Categorias» pode criar uma (**Nova categoria**) e **Mudar o nome** de outra, que fica com os seus movimentos e regras.
 
-- **criar** uma, em **Nova categoria**;
-- **mudar o nome**, em **Mudar o nome**. Os movimentos e as regras ficam nela;
-- **juntar duas**: prima **Eliminar** na que quer tirar. Em «Mover os movimentos para», escolha a outra. As regras passam também, se deixar escolhido «Passam para…». Prima **Eliminar categoria**.
+Para juntar duas, prima **Eliminar** na que quer tirar. Em «Mover os movimentos para», escolha a outra e deixe escolhido «Passam para…», para as regras irem também. Prima **Eliminar categoria**.
 
 ## 5. Guardar uma cópia dos seus dados
 
@@ -93,7 +100,7 @@ Em «Categorias» pode:
 2. Abra a pasta onde estão os dados:
    - **Windows:** abra uma pasta qualquer, clique na barra do endereço, em cima, escreva `%LOCALAPPDATA%` e prima Enter.
    - **Mac:** no Finder, abra o menu **Ir** (*Go*), escolha **Ir para a pasta…** (*Go to Folder…*), escreva `~/Library/Application Support` e prima Enter.
-3. Copie a pasta inteira `bank-classifier` para a pen ou o disco.
+3. Copie a pasta inteira `bank-classifier` para a pen ou o disco. Guarde ao lado o ficheiro do programa: na página só fica 90 dias.
 
 Em «Definições» vê o caminho completo dessa pasta. Não a guarde num serviço de sincronização na nuvem.
 
@@ -104,7 +111,7 @@ Em «Definições» vê o caminho completo dessa pasta. Não a guarde num servi�
 3. Ponha a sua cópia no lugar dela: a pasta inteira, com o nome `bank-classifier`.
 4. Abra o programa e veja se está tudo certo: contas, movimentos e regras. Só então apague `bank-classifier-antiga`.
 
-**Para apagar tudo:** em «Definições», desça até «Eliminar todos os dados» e siga o que lá diz. Não se pode desfazer. As cópias que guardou e a pasta `bank-classifier-antiga` não são apagadas: apague-as à mão.
+**Para apagar tudo:** em «Definições», desça até «Eliminar todos os dados» e siga o que lá diz. Não se pode desfazer. As cópias que guardou e a pasta `bank-classifier-antiga` ficam: apague-as à mão.
 
 ## 6. Mudar para uma versão nova
 
@@ -114,20 +121,14 @@ Em «Definições» vê o caminho completo dessa pasta. Não a guarde num servi�
 2. Faça uma cópia dos dados (ponto 5).
 3. Mude o nome do ficheiro antigo do programa: junte `-antigo` ao nome, por exemplo `Classificador-Bancario-antigo`.
 4. Descarregue e abra a versão nova, como nos pontos 1 e 2. O aviso do sistema volta a aparecer.
-5. Veja se os seus dados lá estão. Só então apague o programa antigo. Os dados estão noutra pasta e não se perdem.
+5. Veja se os seus dados lá estão. Só então apague o programa antigo: os dados estão noutra pasta.
 
 Não volte a uma versão antiga, a não ser que a janela do programa o peça: nesse caso, abra a antiga uma vez, feche-a e continue com a nova.
 
 ## 7. Se alguma coisa correr mal
 
-| O que acontece | O que fazer |
-|---|---|
-| O sistema não deixa abrir | Veja o ponto 2. Se o botão não aparecer, tente abrir outra vez e volte a procurá-lo |
-| A janela diz «Está aberta outra versão» | Feche a janela da outra versão e abra o programa outra vez |
-| A janela diz «ainda não acabou de abrir ou de fechar» | Espere um minuto e abra outra vez. Se continuar, reinicie o computador |
-| A página diz que o programa parou | Abra o programa outra vez e use a página nova. A antiga pode fechar |
-| O código é `store_damaged` | Os dados estão danificados. Reponha a sua cópia (ponto 5) |
-| O código é `journal_uncertain` | Se acabou de mudar de versão, abra a antiga uma vez, feche-a e abra a nova. Se não, reponha a sua cópia. Sem cópia, não apague nada e peça ajuda |
-| A janela mostra outro código | Leia o texto: diz o que fazer. Se precisar de ajuda, diga-nos só esse código e a versão |
+- **O sistema não deixa abrir.** Veja o ponto 2. Se o botão não aparecer, tente abrir outra vez e volte a procurá-lo.
+- **A janela do programa mostra um aviso.** Leia-o: diz o que aconteceu e o que fazer. Se lhe pedir para repor a cópia, veja o ponto 5; se lhe pedir para abrir a versão anterior, veja o fim do ponto 6. Sem cópia, não apague nada.
+- **Precisa de ajuda?** Diga-nos só o que está a seguir a «Código:», na janela, e a versão.
 
 Ao pedir ajuda, não envie extratos, nem a pasta dos dados, nem imagens com os seus movimentos.

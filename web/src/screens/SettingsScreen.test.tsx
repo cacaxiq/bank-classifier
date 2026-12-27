@@ -97,15 +97,20 @@ test('S-008/AC-4: what goes and what stays, a copy first, and nothing before the
   expect(answers.remove).not.toHaveBeenCalled();
 });
 
-test('S-008/AC-5: afterwards it is the first run, which says that everything was deleted', async () => {
+const OTHER_PAGES =
+  'Se tiver outras páginas do programa abertas, feche-as: podem ainda mostrar o que foi eliminado.';
+
+test('S-008/AC-5, SP-021/TC-7: afterwards it is the first run, which says that everything was deleted and asks to close other pages', async () => {
   await userEvent.type(word(), 'ELIMINAR');
   await userEvent.click(button());
   await screen.findByRole('heading', { level: 1, name: messages.firstRun.title });
   expect(answers.remove).toHaveBeenCalledExactlyOnceWith({ confirmed: true });
   expect(screen.getByText('Todos os dados foram eliminados.')).toBeDefined();
+  expect(screen.getByText(OTHER_PAGES).closest('[role="status"]')!.textContent).toContain('Todos os dados');
   expect(document.activeElement).toBe(screen.getByRole('main'));
   await userEvent.click(screen.getByRole('button', { name: messages.message.close }));
   expect(screen.queryByText('Todos os dados foram eliminados.')).toBeNull();
+  expect(screen.queryByText(OTHER_PAGES)).toBeNull();
 });
 
 test('while it deletes a second press does nothing; a failure is said there, with the word kept', async () => {

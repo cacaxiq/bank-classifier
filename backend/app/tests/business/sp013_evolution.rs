@@ -88,7 +88,10 @@ async fn s007_ac9_ac12_the_last_twelve_months_of_all_accounts_or_of_one() {
     let empty = format!("{EVOLUTION}?account_id={}", ledger.accounts[1]);
     assert_eq!(
         get(&running, &empty).await,
-        json!({ "accounts_behind": [], "months_before_card": [], "points": [] })
+        json!({
+            "accounts_behind": [], "months_before_card": [],
+            "months_without_checking": [], "points": []
+        })
     );
 
     // A range that she chooses.

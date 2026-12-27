@@ -2,6 +2,7 @@
 
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::PathBuf;
+use std::time::Duration;
 
 use super::logging::Cause;
 
@@ -24,6 +25,27 @@ pub struct StatementLimits {
     pub fields: usize,
     /// In one field.
     pub characters: usize,
+    /// In the archive that an `.xlsx` file is.
+    pub archive_entries: usize,
+    /// Of all that is in that archive, once decompressed.
+    pub uncompressed_bytes: usize,
+    /// Of the part of that archive with the formats of the cells. The library
+    /// needs thirty times as much memory to hold it.
+    pub styles_bytes: usize,
+    /// In one tag of that part. The library copies the name of a font and the code
+    /// of a format into each cell format.
+    pub styles_tag_bytes: usize,
+    /// The cell formats, which Excel limits to this number.
+    pub cell_formats: usize,
+    /// In one tag that tells where a part of the archive is. The library copies
+    /// it for each sheet.
+    pub relation_tag_bytes: usize,
+    pub sheets: usize,
+    /// In all the sheets of an `.xls` file, the empty ones between others
+    /// included.
+    pub cells: usize,
+    /// To read a spreadsheet.
+    pub reading_time: Duration,
 }
 
 impl StatementLimits {
@@ -42,6 +64,15 @@ impl Default for StatementLimits {
             lines: 50_000,
             fields: 100,
             characters: 2_000,
+            archive_entries: 1_000,
+            uncompressed_bytes: 100 * 1024 * 1024,
+            styles_bytes: 10 * 1024 * 1024,
+            styles_tag_bytes: 2_000,
+            cell_formats: 65_490,
+            relation_tag_bytes: 64 * 1024,
+            sheets: 1_000,
+            cells: 5_000_000,
+            reading_time: Duration::from_secs(20),
         }
     }
 }
@@ -237,6 +268,15 @@ mod tests {
         assert_eq!(settings.statement_limits.lines, 50_000);
         assert_eq!(settings.statement_limits.fields, 100);
         assert_eq!(settings.statement_limits.characters, 2_000);
+        assert_eq!(settings.statement_limits.archive_entries, 1_000);
+        assert_eq!(settings.statement_limits.uncompressed_bytes, 104_857_600);
+        assert_eq!(settings.statement_limits.styles_bytes, 10_485_760);
+        assert_eq!(settings.statement_limits.styles_tag_bytes, 2_000);
+        assert_eq!(settings.statement_limits.cell_formats, 65_490);
+        assert_eq!(settings.statement_limits.relation_tag_bytes, 65_536);
+        assert_eq!(settings.statement_limits.sheets, 1_000);
+        assert_eq!(settings.statement_limits.cells, 5_000_000);
+        assert_eq!(settings.statement_limits.reading_time.as_secs(), 20);
         assert_eq!(
             settings.data_dir,
             PathBuf::from(HOME).join(".local/share/bank-classifier")

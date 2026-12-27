@@ -181,7 +181,7 @@ async fn sp004_tc4_a_file_that_is_mostly_money_in_needs_the_confirmation() {
         .movement("04-03-2026", "LOJA B", 2_000)
         .movement("03-03-2026", "PAGAMENTO", -3_000)
         .exported();
-    let debits = "Data;Descrição;Débito;Crédito\n\
+    let debits = "Data;Descrição;Débito;Entradas\n\
                   05-03-2026;LOJA C;10,00;\n\
                   04-03-2026;ORDENADO;;90,00\n\
                   03-03-2026;LOJA D;20,00;\n";

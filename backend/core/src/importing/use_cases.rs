@@ -2,6 +2,7 @@ use thiserror::Error;
 use time::OffsetDateTime;
 
 use super::account::{Account, AccountName, AccountNameInvalid, AccountSummary, AccountType};
+use super::column_names::ColumnNames;
 use super::mapping::ColumnMapping;
 use crate::ports::{Clock, CurrentOwner, IdGenerator, StoreFailure};
 use crate::shared::OwnerId;
@@ -126,10 +127,10 @@ pub struct AccountReading {
 impl AccountReading {
     /// The mapping of the account, unless it is of the kind that is not
     /// remembered.
-    pub(super) fn remembered(&self) -> Option<&ColumnMapping> {
+    pub(super) fn remembered(&self, names: &ColumnNames) -> Option<&ColumnMapping> {
         self.mapping
             .as_ref()
-            .filter(|mapping| mapping.has_only_real_names())
+            .filter(|mapping| mapping.has_only_real_names(names))
     }
 }
 

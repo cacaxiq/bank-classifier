@@ -43,6 +43,16 @@ const point = (cents: number) => (cents / 100).toFixed(2);
 const PREVIEW: ImportPreview = {
   file_kind: 'csv',
   header_row: 13,
+  header_candidates: [
+    { row_number: 7, cells: ['Resumo', 'Entradas', 'Saídas', 'Período de ••-••-•••• a ••-••-••••'] },
+    { row_number: 9, cells: ['Titular', 'NOME INVENTADO QUE É BASTANTE COMPRIDO PARA OCUPAR DUAS LINHAS', 'EUR'] },
+    { row_number: 13, cells: ['Data lançamento', 'Data valor', 'Descrição', 'Montante', 'Tipo', 'Saldo'] },
+    ...Array.from({ length: 6 }, (_, index) => ({
+      row_number: 30 + index,
+      cells: ['Subtotal', `LOJA INVENTADA ${'ABCDEFGHIJ'.repeat(index)}`, 'Total'],
+    })),
+  ],
+  readable_row_count: 42,
   columns: ['Data lançamento', 'Data valor', 'Descrição', 'Montante', 'Tipo', 'Saldo'],
   sample_rows: [
     ...MOVEMENTS.map(([date, text, amount, balance]) => [
@@ -121,6 +131,60 @@ export const ImportUnknownSample = () => (
     />
   </Frame>
 );
+
+const TWO_COLUMNS: ImportPreview = {
+  ...PREVIEW,
+  file_kind: 'xlsx',
+  columns: ['Data', 'Descrição', 'Débito', 'Crédito', 'Saldo'],
+  sample_rows: MOVEMENTS.map(([date, text, amount, balance]) => [
+    `2026-03-${day(date)}`,
+    text,
+    amount < 0 ? point(-amount) : '',
+    amount < 0 ? '' : point(amount),
+    point(balance),
+  ]),
+  proposed_mapping: {
+    header_row: 13,
+    date_column: 'Data',
+    description_column: 'Descrição',
+    amount_mode: 'debit_credit',
+    debit_column: 'Débito',
+    credit_column: 'Crédito',
+    positive_is_spending: false,
+  },
+  interpreted_rows: [
+    ...PREVIEW.interpreted_rows!.slice(0, -1),
+    { row_number: 21, reject_reason: 'debit_and_credit_both_filled' },
+  ],
+};
+export const ImportTwoColumnsSample = () => <Columns preview={TWO_COLUMNS} />;
+export const ImportTwoColumnsSwappedSample = () => <Columns preview={{ ...TWO_COLUMNS, mostly_money_in: true }} />;
+export const ImportTwoColumnsRememberedSample = () => (
+  <ImportRememberedSample preview={{ ...remembered(TWO_COLUMNS, TWO_COLUMNS.proposed_mapping), mostly_money_in: true }} />
+);
+/** One month in each sheet, and rows with a problem after those shown. */
+export const ImportLeftOutSample = () => (
+  <Columns
+    preview={{
+      ...PREVIEW,
+      file_kind: 'xlsx',
+      sheet: { name: `Março ${'ABCDEFGHIJ'.repeat(8)}`, unread_count: 11 },
+      rejected_row_count: 130,
+      rejected_rows: Array.from({ length: 100 }, (_, index) => ({
+        row_number: 30 + index,
+        reason: 'date_unreadable',
+        cells: ['16-3-2026', '16-3-2026', index === 1 ? LONG : 'LOJA INVENTADA', '-1.00'],
+      })),
+    }}
+  />
+);
+const UNREADABLE: ImportPreview = {
+  ...PREVIEW,
+  readable_row_count: 0,
+  interpreted_rows: PREVIEW.interpreted_rows!.map(({ row_number }) => ({ row_number, reject_reason: 'date_unreadable' })),
+};
+export const ImportNothingReadableSample = () => <Columns preview={UNREADABLE} />;
+export const ImportNothingReadableRememberedSample = () => <ImportRememberedSample preview={remembered(UNREADABLE)} />;
 
 export const ImportMoneyInSample = () => (
   <Frame>

@@ -396,6 +396,12 @@ New: SP-021 and SP-022. SP-009 (version 9), SP-005 (11); ADR 0020, "Changed agai
 
 | What | Why it is accepted |
 |---|---|
+| C28 A crafted `.xls` can take gigabytes and end the program (security, cycle 10) | It needs a file made on purpose, the page says that the program ended, and the stored data was whole after every one. A smaller limit does not close it; what does (our own reader of the container, a new direct dependency, a child process) costs more than the risk for one person who imports files of their own bank |
+| A closing line with a date ("Saldo final") in a file enters as a movement (QA, cycle 10, 7) | It cannot be told from a movement by its content, and guessing would leave out real ones. It is seen in the list after the import and the import can be undone |
+| Amounts that can be read in two ways in a file that mixes conventions or uses commas for everything, such as `-1,234` beside rows with an amount and a balance (QA, cycle 10, 8) | Nothing in the file tells which one is true, all of them need an unusual file, none was seen in a real one, and the reading is on the screen before anything is stored |
+| A comma file with whole euros and a balance with cents is refused whole (QA, cycle 10, 9) | The price of never losing the cents in silence; the message gives the way out |
+| A proposed rule can still be a street or a kind of operation in an unusual description (QA, cycle 10; SP-006 1a, limits) | The dialog shows everything it takes before it is made, the text can be changed there, and the rule can be undone |
+| C29 Two data folders linked to one store file run two programs (security, cycle 10) | Only who makes such a link on purpose meets it, and the store stayed whole. A second lock file would remain in the person's folder after "delete everything" |
 | QA 7: after creating a category, "Continuar com os movimentos por categorizar" goes to page 1 and not to the page she was on | The list and its filter are kept, and what she corrects changes the pages. Creating a category from the list itself would solve it better: "Next" |
 | A savings account with one movement each quarter is told after 35 days | The text says "podem faltar" and how to make it go away |
 | With two checking accounts, one forgotten in the middle of the year is not told | Nothing in the files shows it without false alarms |

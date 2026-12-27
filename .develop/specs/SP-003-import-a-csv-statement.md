@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 1
 estimate: L
 change:
-version: 3
+version: 4
 external:
 date: 2026-12-26
 ---
@@ -59,7 +59,7 @@ Why it is safe: a text file in UTF-8 or Windows-1252 never contains a zero byte,
 
 **6. Reading one row.**
 - Date: `dd-mm-aaaa` or `dd/mm/aaaa`, four-digit year, a real calendar date. Otherwise the row is rejected with `date_unreadable`.
-- Amount: a `€` sign and every space, no-break spaces (U+00A0, U+202F) included, are ignored; optional leading `-` or `+`. The decimal convention is decided **once per file** from all the values of the amount column: if any value that is otherwise only digits, points and sign has a comma, the comma is the decimal separator and points are thousands separators, accepted only in groups of three digits; otherwise the point is the decimal separator and there is no thousands separator. At most two decimals. With a comma in the file: `-1.234,56` → -123456, `45,1` → 4510, `1500` → 150000, `12.34` is refused. Without: `-1234.56` → -123456, `45.1` → 4510, `1.500` is refused (three decimals) rather than guessed. Anything else — empty, text, more than 12 digits before the decimals — is `amount_unreadable`. Zero is accepted, as money in. Parsing goes from text to integer cents with no floating point.
+- Amount: a `€` sign and every space, no-break spaces (U+00A0, U+202F) included, are ignored; optional leading `-` or `+`. The decimal convention is decided **once per file** from all the values of the amount column: if any value that is otherwise only digits, points and sign has a comma, the comma is the decimal separator and points are thousands separators, accepted only in groups of three digits; otherwise the point is the decimal separator and there is no thousands separator. At most two decimals. With a comma in the file: `-1.234,56` → -123456, `45,1` → 4510, `1500` → 150000, `12.34` is refused. Without: `-1234.56` → -123456, `45.1` → 4510, `1.500` is refused (three decimals) rather than guessed. Anything else — empty, text, more than 12 digits before the decimals — is `amount_unreadable`. Zero is accepted, as money in. Parsing goes from text to integer cents with no floating point. Since cycle 10 (SP-005 version 12) a comma is the thousands separator when one value of the column proves it (`-1,234.56`) and none disagrees; without that proof `1,234` is refused, and when a column proves both conventions every value with two readings is refused, `1.500` included.
 - Description: the cell text with surrounding white space removed and every run of white space inside reduced to one space; case and accents as in the file. Empty: `description_missing`.
 - A row with fewer fields than the header has its missing fields empty; a row with a non-empty field **beyond the last column of the header** (an unquoted `;` inside a text moved its columns) is rejected with `amount_unreadable`, before any other check.
 - After that, the first failing check, in the order date, amount, description, gives the reason.
@@ -148,3 +148,5 @@ T-041 fixes the contract, the generated types and the shared types of `core`; af
   - Tasks: T-041 (contract first), T-042 and T-043 added, so that readers, detection and screen run side by side; T-009, T-010, T-011 and T-037 changed.
   - Not put here, to keep the import small: explained refusals at start-up, account names, permissions of the store file, look of the home screen and the rules for migrations — [[SP-015-safe-updates-explained-refusals-and-home-screen]], after this spec.
   - Change record: to be opened by the orchestrator (type `change-request`). The spec had not started; T-042 changes texts and one module delivered by SP-002.
+
+- **Version 4 — 2026-12-27.** What changed: Behavior 6, the thousands separator may be a comma when the column proves it, and a column that proves both conventions is refused where it is ambiguous. Reason: QA of cycle 10, finding 6: one amount written `-1,234.56` made the whole file unreadable. Stricter than before in one case (`1.500` in a contradictory column), never more permissive without proof. Decided by the orchestrator.

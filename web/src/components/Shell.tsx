@@ -7,6 +7,7 @@ import { Button } from './Button';
 import { FilledText } from './FilledText';
 import { Icon } from './Icon';
 import { Message } from './Message';
+import { usePlace } from './place';
 import { watchPresses } from './presses';
 import { navigation as wholeNavigation, type NavigationGroup } from './navigation';
 
@@ -45,19 +46,16 @@ export function Shell({
     setOpen(false);
   }
 
-  // A new screen starts at its beginning, also for the keyboard. Going back, the
-  // browser gives her the place where she was.
-  const wentBack = useNavigationType() === 'POP';
+  usePlace(visit, pathname, useNavigationType() === 'POP');
+
+  // For the keyboard too, another screen starts at its beginning.
   const previousPath = useRef(pathname);
   useEffect(() => {
     if (previousPath.current !== pathname) {
       previousPath.current = pathname;
       main.current?.focus({ preventScroll: true });
-      if (!wentBack) {
-        document.documentElement.scrollTop = 0;
-      }
     }
-  }, [pathname, wentBack]);
+  }, [pathname]);
 
   useEffect(watchPresses, []);
 

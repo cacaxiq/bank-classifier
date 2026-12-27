@@ -178,6 +178,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The places where money went, or came from, internal transfers apart: the largest total first. The list behind one has its group_id, the same direction, period and account, and counted_as=counted */
+        get: operations["listGroups"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/months": {
         parameters: {
             query?: never;
@@ -375,6 +392,14 @@ export interface components {
              * @description Of the account, whatever the period asked.
              */
             last_movement_date: string;
+            /**
+             * Format: date
+             * @description Of the latest payment of a card that proves that its statement is old:
+             *     made after the last movement of the card, 15 days or more before the
+             *     last one of the checking accounts, and without its other side on any
+             *     card. Absent without one, and for a checking account.
+             */
+            unmatched_payment_date?: string;
         };
         AccountInput: {
             /**
@@ -386,8 +411,12 @@ export interface components {
         };
         /** @enum {string} */
         AccountType: "checking" | "credit_card";
-        /** @enum {string} */
-        AmountMode: "signed";
+        /**
+         * @description One column with signed amounts, or one for the money out and another for the
+         *     money in.
+         * @enum {string}
+         */
+        AmountMode: "signed" | "debit_credit";
         /**
          * @description What gave a transaction its category: the person, a rule or nothing.
          * @enum {string}
@@ -491,10 +520,20 @@ export interface components {
          *     the preview.
          */
         ColumnMapping: {
-            /** @description Always present with amount_mode `signed`. */
+            /** @description With amount_mode `signed`, and only with it. */
             amount_column?: string;
             amount_mode: components["schemas"]["AmountMode"];
+            /**
+             * @description With amount_mode `debit_credit`, and only with it: the column of the
+             *     money in.
+             */
+            credit_column?: string;
             date_column: string;
+            /**
+             * @description With amount_mode `debit_credit`, and only with it: the column of the
+             *     money out.
+             */
+            debit_column?: string;
             description_column: string;
             /**
              * Format: int32
@@ -504,7 +543,8 @@ export interface components {
             /**
              * @description Positive amounts in the file are money out: every amount changes sign
              *     when it is read. Absent when nobody has decided it: to import it is
-             *     required, and without it the answer is `sign_required`.
+             *     required, and without it the answer is `sign_required`. With
+             *     amount_mode `debit_credit` it is always `false`.
              */
             positive_is_spending?: boolean;
         };
@@ -561,6 +601,13 @@ export interface components {
              *     The oldest first; empty when an account is asked.
              */
             months_before_card: components["schemas"]["Month"][];
+            /**
+             * @description The months of the range in which no checking account has a movement,
+             *     between two that have: a statement may be missing. Only when the nearest
+             *     month with movements on each side has 5 or more, all checking accounts
+             *     together. The oldest first; empty when an account is asked.
+             */
+            months_without_checking: components["schemas"]["Month"][];
             /** @description As in `Summary`, for the range. */
             older_card_payments?: components["schemas"]["OlderCardPayments"];
             /**
@@ -602,7 +649,7 @@ export interface components {
             spending_cents: number;
         };
         /** @enum {string} */
-        FileKind: "csv";
+        FileKind: "csv" | "xlsx" | "xls";
         FoundInOtherAccount: {
             account_id: string;
             account_name: string;
@@ -643,9 +690,21 @@ export interface components {
         };
         /**
          * @description The transactions of one place: those whose descriptions differ only in case,
-         *     accents, spaces and numbers.
+         *     accents, spaces and numbers. A mobile number and the entity of a payment of
+         *     services tell places apart when no name comes after them.
          */
         Group: {
+            /**
+             * Format: int64
+             * @description The total divided by the count, half a cent rounded up.
+             */
+            average_cents: number;
+            /**
+             * @description Of the category of all its transactions; absent, with `category_name`,
+             *     when they are in more than one.
+             */
+            category_id?: string;
+            category_name?: string;
             /**
              * @description Opaque: the id of its most recent transaction. `listTransactions`
              *     takes it as `group_id`.
@@ -654,12 +713,54 @@ export interface components {
             /** @description The description of that transaction without its numbers. */
             name: string;
             /**
+             * @description The text to propose for a rule for the same direction, out of the
+             *     description of that transaction: `name` would not match. It is the
+             *     first name after the operation that is in every transaction of the
+             *     place, in every account and month, and can take others too. When only
+             *     the name of an operation, or one of three letters, is in all of them, a
+             *     text that leaves some out. It can be too short for a rule.
+             */
+            rule_text: string;
+            /**
              * Format: int64
              * @description As a positive amount.
              */
             total_cents: number;
             /** Format: int32 */
             transaction_count: number;
+        };
+        /**
+         * @description A group of `listGroups`, with the direction, the period and the account it
+         *     was listed with.
+         */
+        GroupAsked: {
+            /** Format: uuid */
+            account_id?: string;
+            direction: components["schemas"]["Direction"];
+            /** @description The first month, included. */
+            from?: components["schemas"]["Month"];
+            /** Format: uuid */
+            group_id: string;
+            /** @description The last month, included. */
+            to?: components["schemas"]["Month"];
+        };
+        GroupPage: {
+            /** @description The largest total first, then by name. */
+            items: components["schemas"]["Group"][];
+            /**
+             * Format: int32
+             * @description Of all the groups that match, not of the page.
+             */
+            total_count: number;
+        };
+        HeaderCandidate: {
+            /** @description Its cells as text, with every digit replaced by `•`. */
+            cells: string[];
+            /**
+             * Format: int32
+             * @description Line number in the file: what `header_row` takes.
+             */
+            row_number: number;
         };
         Health: {
             status: components["schemas"]["HealthStatus"];
@@ -714,6 +815,11 @@ export interface components {
              */
             found_in_other_account?: components["schemas"]["FoundInOtherAccount"];
             /**
+             * @description The lines that the person can choose as the header, in the order of the
+             *     file; the current one is among them when it can be.
+             */
+            header_candidates: components["schemas"]["HeaderCandidate"][];
+            /**
              * Format: int32
              * @description Line number of the header in the file.
              */
@@ -743,13 +849,30 @@ export interface components {
              */
             mostly_money_in?: boolean;
             /**
-             * @description Present when the names of the three columns are recognised and no
+             * @description Present when the names of the columns are recognised and no
              *     remembered mapping fits the file; or, when a mapping without
              *     `positive_is_spending` is sent, that one completed. For a credit card
              *     the sign comes from the amounts of the whole file, and is absent when
              *     they do not tell: see `sign_undecided`.
              */
             proposed_mapping?: components["schemas"]["ColumnMapping"];
+            /**
+             * Format: int32
+             * @description Rows of the whole file that can be read with the mapping that applies.
+             *     Present with `interpreted_rows`; with 0 there is nothing to import.
+             */
+            readable_row_count?: number;
+            /**
+             * Format: int32
+             * @description Rows of the whole file that would be left out with the mapping that
+             *     applies. Present with `interpreted_rows`, as `rejected_rows`.
+             */
+            rejected_row_count?: number;
+            /**
+             * @description The first of them, in the order of the file, as `ImportResult` tells
+             *     them.
+             */
+            rejected_rows?: components["schemas"]["RejectedRow"][];
             /**
              * @description Present when the account has one, also when another is sent. Its
              *     `header_row` is the line with its columns in this file; when the layout
@@ -763,6 +886,8 @@ export interface components {
              *     one cell per column, and more when the file has.
              */
             sample_rows: string[][];
+            /** @description Absent for a CSV. */
+            sheet?: components["schemas"]["SheetRead"];
             /**
              * @description The file does not show whether its positive amounts are spending: few
              *     rows, or no clear majority. Nothing is read until a mapping with
@@ -807,7 +932,8 @@ export interface components {
         /**
          * @description A mapped column that cannot be recognised in another file: it has no name in
          *     the header, or shares it with another column, or its name has digits or is
-         *     too long, like data and not like a name.
+         *     too long, like data and not like a name. Also `column_name_like_data` when
+         *     none of the names is one that is known for its column: they may be data.
          * @enum {string}
          */
         MappingNotRemembered: "column_without_name" | "column_name_repeated" | "column_name_like_data";
@@ -872,12 +998,12 @@ export interface components {
          * @description The stable codes the interface translates. Later specs add theirs.
          * @enum {string}
          */
-        ProblemCode: "session_required" | "request_refused" | "not_found" | "validation_failed" | "name_taken" | "category_protected" | "file_too_large" | "file_not_readable" | "file_type_not_accepted" | "layout_changed" | "mapping_required" | "mapping_invalid" | "no_readable_rows" | "money_in_unconfirmed" | "sign_required" | "found_in_other_account" | "rule_text_too_short" | "unexpected_error";
+        ProblemCode: "session_required" | "request_refused" | "not_found" | "validation_failed" | "name_taken" | "category_protected" | "file_too_large" | "file_not_readable" | "file_type_not_accepted" | "header_missing" | "layout_changed" | "mapping_required" | "mapping_invalid" | "debit_credit_columns" | "no_readable_rows" | "money_in_unconfirmed" | "sign_required" | "found_in_other_account" | "rule_text_too_short" | "unexpected_error";
         /**
          * @description Why a row is not imported.
          * @enum {string}
          */
-        RejectReason: "date_unreadable" | "amount_unreadable" | "description_missing";
+        RejectReason: "date_unreadable" | "amount_unreadable" | "description_missing" | "debit_and_credit_both_filled";
         RejectedRow: {
             /** @description The cells of the row as text. */
             cells: string[];
@@ -952,6 +1078,12 @@ export interface components {
             category_id: string;
             direction: components["schemas"]["RuleDirection"];
             /**
+             * @description The group that the text comes from, as it was asked for: the answer
+             *     then says how many of its transactions the rule leaves out. Unknown:
+             *     `404`, and nothing is done.
+             */
+            group?: components["schemas"]["GroupAsked"];
+            /**
              * @description Looked for in the descriptions, whatever the case and the accents.
              *     Without the spaces around it.
              */
@@ -968,6 +1100,14 @@ export interface components {
              * @description Transactions whose category changed.
              */
             changed_count: number;
+            /**
+             * Format: int32
+             * @description Always there with a `group` and absent without it: the transactions of
+             *     the group whose category the rule does not decide. They have not its
+             *     text, an older rule decides them (they are in `held_back` too), or
+             *     they were set by hand.
+             */
+            group_left_out_count?: number;
             /** @description The oldest rule first; empty when nothing is held back. */
             held_back: components["schemas"]["HeldBack"][];
             /**
@@ -1001,6 +1141,14 @@ export interface components {
              *     numerous first and then in alphabetical order; empty when it is 0.
              */
             examples: components["schemas"]["RuleExample"][];
+            /**
+             * Format: int32
+             * @description Always there with a `group` and absent without it: the transactions of
+             *     the group whose category the rule does not decide. They have not its
+             *     text, an older rule decides them (they are in `held_back` too), or
+             *     they were set by hand.
+             */
+            group_left_out_count?: number;
             /** @description The oldest rule first. */
             held_back: components["schemas"]["HeldBack"][];
             /** Format: int32 */
@@ -1020,6 +1168,12 @@ export interface components {
             category_id?: string;
             direction: components["schemas"]["RuleDirection"];
             /**
+             * @description The group that the text comes from, as it was asked for: the answer
+             *     then says how many of its transactions the rule leaves out. Unknown:
+             *     `404`, and nothing is done.
+             */
+            group?: components["schemas"]["GroupAsked"];
+            /**
              * Format: uuid
              * @description To preview a change of this rule: the text and the direction are
              *     evaluated in its place and at its age, so only older rules hold them
@@ -1036,7 +1190,8 @@ export interface components {
             preview: components["schemas"]["RulePreview"];
             /**
              * @description The part of the description that names the place, at most 100
-             *     characters. It can have fewer than the 3 a rule needs.
+             *     characters. With a short number, the other transactions tell it from
+             *     the name of the operation. It can have fewer than the 3 a rule needs.
              */
             text: string;
         };
@@ -1045,13 +1200,30 @@ export interface components {
          * @enum {string}
          */
         RulesOfDeleted: "move" | "delete";
+        /** @description The sheet of a spreadsheet that was read: the first one that is visible. */
+        SheetRead: {
+            name: string;
+            /**
+             * Format: int32
+             * @description The other sheets that are visible and have content: none of them was
+             *     read.
+             */
+            unread_count: number;
+        };
         StatementUpload: {
             account_id: string;
             /**
              * Format: binary
-             * @description CSV, at most 10 MB.
+             * @description CSV or Excel (`.xlsx`, `.xls`), at most 10 MB.
              */
             file: string;
+            /**
+             * Format: int32
+             * @description To preview only, and without `mapping`, which has its own: the line that
+             *     the person chose as the header, one of `header_candidates`. Any other is
+             *     refused with `mapping_invalid`.
+             */
+            header_row?: number;
             /**
              * @description JSON text of a ColumnMapping. Without it the remembered mapping of the
              *     account is used. To import, one of the two is required, and the one
@@ -1567,6 +1739,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Evolution"];
+                };
+            };
+            401: components["responses"]["ProblemResponse"];
+            422: components["responses"]["ProblemResponse"];
+        };
+    };
+    listGroups: {
+        parameters: {
+            query: {
+                /** @description Money out or money in: a place with both has a group in each. */
+                direction: components["schemas"]["Direction"];
+                /** @description The first month, included. */
+                from?: components["schemas"]["Month"];
+                /** @description The last month, included. */
+                to?: components["schemas"]["Month"];
+                account_id?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the groups */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupPage"];
                 };
             };
             401: components["responses"]["ProblemResponse"];

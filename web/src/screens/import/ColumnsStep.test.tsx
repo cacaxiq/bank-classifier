@@ -21,6 +21,8 @@ const copy = messages.import.columns;
 const PREVIEW: ImportPreview = {
   file_kind: 'csv',
   header_row: 1,
+  header_candidates: [],
+  readable_row_count: 1,
   columns: ['Data', 'Descrição', 'Montante'],
   sample_rows: [['05-03-2026', 'LOJA INVENTADA', '1.00']],
   ignored_line_count: 0,

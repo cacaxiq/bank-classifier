@@ -67,7 +67,7 @@ export function partialMonths(
   /** Those whose purchases count here. */
   cards: readonly Card[],
 ): (month: string) => Partial {
-  const { points, accounts_behind: behind, months_before_card: before } = evolution;
+  const { points, accounts_behind: behind, months_before_card: before, months_without_checking: noChecking } = evolution;
   const beginning = cardsBeginning(evolution, cards);
   const firstDays = cards
     .map(({ first_movement_date }) => first_movement_date)
@@ -93,7 +93,11 @@ export function partialMonths(
         ends.last?.startsWith(month) && fillText(copy.until, { date: dayOf(ends.last) }),
       );
       const checking = stopped('checking', month);
-      const noteOfIncome = joined(days, ...checking.until, checking.gone && copy.withoutChecking);
+      // None of them says more than one of them.
+      const gone = noChecking.includes(month)
+        ? copy.withoutAnyChecking
+        : checking.gone && copy.withoutChecking;
+      const noteOfIncome = joined(days, ...checking.until, gone);
 
       const begins = firstDays.findLast((day) => monthOf(day) === month);
       const card = stopped('credit_card', month);

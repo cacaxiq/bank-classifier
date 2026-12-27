@@ -16,7 +16,8 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use super::column_names::EmbeddedColumnNames;
-use super::csv_reader::CsvReader;
+use super::file_reader::{reader_of, StatementKind};
+use super::spreadsheet_reader::Workbook;
 use super::upload::{self, Upload, MAX_MAPPING_BYTES};
 use crate::platform::application::{contained, date_text, instant_text, Application, Subscribers};
 use crate::platform::http::{present, ApiError, ProblemCode};
@@ -34,7 +35,7 @@ pub fn routes() -> Router<Application> {
 #[expect(dead_code, reason = "only its type is read, by the derive")]
 pub struct StatementUpload {
     account_id: String,
-    /// CSV, at most 10 MB.
+    /// CSV or Excel (`.xlsx`, `.xls`), at most 10 MB.
     #[schema(value_type = String, format = Binary)]
     file: Vec<u8>,
     /// JSON text of a ColumnMapping. Without it the remembered mapping of the
@@ -42,6 +43,11 @@ pub struct StatementUpload {
     /// sent becomes the remembered one.
     #[schema(max_length = 4096, nullable = false)]
     mapping: Option<String>,
+    /// To preview only, and without `mapping`, which has its own: the line that
+    /// the person chose as the header, one of `header_candidates`. Any other is
+    /// refused with `mapping_invalid`.
+    #[schema(minimum = 1, nullable = false)]
+    header_row: Option<u32>,
     /// To import only: the person confirmed a file that is mostly money in.
     /// Without it such a file is refused with `money_in_unconfirmed`.
     #[schema(nullable = false)]
@@ -67,13 +73,24 @@ pub struct ColumnMapping {
     #[cfg_attr(feature = "test-support", schema(max_length = 200))]
     description_column: String,
     amount_mode: AmountMode,
-    /// Always present with amount_mode `signed`.
+    /// With amount_mode `signed`, and only with it.
     #[cfg_attr(feature = "test-support", schema(max_length = 200, nullable = false))]
     #[serde(skip_serializing_if = "Option::is_none")]
     amount_column: Option<String>,
+    /// With amount_mode `debit_credit`, and only with it: the column of the
+    /// money out.
+    #[cfg_attr(feature = "test-support", schema(max_length = 200, nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    debit_column: Option<String>,
+    /// With amount_mode `debit_credit`, and only with it: the column of the
+    /// money in.
+    #[cfg_attr(feature = "test-support", schema(max_length = 200, nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    credit_column: Option<String>,
     /// Positive amounts in the file are money out: every amount changes sign
     /// when it is read. Absent when nobody has decided it: to import it is
-    /// required, and without it the answer is `sign_required`.
+    /// required, and without it the answer is `sign_required`. With
+    /// amount_mode `debit_credit` it is always `false`.
     #[cfg_attr(feature = "test-support", schema(nullable = false))]
     #[serde(
         default,
@@ -83,11 +100,14 @@ pub struct ColumnMapping {
     positive_is_spending: Option<bool>,
 }
 
+/// One column with signed amounts, or one for the money out and another for the
+/// money in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum AmountMode {
     Signed,
+    DebitCredit,
 }
 
 #[derive(Debug, Serialize)]
@@ -113,7 +133,7 @@ pub struct ImportPreview {
     #[cfg_attr(feature = "test-support", schema(nullable = false))]
     #[serde(skip_serializing_if = "Option::is_none")]
     remembered_mapping: Option<ColumnMapping>,
-    /// Present when the names of the three columns are recognised and no
+    /// Present when the names of the columns are recognised and no
     /// remembered mapping fits the file; or, when a mapping without
     /// `positive_is_spending` is sent, that one completed. For a credit card
     /// the sign comes from the amounts of the whole file, and is absent when
@@ -148,11 +168,54 @@ pub struct ImportPreview {
     #[cfg_attr(feature = "test-support", schema(nullable = false))]
     #[serde(skip_serializing_if = "Option::is_none")]
     mostly_money_in: Option<bool>,
+    /// Rows of the whole file that can be read with the mapping that applies.
+    /// Present with `interpreted_rows`; with 0 there is nothing to import.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    readable_row_count: Option<u32>,
+    /// The lines that the person can choose as the header, in the order of the
+    /// file; the current one is among them when it can be.
+    #[cfg_attr(feature = "test-support", schema(max_items = 20))]
+    header_candidates: Vec<HeaderCandidate>,
+    /// Rows of the whole file that would be left out with the mapping that
+    /// applies. Present with `interpreted_rows`, as `rejected_rows`.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rejected_row_count: Option<u32>,
+    /// The first of them, in the order of the file, as `ImportResult` tells
+    /// them.
+    #[cfg_attr(feature = "test-support", schema(max_items = 100, nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    rejected_rows: Option<Vec<RejectedRow>>,
+    /// Absent for a CSV.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sheet: Option<SheetRead>,
+}
+
+/// The sheet of a spreadsheet that was read: the first one that is visible.
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+pub struct SheetRead {
+    name: String,
+    /// The other sheets that are visible and have content: none of them was
+    /// read.
+    unread_count: u32,
+}
+
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+pub struct HeaderCandidate {
+    /// Line number in the file: what `header_row` takes.
+    row_number: u32,
+    /// Its cells as text, with every digit replaced by `•`.
+    cells: Vec<String>,
 }
 
 /// A mapped column that cannot be recognised in another file: it has no name in
 /// the header, or shares it with another column, or its name has digits or is
-/// too long, like data and not like a name.
+/// too long, like data and not like a name. Also `column_name_like_data` when
+/// none of the names is one that is known for its column: they may be data.
 #[derive(Debug, Clone, Copy, Serialize)]
 #[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
 pub enum MappingNotRemembered {
@@ -196,6 +259,8 @@ pub struct FoundInOtherAccount {
 #[serde(rename_all = "snake_case")]
 pub enum FileKind {
     Csv,
+    Xlsx,
+    Xls,
 }
 
 /// Either `reject_reason`, or all the other fields.
@@ -240,6 +305,7 @@ pub enum RejectReason {
     DateUnreadable,
     AmountUnreadable,
     DescriptionMissing,
+    DebitAndCreditBothFilled,
 }
 
 #[derive(Debug, Serialize)]
@@ -313,24 +379,28 @@ async fn preview(
 ) -> Result<ImportPreview, ApiError> {
     let upload = upload::receive(request, &application.statement_limits).await?;
     let (sent, account) = check(application, &upload, record).await?;
-    let reader = CsvReader {
-        limits: application.statement_limits,
-    };
+    let kind = StatementKind::of(&upload.file);
+    let reader = reader_of(&upload.file, application.statement_limits);
     let clock = application.clock;
     let account_id = upload.account_id.clone();
+    let header_row = upload.header_row;
+    if sent.is_some() && header_row.is_some() {
+        return Err(mapping_invalid());
+    }
     let mut preview = contained(move || {
         PreviewStatementFile {
             reader: &reader,
             column_names: &EmbeddedColumnNames,
             clock: &clock,
         }
-        .run(&upload.file, sent.as_ref(), &account)
+        .run(&upload.file, sent.as_ref(), header_row, &account)
     })
     .await
     .ok_or_else(reader_panicked)??;
     record.add(Field::Rows(preview.row_count));
     record.add(Field::IgnoredLines(preview.ignored_line_count));
     let rows = std::mem::take(&mut preview.rows);
+    let readable_row_count = rows.len();
     let found = application
         .run(move |application, unit| {
             FindElsewhere {
@@ -342,7 +412,7 @@ async fn preview(
             .map_err(ApiError::from)
         })
         .await?;
-    Ok(ImportPreview::of(preview, found))
+    Ok(ImportPreview::of(kind, preview, readable_row_count, found))
 }
 
 #[cfg_attr(feature = "test-support", utoipa::path(
@@ -388,9 +458,7 @@ async fn import(
     } = upload;
 
     // Outside the unit of work, which holds the only connection to the store.
-    let reader = CsvReader {
-        limits: application.statement_limits,
-    };
+    let reader = reader_of(&file, application.statement_limits);
     let clock = application.clock;
     let statement = contained(move || {
         ReadStatementFile {
@@ -496,21 +564,42 @@ async fn check(
     Ok((sent, account))
 }
 
+fn mapping_invalid() -> ApiError {
+    ApiError::unprocessable(ProblemCode::MappingInvalid, Cause::MappingInvalid)
+}
+
 fn read_mapping(text: &[u8]) -> Result<importing::ColumnMapping, ApiError> {
-    let invalid = || ApiError::unprocessable(ProblemCode::MappingInvalid, Cause::MappingInvalid);
     if text.len() > MAX_MAPPING_BYTES {
-        return Err(invalid());
+        return Err(mapping_invalid());
     }
-    let sent: ColumnMapping = serde_json::from_slice(text).map_err(|_| invalid())?;
+    let sent: ColumnMapping = serde_json::from_slice(text).map_err(|_| mapping_invalid())?;
+    let amount = match (
+        sent.amount_mode,
+        sent.amount_column,
+        sent.debit_column,
+        sent.credit_column,
+    ) {
+        (AmountMode::Signed, Some(amount), None, None) => importing::AmountColumns::Signed(amount),
+        (AmountMode::DebitCredit, None, Some(debit), Some(credit)) => {
+            importing::AmountColumns::DebitCredit { debit, credit }
+        }
+        _ => return Err(mapping_invalid()),
+    };
+    let positive_is_spending = match (sent.amount_mode, sent.positive_is_spending) {
+        // The two columns say it.
+        (AmountMode::DebitCredit, Some(true)) => return Err(mapping_invalid()),
+        (AmountMode::DebitCredit, _) => Some(false),
+        (AmountMode::Signed, sign) => sign,
+    };
     let mapping = importing::ColumnMapping {
         header_row: sent.header_row,
         date_column: sent.date_column,
         description_column: sent.description_column,
-        amount_column: sent.amount_column.ok_or_else(invalid)?,
-        positive_is_spending: sent.positive_is_spending,
+        amount,
+        positive_is_spending,
     };
     if !mapping.has_distinct_columns() {
-        return Err(invalid());
+        return Err(mapping_invalid());
     }
     Ok(mapping)
 }
@@ -533,8 +622,9 @@ impl From<StatementRefused> for ApiError {
             StatementRefused::SignRequired => {
                 ApiError::unprocessable(ProblemCode::SignRequired, Cause::SignRequired)
             }
-            StatementRefused::MappingInvalid => {
-                ApiError::unprocessable(ProblemCode::MappingInvalid, Cause::MappingInvalid)
+            StatementRefused::MappingInvalid => mapping_invalid(),
+            StatementRefused::DebitCreditColumns => {
+                ApiError::unprocessable(ProblemCode::DebitCreditColumns, Cause::DebitCreditColumns)
             }
             StatementRefused::NoReadableRows => {
                 ApiError::unprocessable(ProblemCode::NoReadableRows, Cause::NoReadableRows)
@@ -554,9 +644,20 @@ impl From<StatementUnreadable> for ApiError {
             StatementUnreadable::Empty => not_readable(Cause::FileEmpty),
             StatementUnreadable::LineUnreadable => not_readable(Cause::LineUnreadable),
             StatementUnreadable::TableNotFound => not_readable(Cause::TableNotFound),
+            StatementUnreadable::HeaderMissing => {
+                ApiError::unprocessable(ProblemCode::HeaderMissing, Cause::HeaderMissing)
+            }
             StatementUnreadable::NoDataRow => not_readable(Cause::NoDataRow),
-            StatementUnreadable::Spreadsheet => not_accepted(Cause::FileIsSpreadsheet),
+            StatementUnreadable::NotAWorkbook => not_accepted(Cause::FileNotAWorkbook),
             StatementUnreadable::NotText => not_accepted(Cause::FileNotText),
+            StatementUnreadable::Markup => not_accepted(Cause::FileIsMarkup),
+            StatementUnreadable::WorkbookUnreadable => not_readable(Cause::WorkbookUnreadable),
+            StatementUnreadable::NoVisibleSheet => not_readable(Cause::NoVisibleSheet),
+            StatementUnreadable::TooSlow => not_readable(Cause::ReadingTooSlow),
+            StatementUnreadable::ReaderPanicked => reader_panicked(),
+            StatementUnreadable::TooManyEntries => ApiError::file_too_large(Cause::TooManyEntries),
+            StatementUnreadable::TooMuchContent => ApiError::file_too_large(Cause::TooMuchContent),
+            StatementUnreadable::TooManyCells => ApiError::file_too_large(Cause::TooManyCells),
             StatementUnreadable::TooManyLines => ApiError::file_too_large(Cause::TooManyLines),
             StatementUnreadable::TooManyFields => ApiError::file_too_large(Cause::TooManyFields),
             StatementUnreadable::FieldTooLong => ApiError::file_too_large(Cause::FieldTooLong),
@@ -578,21 +679,73 @@ impl From<ImportStatementFileError> for ApiError {
 
 impl From<importing::ColumnMapping> for ColumnMapping {
     fn from(mapping: importing::ColumnMapping) -> Self {
+        let (amount_mode, amount_column, debit_column, credit_column) = match mapping.amount {
+            importing::AmountColumns::Signed(amount) => {
+                (AmountMode::Signed, Some(amount), None, None)
+            }
+            importing::AmountColumns::DebitCredit { debit, credit } => {
+                (AmountMode::DebitCredit, None, Some(debit), Some(credit))
+            }
+        };
         ColumnMapping {
             header_row: mapping.header_row,
             date_column: mapping.date_column,
             description_column: mapping.description_column,
-            amount_mode: AmountMode::Signed,
-            amount_column: Some(mapping.amount_column),
+            amount_mode,
+            amount_column,
+            debit_column,
+            credit_column,
             positive_is_spending: mapping.positive_is_spending,
         }
     }
 }
 
+impl From<StatementKind> for FileKind {
+    fn from(kind: StatementKind) -> Self {
+        match kind {
+            StatementKind::Csv => FileKind::Csv,
+            StatementKind::Workbook(Workbook::Xlsx) => FileKind::Xlsx,
+            StatementKind::Workbook(Workbook::Xls) => FileKind::Xls,
+        }
+    }
+}
+
+impl From<importing::HeaderCandidate> for HeaderCandidate {
+    fn from(line: importing::HeaderCandidate) -> Self {
+        HeaderCandidate {
+            row_number: line.number,
+            cells: line.cells,
+        }
+    }
+}
+
 impl ImportPreview {
-    fn of(preview: importing::StatementPreview, found: Option<FoundElsewhere>) -> Self {
+    fn of(
+        kind: StatementKind,
+        preview: importing::StatementPreview,
+        readable_row_count: usize,
+        found: Option<FoundElsewhere>,
+    ) -> Self {
         ImportPreview {
-            file_kind: FileKind::Csv,
+            rejected_row_count: preview.rejected_row_count,
+            rejected_rows: preview
+                .rejected_rows
+                .map(|rows| rows.into_iter().map(RejectedRow::from).collect()),
+            sheet: preview.sheet.map(|sheet| SheetRead {
+                name: sheet.name,
+                unread_count: sheet.unread_count,
+            }),
+            // The reader accepts far fewer lines than this can hold.
+            readable_row_count: preview
+                .interpreted_rows
+                .is_some()
+                .then(|| u32::try_from(readable_row_count).unwrap_or(u32::MAX)),
+            header_candidates: preview
+                .header_candidates
+                .into_iter()
+                .map(HeaderCandidate::from)
+                .collect(),
+            file_kind: kind.into(),
             header_row: preview.header_row,
             columns: preview.columns,
             sample_rows: preview.sample_rows,
@@ -686,6 +839,9 @@ impl From<importing::RejectReason> for RejectReason {
             importing::RejectReason::DateUnreadable => RejectReason::DateUnreadable,
             importing::RejectReason::AmountUnreadable => RejectReason::AmountUnreadable,
             importing::RejectReason::DescriptionMissing => RejectReason::DescriptionMissing,
+            importing::RejectReason::DebitAndCreditBothFilled => {
+                RejectReason::DebitAndCreditBothFilled
+            }
         }
     }
 }

@@ -21,7 +21,7 @@ const UNTESTED = /^por-testar-(windows|mac|\$\{\{ matrix\.system \}\})$/;
 const ONLY_READ = JSON.stringify({ contents: 'read' });
 /** Values that nobody outside can choose. No event, branch name or token. */
 const EXPRESSION =
-  /^(!cancelled\(\)|matrix\.(system|machine)|steps\.\w+\.(outcome|outputs\.\w+)|needs\.build\.outputs\.\w+|github\.ref|'[\w./-]*'|&&|==|\s)+$/;
+  /^(!cancelled\(\)|always\(\)|matrix\.(system|machine)|steps\.\w+\.(outcome|outputs\.\w+)|needs\.build\.outputs\.\w+|github\.ref|'[\w./-]*'|&&|==|\s)+$/;
 
 /**
  * What each job is, exactly: its machines, and its steps in their order. After
@@ -45,19 +45,22 @@ const APPROVED = {
   ],
   test: [
     'machines: windows-2025, macos-15, macos-15-intel',
-    'the job dab3ddd0a07e6bea',
+    'the job 1be2d5ba74c7d5af',
     'Keep the line endings of the repository 58f64560c78d69cd',
     'actions/checkout 8957e1c08310d968',
     'Install pnpm, with the hash of web/package.json fd0fba941e23408c',
     'actions/download-artifact cd173a9ffbce3026',
     'Check that it is the file that was built, and unpack it 6153187e3d5e097e',
     'Build the interface e86e620035daf4b3',
-    'Rust suite 780ff7d2bd8a8e30',
-    'Interface suite 7e058129f93aaab8',
-    'Install the browser engines of this machine c8089707e0582f2d',
-    'End-to-end suite on the file, in the engines of this machine 1feb51cb67ccd241',
-    'The file opened as a person opens it 08371d8aa72c805d',
-    'What passed on this machine e06882527954499d',
+    'Rust suite 12a7827446d2da9e',
+    'Interface suite 50f0937696b6da36',
+    'Install the browser engines of this machine e23387bfc8a33510',
+    'End-to-end suite on the file, in Chromium 2a9a6287922cd8b3',
+    'End-to-end suite on the file, in Firefox 15aec855bcf5e36e',
+    'End-to-end suite on the file, in WebKit 5806c64551dd5e4e',
+    'Journeys and limits on the file, measured f401f0cde4756a71',
+    'The file opened as a person opens it 05fba50e91625005',
+    'What passed on this machine 460c6cd22c6f6686',
   ],
   deliver: [
     'machines: ubuntu-24.04',
@@ -208,7 +211,7 @@ export function problems(text) {
 
     let isCompared = false;
     for (const step of job.steps ?? []) {
-      onlyKeys(step, ['name', 'id', 'if', 'uses', 'with', 'run', 'env'], name);
+      onlyKeys(step, ['name', 'id', 'if', 'timeout-minutes', 'uses', 'with', 'run', 'env'], name);
       need(Boolean(step.uses) !== Boolean(step.run), `${name}: a step either runs or uses`);
       if (step.run) {
         need(!step.run.includes('${{'), `${name}: a value of GitHub inside a script; pass it by env`);
@@ -320,7 +323,7 @@ const CASES = [
   ['the name of a branch in a script', ['pnpm --dir web build', 'echo ${{ github.ref_name }}'], 'inside a script'],
   ['the newest machine', ['machine: windows-2025', 'machine: windows-latest'], 'another machine'],
   ['a machine of somebody', ['runs-on: ubuntu-24.04', 'runs-on: self-hosted'], 'another machine'],
-  ['no time limit', ['    timeout-minutes: 75\n', ''], 'time limit'],
+  ['no time limit', ['    timeout-minutes: 54\n', ''], 'time limit'],
   ['a failure that does not count', ['        id: rust\n', '        id: rust\n        continue-on-error: true\n'], 'continue-on-error'],
   ['a report uploaded', ['path: por-testar/por-testar.*', 'path: web/test-results'], 'more than the untested'],
   ['another name', ['name: por-testar-${{ matrix.system }}\n          path: por-testar/', 'name: x\n          path: por-testar/'], 'something else'],
@@ -334,16 +337,26 @@ const CASES = [
   ['no comparison', ['| sha256sum --check --strict', '| cat'], 'compared with the build'],
   ['the Rust suite removed', [/ {6}- name: Rust suite\n( {8}.*\n)+/, ''], 'not the approved'],
   ['the end-to-end suite removed', [/ {6}- name: End-to-end[^\n]*\n( {8}.*\n)+/, ''], 'not the approved'],
+  ['the measured suite removed', [/ {6}- name: Journeys and limits[^\n]*\n( {8}.*\n)+/, ''], 'not the approved'],
+  ['a measure that cannot fail', ['tee "$output" || result=$?', 'tee "$output" || true'], 'not the approved'],
+  ['a target not met that passes', ["grep -v -E '^MEASURED( [|] [^|]+){3} [|] met$'", "grep -v -E '^MEASURED'"], 'not the approved'],
+  ['a summary without the measured suite', ['            echo "| Journeys and limits, measured | $MEASURED |"\n', ''], 'not the approved'],
+  ['a suite with no time of its own', ['        timeout-minutes: 15\n', ''], 'not the approved'],
+  ['WebKit left out on the Macs', ["matrix.system == 'mac' }}\n        timeout", "matrix.system == 'x' }}\n        timeout"], 'not the approved'],
+  ['a token not hidden', ["s/[0-9a-f]{64}/***/g' | tee \"$RUNNER_TEMP/e2e", "s/x/x/g' | tee \"$RUNNER_TEMP/e2e"], 'not the approved'],
+  ['the list of finished tests lost', ["        if: always()\n", "        if: ${{ !cancelled() }}\n"], 'not the approved'],
+  ['a file offered whatever happened', ["if: github.ref == 'refs/heads/main'", "if: always() && github.ref == 'refs/heads/main'"], 'another branch'],
+  ['more time than an hour', ['timeout-minutes: 54', 'timeout-minutes: 90'], 'not the approved'],
   ['a machine removed', ['          - machine: macos-15-intel\n            system: mac\n', ''], 'not the approved'],
   ['a machine twice', ['machine: macos-15-intel', 'machine: macos-15'], 'not the approved'],
-  ['a suite that cannot fail', ["--no-fail-fast 2>&1 | sed -E 's/[0-9a-f]{64}/***/g'", '--no-fail-fast || true'], 'not the approved'],
+  ['a suite that cannot fail', ['--no-fail-fast 2>&1 |', '--no-fail-fast 2>&1 || true |'], 'not the approved'],
   ['a failure lost in a pipe', ['          case $SYSTEM in windows) end=', '          set +o pipefail\n          case $SYSTEM in windows) end='], 'not the approved'],
   ['a check that never runs', ["id: opened\n        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}", "id: opened\n        if: ${{ !cancelled() && steps.ready.outcome == 'x' }}"], 'not the approved'],
   ['pnpm not compared', ['test "$found" = "$hash" ||', 'true ||'], 'not the approved'],
   ['another file after the comparison', ['mv windows/por-testar.exe Classificador-Bancario.exe', 'cp other Classificador-Bancario.exe'], 'not the approved'],
-  ['one engine less on the Macs', ['*) engines=chromium,firefox,webkit', '*) engines=chromium,firefox'], 'not the approved'],
-  ['one engine less on Windows', ['windows) engines=chromium,firefox ', 'windows) engines=chromium '], 'not the approved'],
-  ['an engine installed and not used', ['BANK_CLASSIFIER_E2E_ENGINES: ${{ steps.engines.outputs.names }}', 'BANK_CLASSIFIER_E2E_ENGINES: chromium'], 'not the approved'],
+  ['one engine less on the Macs', ["*) engines='chromium firefox webkit'", "*) engines='chromium firefox'"], 'not the approved'],
+  ['one engine less on Windows', ["windows) engines='chromium firefox'", "windows) engines='chromium'"], 'not the approved'],
+  ['an engine installed and not used', ['BANK_CLASSIFIER_E2E_ENGINES: webkit', 'BANK_CLASSIFIER_E2E_ENGINES: chromium'], 'not the approved'],
   ['a result that says another thing', ['mac_sha256: ${{ steps.result.outputs.mac_sha256 }}', 'mac_sha256: ${{ steps.result.outputs.windows_sha256 }}'], 'not the approved'],
   ...['\u0085', '\u2028', '\u2029', '\u200b', '\u202e', '\ufeff', '\u00a0', '\u00ad'].map((sign) => [
     `the invisible character U+${sign.codePointAt(0).toString(16).padStart(4, '0')}`,

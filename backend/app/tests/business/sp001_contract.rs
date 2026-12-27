@@ -48,6 +48,7 @@ async fn sp001_tc10_every_documented_path_is_served() {
             "/api/imports/preview",
             "/api/imports/{importId}",
             "/api/reports/evolution",
+            "/api/reports/groups",
             "/api/reports/months",
             "/api/reports/summary",
             "/api/rules",
@@ -96,6 +97,13 @@ async fn sp001_tc10_every_documented_path_is_served() {
             assert_problem(&refused, status, "validation_failed");
             continue;
         }
+        if path == "/api/reports/groups" {
+            // Money in or money out: never both.
+            let refused = app.get(&path).await;
+            let status = StatusCode::UNPROCESSABLE_ENTITY;
+            assert_problem(&refused, status, "validation_failed");
+            continue;
+        }
         let response = app.get(&path).await;
         assert!(response.status_code().is_success(), "{path}");
     }
@@ -128,7 +136,7 @@ async fn sp001_tc10_no_documentation_is_served() {
 #[test]
 fn sp004_no_parameter_of_an_address_is_free_text() {
     let parameters = contract::address_parameters();
-    assert_eq!(parameters.len(), 33);
+    assert_eq!(parameters.len(), 39);
     for (operation, name, schema) in parameters {
         let is_bounded = match schema["type"].as_str() {
             Some("string") => ["enum", "pattern", "format"]

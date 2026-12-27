@@ -117,7 +117,7 @@ async fn s007_ac2_ac5_the_report_of_march_has_the_figures_of_the_story() {
     assert_eq!(february["balance_cents"], -5_000);
 }
 
-// S-007/AC-6, with the three descriptions of S-006/AC-1, and AC-8.
+// S-007/AC-6 and AC-8, with the three descriptions of S-006/AC-1.
 #[tokio::test]
 async fn s007_ac6_descriptions_that_differ_only_in_numbers_are_one_group() {
     let app = Importing::start().await;
@@ -134,12 +134,15 @@ async fn s007_ac6_descriptions_that_differ_only_in_numbers_are_one_group() {
     let newest = |item: &Value| item["description"] == "Compra 5521 Pingo Doce Gaia";
     let page = get(running, TRANSACTIONS).await;
     let items = page["items"].as_array().unwrap();
-    let id = &items.iter().find(|item| newest(item)).unwrap()["id"];
+    let newest = items.iter().find(|item| newest(item)).unwrap();
+    let id = &newest["id"];
     let groups = march["top_spending_groups"].as_array().unwrap();
     assert_eq!(groups.len(), 2);
     assert_eq!(groups[0]["name"], "PINGO DOCE PORTO");
     let expected = json!({ "group_id": id, "name": "Compra Pingo Doce Gaia",
-                           "transaction_count": 3, "total_cents": 3_500 });
+                           "rule_text": "Pingo Doce Gaia", "transaction_count": 3,
+                           "total_cents": 3_500, "average_cents": 1_167,
+                           "category_id": newest["category_id"], "category_name": "Supermercado" });
     assert_eq!(groups[1], expected);
 
     // The list of the group, with other filters, pages and both orders.
@@ -336,7 +339,7 @@ async fn assert_every_figure(running: &Running, ledger: &Ledger, scope: &Scope) 
     assert_eq!(income - spending + net, everything);
 
     let groups = summary["top_spending_groups"].as_array().unwrap();
-    assert_eq!(*groups, top_groups(&movements), "{query}");
+    assert_eq!(*groups, top_groups(&movements, ledger), "{query}");
     for group in groups {
         let id = group["group_id"].as_str().unwrap();
         let more = format!("group_id={id}&direction=out&counted_as=counted");

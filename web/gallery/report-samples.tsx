@@ -8,9 +8,11 @@ import { Panel } from '../src/components/Panel';
 import { Shell } from '../src/components/Shell';
 import { formatCount, formatMoney, formatMonth } from '../src/format';
 import { EvolutionScreen } from '../src/screens/EvolutionScreen';
+import { GroupScreen } from '../src/screens/GroupScreen';
+import { GroupsScreen } from '../src/screens/GroupsScreen';
 import { ReportScreen } from '../src/screens/ReportScreen';
 import { answerWith, type FakeData } from './fake-api';
-import { CARD, CHECKING, daysOf, idOf, REPORT_CATEGORIES, reportsOver, rowsOf, stoppedAt, type Row } from './report-data';
+import { applyRule, CARD, CHECKING, daysOf, idOf, movementsOver, previewOver, REPORT_CATEGORIES, reportsOver, rowsOf, stoppedAt, type Row } from './report-data';
 import { wholeNavigation } from './samples';
 
 const valueOf = (cents: number) => ({ cents, text: formatMoney(cents) });
@@ -142,14 +144,17 @@ const REPORT_ACCOUNTS = [
   { id: 'vazia', name: 'Cartão da casa', type: 'credit_card' as const },
 ].map((one) => ({ ...one, has_mapping: true, transaction_count: 100 }));
 
-type Over = { rows?: Row[]; behind?: Parameters<typeof reportsOver>[1]; doubt?: Parameters<typeof reportsOver>[2]; mode?: FakeData['mode'] };
-function Over({ rows = [], behind, doubt, mode, children }: Over & { children: ReactNode }) {
+type Over = { rows?: Row[]; behind?: Parameters<typeof reportsOver>[1]; doubt?: Parameters<typeof reportsOver>[2]; noChecking?: Parameters<typeof reportsOver>[3]; mode?: FakeData['mode'] };
+function Over({ rows = [], behind, doubt, noChecking, mode, children }: Over & { children: ReactNode }) {
   // Before the screen asks for anything, and only once.
   useState(() =>
     answerWith({
       accounts: REPORT_ACCOUNTS.map((one) => ({ ...one, ...daysOf(rows, one.id) })),
       categories: REPORT_CATEGORIES,
-      reports: reportsOver(rows, behind, doubt),
+      reports: reportsOver(rows, behind, doubt, noChecking),
+      transactions: movementsOver(rows, Object.fromEntries(REPORT_ACCOUNTS.map(({ id, name }) => [id, name]))),
+      onRule: (rule) => applyRule(rows, rule),
+      onPreview: (input) => previewOver(rows, input),
       mode,
     }),
   );
@@ -187,6 +192,13 @@ const replacedCard = rowsOf(12).map((row) =>
 const halfway = rowsOf(12, { cardFrom: 3 });
 /** The card stopped on 24 January. */
 const stopped = { rows: rowsOf(12, { cardUntil: 2 }), behind: [stoppedAt('credit_card', '2026-01-24', '2026-01')] };
+/** The same, with a bill of February that nothing answers. */
+const proven = { ...stopped, behind: [stoppedAt('credit_card', '2026-01-24', '2026-01', '2026-02-11')] };
+/** The file of the checking account for December was forgotten; that of the card was not. */
+const withoutChecking = {
+  rows: rowsOf(12).filter(({ month, account }) => month !== '2025-12' || account === CARD),
+  noChecking: ['2025-12'],
+};
 /** The checking account stopped too, on 14 February; only a second card goes on. */
 const bothStopped = {
   rows: rowsOf(12).flatMap((row) =>
@@ -202,6 +214,48 @@ const bothStopped = {
 const dwarfed = rowsOf(12).flatMap((row) =>
   row.kind === 'income' ? [] : [{ ...row, cents: row.category === 'Habitação' ? row.cents * 40 : row.cents }],
 );
+/** Every state a group can have, and as many as fill six pages. */
+const places: Row[] = [
+  ...rowsOf(12),
+  ...Array.from({ length: 260 }, (_, index): Row => {
+    const [category, kind] = ([['Supermercado', 'spending'], ['Por categorizar', 'uncategorized'], ['Restauração', 'spending']] as const)[index % 3]!;
+    const name = String.fromCharCode(65 + (index % 26)) + String.fromCharCode(65 + Math.floor(index / 26));
+    return { month: '2026-03', day: 1 + (index % 28), place: `COMPRA 4821 LOJA INVENTADA ${name}`, cents: -(300 + ((index * 737) % 9000)), category, kind, account: CARD };
+  }),
+  ...[[3, 'Supermercado'], [10, 'Restauração'], [17, 'Supermercado']].map(([day, category]): Row => ({
+    month: '2026-03', day: day as number, place: `COMPRA 77${day} MERCADO E CAFE DE LADO NENHUM`, cents: -4210 - (day as number), category: category as string, kind: 'spending', account: CARD,
+  })),
+  ...[4, 12, 26].map((day): Row => ({
+    month: '2026-03', day, place: `COMPRA ${1000 + day} OFICINA E PNEUS DE LADO NENHUM`, cents: -18_000 - day * 37, category: 'Por categorizar', kind: 'uncategorized', account: CARD,
+  })),
+  // The newest has no number, so its text is not in the others; one is of another place.
+  ...['COMPRA LOJA AZUL', 'COMPRA 1234 LOJA AZUL', 'COMPRA 9876 LOJA AZUL', 'COMPRA 5521 LOJA AZUL', 'COMPRA LOJA AZUL DA PRAIA'].map((place, index): Row => ({
+    month: '2026-03', day: 27 - index, place, cents: -52_000 - index * 125, category: 'Por categorizar', kind: 'uncategorized', account: CARD,
+  })),
+  { month: '2026-02', day: 9, place: `DD PT0000 ${'SOCIEDADE GESTORA DE CONDOMINIOS E SERVICOS DE LADO NENHUM '.repeat(2)}${'SEM_QUEBRAS_'.repeat(6)}`, cents: -31_050, category: 'Por categorizar', kind: 'uncategorized', account: CHECKING },
+];
+const groups = (data: Over, query = '') => ({
+  path: `/grupos${query}`,
+  view: (
+    <Over {...data}>
+      <GroupsScreen />
+    </Over>
+  ),
+});
+/** The group whose newest movement has this place. */
+const groupOf = (place: string, direction = '') => {
+  const all = reportsOver(places)('groups', new URLSearchParams('direction=out&limit=500')) as { items: { name: string; group_id: string }[] };
+  return `?group_id=${all.items.find(({ name }) => name.includes(place))!.group_id}${direction}`;
+};
+const group = (data: Over, query: string) => ({
+  path: `/grupos/grupo${query}`,
+  view: (
+    <Over {...data}>
+      <GroupScreen />
+    </Over>
+  ),
+});
+
 const followed = `?category_id=${idOf('Supermercado')}`;
 
 export const reportViews = {
@@ -226,6 +280,9 @@ export const reportViews = {
   'report-card-stopped': report(stopped, '?month=2026-02'),
   'evolution-card-stopped': evolution(stopped),
   'evolution-card-stopped-category': evolution(stopped, followed),
+  'report-card-proven': report(proven, '?month=2026-03'),
+  'evolution-card-proven': evolution(proven),
+  'evolution-without-checking': evolution(withoutChecking),
   'evolution-both-stopped': evolution(bothStopped),
   'evolution-dwarfed': evolution({ rows: dwarfed }),
   'evolution-one-month': evolution({ rows: rowsOf(1) }, followed),
@@ -235,6 +292,25 @@ export const reportViews = {
   'evolution-none': evolution({}),
   'evolution-loading': evolution({ mode: 'loading' }),
   'evolution-failed': evolution({ mode: 'failed' }),
+  groups: groups({ rows: places }),
+  'groups-month': groups({ rows: places }, '?from=2026-03&to=2026-03'),
+  'groups-range': groups({ rows: places }, '?from=2026-01&to=2026-03&page=3'),
+  'groups-in': groups({ rows: places }, '?direction=in'),
+  'groups-empty': groups({ rows: places }, '?direction=in&from=2024-03&to=2024-03'),
+  'groups-empty-account': groups({ rows: places }, '?account_id=vazia'),
+  'groups-none': groups({}),
+  'groups-refused': groups({ rows: places, mode: 'failing' }),
+  'groups-loading': groups({ mode: 'loading' }),
+  'groups-failed': groups({ mode: 'failed' }),
+  group: group({ rows: places }, groupOf('CONTINENTE')),
+  'group-mixed': group({ rows: places }, groupOf('MERCADO E CAFE')),
+  'group-without-category': group({ rows: places }, groupOf('OFICINA E PNEUS')),
+  'group-taken-in-part': group({ rows: places }, groupOf('COMPRA LOJA AZUL')),
+  'group-long-name': group({ rows: places }, groupOf('SOCIEDADE GESTORA')),
+  'group-nothing': group({ rows: places }, `${groupOf('OFICINA E PNEUS')}&from=2025-05&to=2025-05`),
+  'group-gone': group({ rows: places }, '?group_id=00000000-0000-4000-8000-000000000009'),
+  'group-loading': group({ mode: 'loading' }, groupOf('CONTINENTE')),
+  'group-failed': group({ mode: 'failed' }, groupOf('CONTINENTE')),
   'report-totals': { path: '/relatorio', view: <TotalsSample /> },
   'month-columns': { path: '/evolucao', view: <MonthColumnsSample /> },
 };

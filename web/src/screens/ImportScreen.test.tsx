@@ -15,6 +15,8 @@ type Sent = {
   name: string;
   text: string;
   mapping: ColumnMapping | undefined;
+  /** Another line chosen as the header. */
+  headerRow?: string;
   /** The part as it was sent; undefined when it was not. */
   moneyIn: string | undefined;
   otherAccount: string | undefined;
@@ -45,9 +47,15 @@ const mapping = (date: string, description: string, amount: string): ColumnMappi
   positive_is_spending: false,
 });
 const PROPOSED = mapping('Data lançamento', 'Descrição', 'Montante');
+const CANDIDATES = [
+  { row_number: 9, cells: ['Período', '••-••-••••', 'EUR', ''] },
+  { row_number: 13, cells: ['Data lançamento', 'Data valor', 'Descrição', 'Montante', 'Saldo'] },
+];
 const PREVIEW: ImportPreview = {
   file_kind: 'csv',
   header_row: 13,
+  header_candidates: CANDIDATES,
+  readable_row_count: 42,
   columns: ['Data lançamento', 'Data valor', 'Descrição', 'Montante', 'Saldo'],
   sample_rows: [
     ['05-03-2026', '06-03-2026', 'FARMÁCIA  SÃO JOÃO', '-1234.56', '10.00'],
@@ -114,6 +122,7 @@ beforeEach(() => {
       name: file.name,
       text: await file.text(),
       mapping: sentMapping === null ? undefined : JSON.parse(String(sentMapping)),
+      ...(body.has('header_row') ? { headerRow: String(body.get('header_row')) } : {}),
       moneyIn: body.has('money_in_confirmed') ? String(body.get('money_in_confirmed')) : undefined,
       otherAccount: body.has('other_account_confirmed') ? String(body.get('other_account_confirmed')) : undefined,
     };
@@ -299,6 +308,7 @@ test('while it imports a second press sends nothing and nothing can be changed',
 test.each([
   [422, 'no_readable_rows', problems.no_readable_rows],
   [422, 'mapping_invalid', problems.mapping_invalid],
+  [422, 'debit_credit_columns', problems.debit_credit_columns],
   [413, 'file_too_large', problems.file_too_large],
   [422, 'file_not_readable', problems.file_not_readable],
   [404, 'not_found', problems.account_gone],
@@ -315,7 +325,8 @@ test.each([
 
 test.each([
   [413, 'file_too_large', problems.file_too_large],
-  [422, 'file_type_not_accepted', problems.file_not_readable],
+  [422, 'file_type_not_accepted', `${problems.file_not_readable} ${problems.openedByExcel}`],
+  [422, 'header_missing', problems.header_missing],
   [422, 'file_not_readable', problems.file_not_readable],
 ])('S-001/AC-8: a file refused with %i %s: the error is of the field', async (status, code, text) => {
   answers.preview.mockImplementationOnce(() => problem(status, code));
@@ -1000,7 +1011,8 @@ test('SP-019 Behavior 5: what the file tells about the new column takes the plac
   await waitFor(() => expect(button(copy.submit).disabled).toBe(false));
   await userEvent.selectOptions(select(copy.amount), 'Saldo');
   await screen.findByText(OTHER_COLUMN);
-  expect(screen.queryAllByRole('radio', { checked: true })).toHaveLength(0);
+  const question = within(screen.getByRole('group', { name: copy.sign.question }));
+  expect(question.queryAllByRole('radio', { checked: true })).toHaveLength(0);
   await userEvent.click(screen.getByRole('radio', { name: 'Dinheiro recebido' }));
   expect(screen.queryByText(OTHER_COLUMN)).toBeNull();
 });
@@ -1137,4 +1149,308 @@ test('QA 9: the account was deleted in another window: said beside it, and in th
   expect((await screen.findByRole('alert')).textContent).toContain(
     'Esta conta já não existe: foi eliminada noutra janela. Escolha outra em «1. Ficheiro», em cima.',
   );
+});
+
+// SP-005: Excel files, another header row, and debit and credit apart.
+
+test('S-002/AC-1: the field asks for CSV or Excel, and offers both', async () => {
+  open();
+  const input = await fileField();
+  expect(input.accept.split(',')).toEqual(expect.arrayContaining(['.csv', '.xlsx', '.xls']));
+  expect(screen.getByText('Ficheiro de extrato (CSV ou Excel)')).toBeDefined();
+});
+
+const headerButton = () => button(copy.header.wrong);
+const line = (row: number) => screen.getByRole<HTMLInputElement>('radio', { name: new RegExp(`^Linha ${row}: `) });
+const OTHER_HEADER: ImportPreview = {
+  ...PREVIEW,
+  header_row: 9,
+  columns: ['Período', 'De', 'Moeda'],
+  sample_rows: [['x', 'y', 'z']],
+  ignored_line_count: 7,
+  proposed_mapping: undefined,
+  interpreted_rows: undefined,
+  readable_row_count: undefined,
+};
+
+test('S-002/AC-2: she chooses another line as the header: its columns come, and the focus stays on the list', async () => {
+  await openColumns();
+  expect(screen.queryByRole('radio', { name: /^Linha/ })).toBeNull();
+  expect(headerButton().getAttribute('aria-expanded')).toBe('false');
+  await userEvent.click(headerButton());
+  expect(headerButton().getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByRole('group', { name: 'Linha de cabeçalho' })).toBeDefined();
+  expect(line(13).checked).toBe(true);
+  expect(line(9).closest('label')!.textContent).toBe('Linha 9: Período · ••-••-•••• · EUR');
+
+  const slow = held();
+  answers.preview.mockReturnValueOnce(slow.answer);
+  await userEvent.click(line(9));
+  expect(line(9).checked).toBe(true);
+  expect(answers.preview.mock.lastCall?.[0]).toMatchObject({ headerRow: '9', mapping: undefined });
+  expect(button(copy.submit).disabled).toBe(true);
+  expect(select(copy.date).disabled).toBe(true);
+  expect(screen.getByText(copy.header.reading)).toBeDefined();
+  slow.arrive(json(200, OTHER_HEADER));
+  await screen.findByText('O cabeçalho é agora a linha 9.');
+  expect(document.activeElement).toBe(line(9));
+  expect(screen.getByText(copy.unknown)).toBeDefined();
+  expect(select(copy.date).value).toBe('');
+  expect(within(select(copy.date)).getAllByRole('option').map(({ textContent }) => textContent)).toEqual([
+    copy.choose,
+    'Período',
+    'De',
+    'Moeda',
+  ]);
+
+  // What is sent from now on is of that line.
+  for (const [name, column] of [[copy.date, 'Período'], [copy.description, 'De'], [copy.amount, 'Moeda']] as const) {
+    await userEvent.selectOptions(select(name), column);
+  }
+  expect(answers.preview.mock.lastCall?.[0]).toMatchObject({ mapping: { header_row: 9 } });
+  expect(answers.preview.mock.lastCall?.[0]).not.toHaveProperty('headerRow');
+
+  // Back to the one the application found: nothing is chosen for it.
+  await userEvent.click(line(13));
+  await waitFor(() => expect(select(copy.date).value).toBe('Data lançamento'));
+  expect(answers.preview.mock.lastCall?.[0]).not.toHaveProperty('headerRow');
+  await waitFor(() => expect(button(copy.submit).disabled).toBe(false));
+});
+
+test('the sign she chose for one header is not sent with another: that line has its own', async () => {
+  const other: ImportPreview = {
+    ...PREVIEW,
+    header_row: 9,
+    proposed_mapping: { ...PROPOSED, header_row: 9 },
+  };
+  answers.preview.mockImplementation(({ headerRow }) => json(200, headerRow === '9' ? other : PREVIEW));
+  await openColumns();
+  await userEvent.click(screen.getByRole('checkbox', { name: sign.label }));
+  await waitFor(() => expect(answers.preview.mock.lastCall![0].mapping!.positive_is_spending).toBe(true));
+  await userEvent.click(headerButton());
+  await userEvent.click(line(9));
+  await screen.findByText('O cabeçalho é agora a linha 9.');
+  await userEvent.click(button(copy.submit));
+  await screen.findByText('42 movimentos importados.');
+  expect(answers.store.mock.lastCall![0].mapping).toMatchObject({ header_row: 9, positive_is_spending: false });
+});
+
+test('a header line that cannot be used leaves everything as it was, and says so beside the list', async () => {
+  await openColumns();
+  await userEvent.click(headerButton());
+  answers.preview.mockImplementationOnce(() => problem(422, 'header_missing'));
+  await userEvent.click(line(9));
+  expect((await screen.findByRole('alert')).textContent).toContain(problems.header_missing);
+  expect(line(13).checked).toBe(true);
+  expect(select(copy.date).value).toBe('Data lançamento');
+  await waitFor(() => expect(button(copy.submit).disabled).toBe(false));
+});
+
+test('without another line that can be the header, she is told what to do', async () => {
+  answers.preview.mockImplementation(() => json(200, { ...PREVIEW, header_candidates: CANDIDATES.slice(1) }));
+  await openColumns();
+  await userEvent.click(headerButton());
+  expect(screen.getByText(copy.header.none)).toBeDefined();
+  expect(screen.queryByRole('radio', { name: /^Linha/ })).toBeNull();
+});
+
+const TWO = {
+  ...mapping('Data', 'Descrição', ''),
+  amount_mode: 'debit_credit',
+  amount_column: undefined,
+  debit_column: 'Débito',
+  credit_column: 'Crédito',
+} as const satisfies ColumnMapping;
+const TWO_COLUMNS: ImportPreview = {
+  ...PREVIEW,
+  columns: ['Data', 'Descrição', 'Débito', 'Crédito', 'Saldo'],
+  sample_rows: [['05-03-2026', 'FARMÁCIA  SÃO JOÃO', '1234,56', '', '10,00']],
+  proposed_mapping: TWO,
+};
+const mode = (name: string) => screen.getByRole<HTMLInputElement>('radio', { name });
+
+test('S-002/AC-3: debit and credit in two columns: proposed, without a sign to choose, and sent', async () => {
+  answers.preview.mockImplementation(() => json(200, TWO_COLUMNS));
+  await openColumns();
+  expect(mode(copy.amountMode.debit_credit).checked).toBe(true);
+  expect(select(copy.debit).value).toBe('Débito');
+  expect(select(copy.credit).value).toBe('Crédito');
+  expect(screen.queryByRole('combobox', { name: copy.amount })).toBeNull();
+  expect(screen.queryByRole('checkbox', { name: copy.sign.label })).toBeNull();
+  expect(screen.getByRole('columnheader', { name: 'Débito Débito' })).toBeDefined();
+  expect(screen.getByRole('columnheader', { name: 'Crédito Crédito' })).toBeDefined();
+
+  await userEvent.selectOptions(select(copy.credit), 'Débito');
+  expect(screen.getByRole('alert').textContent).toBe('Escolha quatro colunas diferentes.');
+  expect(select(copy.credit).getAttribute('aria-invalid')).toBe('true');
+  await userEvent.selectOptions(select(copy.credit), 'Crédito');
+  await waitFor(() => expect(button(copy.submit).disabled).toBe(false));
+  await userEvent.click(button(copy.submit));
+  await stepHeading(resultCopy.heading);
+  expect(answers.store.mock.lastCall?.[0].mapping).toEqual(JSON.parse(JSON.stringify(TWO)));
+});
+
+test('SP-005/TC-7: "Débito" as the only amount is refused beside it, and the other choice solves it', async () => {
+  answers.preview.mockImplementation(({ mapping: sent }) =>
+    sent?.amount_mode === 'signed' ? problem(422, 'debit_credit_columns') : json(200, TWO_COLUMNS),
+  );
+  await openColumns();
+  await userEvent.click(mode(copy.amountMode.signed));
+  expect(button(copy.submit).disabled).toBe(true);
+  await userEvent.selectOptions(select(copy.amount), 'Débito');
+  expect((await screen.findByRole('alert')).textContent).toBe(problems.debit_credit_columns);
+  expect(select(copy.amount).getAttribute('aria-invalid')).toBe('true');
+  expect(screen.queryByRole('button', { name: messages.errors.retry })).toBeNull();
+  expect(button(copy.submit).disabled).toBe(true);
+
+  // What the two columns were is still there.
+  await userEvent.click(mode(copy.amountMode.debit_credit));
+  expect(select(copy.debit).value).toBe('Débito');
+  await waitFor(() => expect(button(copy.submit).disabled).toBe(false));
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('two columns the wrong way round ask for a confirmation that speaks of them', async () => {
+  answers.preview.mockImplementation(() => json(200, { ...TWO_COLUMNS, mostly_money_in: true }));
+  await openColumns();
+  expect(screen.getByText(messages.import.moneyIn.card.columns)).toBeDefined();
+  expect(screen.queryByText(messages.import.moneyIn.debits)).toBeNull();
+  expect(button(copy.submit).disabled).toBe(true);
+  await userEvent.click(screen.getByRole('checkbox', { name: messages.import.moneyIn.confirm }));
+  expect(button(copy.submit).disabled).toBe(false);
+});
+
+test('SP-005 Behavior 5a: the remembered mapping names the two columns, and no sign', async () => {
+  answers.preview.mockImplementation(() =>
+    json(200, { ...TWO_COLUMNS, proposed_mapping: undefined, remembered_mapping: TWO }),
+  );
+  await readFile();
+  await stepHeading(messages.import.remembered.heading);
+  expect([...document.querySelectorAll('.mapping dt')].map(({ textContent }) => textContent)).toEqual([
+    messages.import.remembered.headerRow,
+    'Data',
+    'Descrição',
+    'Débito',
+    'Crédito',
+  ]);
+  await userEvent.click(button(messages.import.remembered.remap));
+  expect(select(copy.credit).value).toBe('Crédito');
+});
+
+test.each([
+  ['date_unreadable', 'As datas têm de estar como 05-03-2026, 05/03/2026 ou 2026-03-05.'],
+  ['amount_unreadable', 'Os montantes têm de estar como 1.234,56 ou 1234.56.'],
+  ['description_missing', 'A coluna da descrição está vazia.'],
+  ['debit_and_credit_both_filled', copy.nothingReadable.debit_and_credit_both_filled],
+] as const)('SP-005/TC-8: no row can be read, most of them for %s: it says why, and nothing is imported', async (reason, text) => {
+  const other = reason === 'date_unreadable' ? 'amount_unreadable' : 'date_unreadable';
+  answers.preview.mockImplementation(() =>
+    json(200, {
+      ...PREVIEW,
+      readable_row_count: 0,
+      interpreted_rows: [other, reason, reason].map((reject_reason, index) => ({ row_number: 14 + index, reject_reason })),
+    }),
+  );
+  await openColumns();
+  const said = screen.getAllByRole('status').find(({ textContent }) => textContent?.includes(copy.nothingReadable.title))!;
+  expect(said.textContent).toContain(text);
+  expect(screen.queryByText(copy.recognised)).toBeNull();
+  expect(button(copy.submit).disabled).toBe(true);
+});
+
+test('SP-005/TC-8: with the remembered columns too, and she can choose them again', async () => {
+  answers.preview.mockImplementation(() =>
+    json(200, {
+      ...PREVIEW,
+      proposed_mapping: undefined,
+      remembered_mapping: PROPOSED,
+      readable_row_count: 0,
+      interpreted_rows: [{ row_number: 14, reject_reason: 'date_unreadable' }],
+    }),
+  );
+  await readFile();
+  await stepHeading(messages.import.remembered.heading);
+  expect(screen.getByText(copy.nothingReadable.date_unreadable)).toBeDefined();
+  expect(button(copy.submit).disabled).toBe(true);
+  expect(button(messages.import.remembered.remap).disabled).toBe(false);
+});
+
+// QA of cycle 10, findings 3 to 5.
+
+test.each([
+  [422, 'file_type_not_accepted', 'xlsx', [problems.password, problems.firstSheet]],
+  [422, 'file_not_readable', 'XLS', [problems.password, problems.firstSheet]],
+  [422, 'header_missing', 'xlsx', [problems.firstSheet]],
+  [413, 'file_too_large', 'xlsx', []],
+  [422, 'file_not_readable', 'csv', []],
+])('QA 3: %i %s of an .%s says what works in Excel, and only what can be', async (status, code, kind, said) => {
+  answers.preview.mockImplementationOnce(() => problem(status, code));
+  await readFile(new File(['x'], `extrato.${kind}`));
+  const { textContent } = await screen.findByRole('alert');
+  expect([problems.password, problems.firstSheet].filter((text) => textContent!.includes(text))).toEqual(said);
+});
+
+const leftOutOf = (count: number): Pick<ImportPreview, 'rejected_row_count' | 'rejected_rows'> => ({
+  rejected_row_count: count,
+  rejected_rows: Array.from({ length: Math.min(count, 100) }, (_, index) => ({
+    row_number: 30 + index,
+    reason: 'date_unreadable',
+    cells: ['16-3-2026', '', `LOJA ${index}`, '-1.00'],
+  })),
+});
+const bar = () => button(copy.submit).closest('.step__actions')!.textContent;
+
+test.each([
+  ['asked', PROPOSED, undefined],
+  ['remembered', undefined, PROPOSED],
+])('QA 4: with the columns %s, rows left out anywhere in the file are told, with which and why', async (_, proposed, remembered) => {
+  const preview = { ...PREVIEW, proposed_mapping: proposed, remembered_mapping: remembered };
+  answers.preview.mockImplementation(() => json(200, { ...preview, ...leftOutOf(130) }));
+  await readFile();
+  await screen.findByRole('table', { name: copy.reading });
+  expect(bar()).toContain('130 linhas não vão ser importadas.');
+  expect(screen.getByText('Aqui estão as primeiras 100.')).toBeDefined();
+  expect(tableRows(copy.willBeLeftOut.caption)).toHaveLength(100);
+  expect(tableRows(copy.willBeLeftOut.caption)[0]).toEqual(['30', 'Data ilegível', '16-3-2026 · LOJA 0 · -1.00']);
+  expect(button(copy.submit).disabled).toBe(false);
+});
+
+test('QA 4: nothing is said of a file that is read whole, nor twice of one that cannot be read', async () => {
+  answers.preview.mockImplementation(() => json(200, { ...PREVIEW, ...leftOutOf(0) }));
+  await openColumns();
+  expect(screen.queryByText(copy.willBeLeftOut.see)).toBeNull();
+  expect(bar()).toBe(copy.submit);
+  cleanup();
+  answers.preview.mockImplementation(() => json(200, { ...PREVIEW, ...leftOutOf(2), readable_row_count: 0 }));
+  await openColumns();
+  expect(screen.queryByText(copy.willBeLeftOut.see)).toBeNull();
+  expect(bar()).toContain(copy.nothingReadable.title);
+});
+
+test('QA 4: once the columns cannot be read, the rows left out of an earlier choice are not told of the next one', async () => {
+  answers.preview.mockImplementation(() => json(200, { ...PREVIEW, ...leftOutOf(13) }));
+  await openColumns();
+  expect(bar()).toContain('13 linhas não vão ser importadas.');
+  // The same column twice: nothing is read.
+  await userEvent.selectOptions(select(copy.date), 'Descrição');
+  const slow = held();
+  answers.preview.mockReturnValueOnce(slow.answer);
+  await userEvent.selectOptions(select(copy.date), 'Data valor');
+  await waitFor(() => expect(answers.preview.mock.lastCall![0].mapping!.date_column).toBe('Data valor'));
+  expect(bar()).not.toContain('linhas não vão');
+  slow.arrive(json(200, { ...PREVIEW, ...leftOutOf(2) }));
+  await waitFor(() => expect(bar()).toContain('2 linhas não vão ser importadas.'));
+});
+
+test('QA 5: the sheet that was read is named when there are others, and only then', async () => {
+  answers.preview.mockImplementation(() => json(200, { ...PREVIEW, sheet: { name: 'Março', unread_count: 2 } }));
+  await openColumns();
+  const said = screen.getByText('O ficheiro tem mais 2 folhas com conteúdo, que não vão ser importadas.').closest('.message')!;
+  expect(said.textContent).toContain('Só foi lida a folha «Março».');
+  expect(within(said as HTMLElement).getByText('Março').tagName).toBe('BDI');
+  expect(said.textContent).toContain(copy.sheets.wayOut.other);
+  cleanup();
+  answers.preview.mockImplementation(() => json(200, { ...PREVIEW, sheet: { name: 'Março', unread_count: 0 } }));
+  await openColumns();
+  expect(screen.queryByText(/^Só foi lida a folha/)).toBeNull();
 });

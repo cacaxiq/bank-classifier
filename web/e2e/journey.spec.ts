@@ -214,7 +214,8 @@ test('SP-004/TC-4: the column of debits chosen alone asks too; as much in as out
   save,
 }) => {
   const rows = [
-    ['Data', 'Descrição', 'Débito', 'Crédito'],
+    // With "Crédito" beside it, "Débito" alone is refused (SP-005/TC-7): this file does not name it so.
+    ['Data', 'Descrição', 'Débito', 'Entradas'],
     ['05/03/2026', 'CAFE CENTRAL', '1,20', ''],
     ['06/03/2026', 'LOJA INVENTADA', '20,00', ''],
     ['07/03/2026', 'REEMBOLSO', '', '20,00'],

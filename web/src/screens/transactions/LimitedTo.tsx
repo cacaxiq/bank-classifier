@@ -5,6 +5,7 @@ import { FilledText } from '../../components/FilledText';
 import { fillText, formatMoney, formatMonth } from '../../format';
 import { messages } from '../../messages';
 import { evolutionBefore, evolutionOf } from '../evolution/address';
+import { groupAt, groupBefore } from '../groups/address';
 import { isBehindFigure, reportOf, type Limits } from './address';
 import type { ListedPage } from './TransactionsPanel';
 
@@ -16,7 +17,7 @@ const SEPARATOR = ' · ';
 /** The names of what the address only identifies; absent when not known. */
 type Names = { category?: string; account?: string; group?: string };
 
-const monthsOf = ({ from, to }: Limits) => {
+export const monthsOf = ({ from, to }: Limits) => {
   if (from === undefined) {
     return to && fillText(within.until, { to: formatMonth(to) });
   }
@@ -69,7 +70,9 @@ export function LimitedTo({
 }) {
   const [first] = page.items;
   /** What she was comparing, when she came from there: the way back is to it. */
-  const evolution = evolutionBefore(useLocation().state);
+  const { state } = useLocation();
+  const evolution = evolutionBefore(state);
+  const group = groupBefore(state);
   // The categories may not have come: every row of the list has the same one.
   const { name, kind } = category ?? { name: first?.category_name, kind: first?.category_kind };
   const ofCategory = page.categoryId === undefined ? undefined : { name, kind };
@@ -103,6 +106,7 @@ export function LimitedTo({
         </p>
       </div>
       <div className="filter__ways">
+        {group && <Link to={groupAt(group.at, group.id)}>{messages.groups.toGroup}</Link>}
         {evolution && <Link to={evolutionOf(evolution)}>{copy.toEvolution}</Link>}
         {page.from !== undefined && page.from === page.to && (
           <Link to={reportOf({ month: page.from, accountId: page.accountId })}>{copy.toReport}</Link>

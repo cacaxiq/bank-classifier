@@ -236,6 +236,8 @@
   color: var(--color-danger);
   font-size: var(--text-sm);
   font-weight: var(--weight-strong);
+  /* More than one way out: each in a line of its own. */
+  white-space: pre-line;
 }
 
 /* Fields side by side: labels, hints, controls and errors in line. */
@@ -253,6 +255,9 @@
   }
   .fields--3 {
     grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .fields--4 {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
   .fields > .field {
     grid-row: span 4;
@@ -1992,6 +1997,10 @@
 .preview__leaves > .icon {
   color: var(--color-text-muted);
 }
+/* What a rule for a group leaves out of it, and what it takes besides. */
+.preview__group > .icon {
+  color: var(--color-warning);
+}
 
 /* An account: the mark tells a card from a checking account, beside the word */
 .account {
@@ -2174,6 +2183,59 @@
     grid-row: 5;
     padding-top: var(--space-3);
   }
+}
+/* The lines that can hold the names of the columns, one under the other: the
+   list is cut in the middle of a line when there are more. */
+/* Its text in line with the others: the ground is seen only under the pointer. */
+.header-row > :first-child {
+  margin-inline-start: calc(-1 * var(--space-2));
+}
+.header-row > :first-child > .button {
+  padding-inline: var(--space-2);
+}
+.header-row__list {
+  display: grid;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+  padding: var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-sunken);
+}
+.header-row__list .choice__options {
+  display: grid;
+  grid-auto-flow: row;
+  grid-template-columns: minmax(0, 1fr);
+  /* Each line as tall as its text: with a limit they would share the room. */
+  grid-auto-rows: max-content;
+  max-height: 21rem;
+  overflow-y: auto;
+  /* Room for the ring of the focus, which the cut would hide. */
+  margin-inline: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+}
+.header-row__list .choice__option {
+  flex-direction: row;
+  justify-content: flex-start;
+  padding-inline: var(--space-3);
+  font-weight: var(--weight-regular);
+  text-align: start;
+}
+.header-row__list .choice__option > input {
+  flex: none;
+}
+.header-row__line {
+  font-weight: var(--weight-strong);
+}
+/* The rows that will stay out: how many, and the way to them right under it */
+.left-out {
+  display: grid;
+  gap: var(--space-2);
+}
+.left-out > details {
+  min-width: 0;
+}
+.left-out > details[open] > summary {
+  margin-bottom: var(--space-3);
 }
 /* What a positive amount is: with a ground only when it is proposed */
 .sign--proposed {
@@ -2453,7 +2515,7 @@
   display: grid;
   gap: var(--space-1);
 }
-:is(.missing, .behind) summary {
+:is(.missing, .behind, .left-out) summary {
   width: fit-content;
   min-height: 1.5rem;
   color: var(--color-primary);
@@ -2886,6 +2948,7 @@
     justify-content: flex-start;
     gap: var(--space-2);
     padding-inline: var(--space-3);
+    text-align: start;
   }
 }
 .fixed-choice {
@@ -2946,4 +3009,138 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--space-3);
+}
+
+/* "Grupos": of what, then a table of places */
+.groups-filter {
+  align-items: end;
+}
+/* The choices are named above them, in a phone too: there is no room beside. */
+.period.groups-filter > .choice {
+  display: block;
+}
+.groups-filter .choice__options {
+  margin-top: var(--space-2);
+}
+@media (min-width: 40rem) {
+  .period.groups-filter {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .groups-filter > .field:not(.choice),
+  .period.groups-filter > .order {
+    flex: 1 1 11rem;
+    justify-self: auto;
+    width: auto;
+    max-width: 17rem;
+  }
+}
+.groups__name {
+  color: inherit;
+  text-decoration-color: var(--color-border-control);
+}
+.groups__name:hover {
+  color: var(--color-primary);
+  text-decoration-color: currentcolor;
+}
+.groups__mixed {
+  color: var(--color-text-muted);
+}
+/* Said only where the header of the column is not in sight. */
+.groups__said {
+  display: none;
+}
+@container (min-width: 44.01rem) {
+  .groups .table thead th {
+    vertical-align: bottom;
+    white-space: normal;
+  }
+  .groups .table .table__cell--end {
+    width: 7rem;
+  }
+  .groups .table .table__cell--control {
+    width: 16rem;
+  }
+  .groups tbody .table__cell--control > .category {
+    padding-left: var(--space-3);
+  }
+  .groups tbody .table__cell--control > .groups__mixed {
+    padding-left: 2rem;
+  }
+}
+/* Each place is a block: its name and total, how many and the average, its category. */
+@container (max-width: 44rem) {
+  .groups :is(table, tbody) {
+    display: block;
+  }
+  .groups thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .groups tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-3);
+    padding-block: var(--space-3);
+  }
+  .groups tbody tr + tr {
+    border-top: 1px solid var(--color-border);
+  }
+  .groups .table tbody tr > :is(th, td) {
+    width: auto;
+    padding: 0;
+    border: 0;
+  }
+  .groups .table__cell--end:nth-child(3) {
+    grid-area: 1 / 2;
+  }
+  .groups .table__cell--end:is(:nth-child(2), :nth-child(4)) {
+    grid-row: 2;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+  .groups .table__cell--end:nth-child(2) {
+    text-align: start;
+  }
+  .groups .table tbody tr > .table__cell--control {
+    grid-column: 1 / -1;
+  }
+  .groups__said {
+    display: inline;
+  }
+  /* Beside its total there is less room for a name. */
+  .groups__name > .clamped {
+    -webkit-line-clamp: 3;
+  }
+}
+/* The name of a group is of any length, and it is not the screen's own. */
+.page h1:has(> bdi) {
+  font-size: var(--text-2xl);
+}
+@container (min-width: 36.01rem) {
+  .movements--mixed .table td:last-child {
+    width: 13rem;
+  }
+}
+.group-category {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  align-items: center;
+  gap: var(--space-3) var(--space-5);
+}
+.group-category > .pick {
+  width: min(100%, 20rem);
+}
+@media (min-width: 52rem) {
+  .group-category {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .group-category > .pick {
+    width: 20rem;
+  }
 }

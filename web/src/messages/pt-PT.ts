@@ -204,6 +204,92 @@ export const ptPT = {
       notOffered: 'Não foi possível preparar a regra. Tente de novo.',
     },
   },
+  groups: {
+    title: 'Grupos',
+    lede: 'Os movimentos com a mesma descrição, juntos: quantos são, quanto somam e em que categoria estão. As transferências internas não entram.',
+    filter: {
+      period: 'Período',
+      periods: { month: 'Um mês', range: 'Intervalo de meses', all: 'Tudo' },
+      month: 'Mês',
+      from: 'De',
+      to: 'Até',
+      direction: 'Movimentos',
+      directions: { out: 'Saídas', in: 'Entradas' },
+      /** For who does not see the choice: every month. */
+      everyMonth: 'todos os meses',
+    },
+    /** What is shown now, said after a change. */
+    shown: '{what}: {count}',
+    list: {
+      heading: { out: 'Saídas por grupo', in: 'Entradas por grupo' },
+      count: { one: '1 grupo', other: '{count} grupos' },
+      empty: 'Não há movimentos neste período.',
+      name: 'Grupo',
+      transactions: 'N.º de movimentos',
+      unit: { one: 'movimento', other: 'movimentos' },
+      total: 'Total',
+      average: 'Média por movimento',
+      averageShort: 'média',
+      category: 'Categoria',
+      mixed: 'várias',
+    },
+    choose: 'Escolher categoria',
+    chooseFor: 'Escolher categoria para {name}',
+    rule: {
+      group: 'Grupo',
+      beyond: 'A regra aplica-se a todos os meses e a todas as contas, e não só ao que está a ver.',
+      /** Before it is created: what of the group it does not take, and what it takes besides. */
+      leaves: {
+        one: '1 dos {total} movimentos deste grupo fica de fora e não muda.',
+        other: '{count} dos {total} movimentos deste grupo ficam de fora e não mudam.',
+      },
+      leavesAll: 'Nenhum movimento deste grupo muda com esta regra.',
+      /** After either of them. */
+      already: {
+        one: '1 movimento deste grupo já está nesta categoria.',
+        other: '{count} movimentos deste grupo já estão nesta categoria.',
+      },
+      others: {
+        one: '1 dos que mudam não é deste grupo.',
+        other: '{count} dos que mudam não são deste grupo.',
+      },
+      /** Afterwards. */
+      left: {
+        one: '1 movimento deste grupo ficou de fora e não mudou.',
+        other: '{count} movimentos deste grupo ficaram de fora e não mudaram.',
+      },
+      seeGroup: 'Ver os movimentos deste grupo',
+    },
+    detail: {
+      title: 'Grupo',
+      back: 'Voltar aos grupos',
+      figures: 'Totais do grupo',
+      total: { out: 'Total de saídas', in: 'Total de entradas' },
+      transactions: 'N.º de movimentos',
+      average: 'Média por movimento',
+      category: 'Categoria',
+      none: {
+        one: 'Este movimento ainda não tem categoria. Escolha uma e veja o que a regra muda, antes de a criar.',
+        other: 'Nenhum destes movimentos tem categoria. Escolha uma e veja quais mudam, antes de criar a regra.',
+      },
+      /** Under the sentence about several categories. */
+      some: {
+        one: '1 ainda não tem nenhuma. Escolha uma e veja o que a regra muda, antes de a criar.',
+        other: '{count} ainda não têm nenhuma. Escolha uma e veja quais mudam, antes de criar a regra.',
+      },
+      same: { one: 'Este movimento está em «{category}».', other: 'Todos estes movimentos estão em «{category}».' },
+      mixed: 'Estes movimentos estão em várias categorias. A de cada um está na lista.',
+      correct: 'Corrigir em Movimentos',
+      heading: 'Movimentos',
+      count: { one: '1 movimento', other: '{count} movimentos' },
+      date: 'Data',
+      description: 'Descrição',
+      amount: 'Montante',
+      account: 'Conta',
+      nothing: 'Este grupo não tem movimentos nestes meses e nesta conta, ou passaram a ser transferências internas.',
+    },
+    toGroup: 'Voltar ao grupo',
+  },
   report: {
     title: 'Relatório',
     of: 'Relatório de {month}',
@@ -275,9 +361,14 @@ export const ptPT = {
     behind: {
       credit_card: 'O cartão «{account}» só tem movimentos até {date}: podem faltar as compras daí em diante.',
       checking: 'A conta «{account}» só tem movimentos até {date}: podem faltar as receitas e as despesas daí em diante.',
+      /** A bill that was paid after it stopped and has no purchases: the proof that a statement is missing. */
+      unmatchedPayment: 'Em {date} foi paga uma conta do cartão que não está nos ficheiros que importou.',
       importFor: 'para «{account}»',
       nothingMissing: {
         question: 'E se não faltar nada?',
+        /** With that proof, importing the same file again changes nothing. */
+        proven:
+          'O pagamento de {date} mostra que falta um extrato do cartão. O aviso desaparece quando importar o ficheiro que o tem.',
         credit_card:
           'Importe outra vez o ficheiro mais recente deste cartão: mesmo que não traga movimentos novos, o aviso desaparece. Se o cartão está parado há mais de cinco semanas, desaparece sozinho cerca de três meses depois do último movimento, desde que a conta à ordem não tenha mais pagamentos dele.',
         checking:
@@ -298,6 +389,8 @@ export const ptPT = {
       cardFrom: 'cartão desde {date}',
       accountUntil: { credit_card: 'cartão até {date}', checking: 'conta à ordem até {date}' },
       withoutChecking: 'sem movimentos de uma conta à ordem',
+      /** In the middle, when no checking account has any there. */
+      withoutAnyChecking: 'sem movimentos da conta à ordem',
     },
     uncategorized: {
       one: 'Há 1 movimento por categorizar neste período ({total}). Se for de «{category}», falta neste total.',
@@ -490,6 +583,12 @@ export const ptPT = {
           'Uma regra mais antiga tem sempre prioridade. Se quiser mudar esses movimentos, corrija-os um a um na lista.',
       },
       older: 'Ou altere ou elimine a regra mais antiga na {rules}.',
+      /** When the rule began with a group, and no list of movements is in sight. */
+      adviceOfGroup: {
+        one: 'Uma regra mais antiga tem sempre prioridade.',
+        other: 'Uma regra mais antiga tem sempre prioridade.',
+      },
+      olderOfGroup: 'Para que a nova regra se aplique, altere ou elimine a mais antiga na {rules}.',
       olderLink: 'lista de regras',
       undo: 'Anular regra',
       undoing: 'A anular…',
@@ -750,8 +849,8 @@ export const ptPT = {
       chooseAccount: 'Escolha a conta',
       accountMissing: 'Escolha uma conta.',
       accountGone: 'Esta conta já não existe. Escolha outra.',
-      field: 'Ficheiro de extrato (CSV)',
-      hint: 'Exporte os movimentos no site do seu banco, em formato CSV.',
+      field: 'Ficheiro de extrato (CSV ou Excel)',
+      hint: 'Exporte os movimentos no site do seu banco, em formato CSV ou Excel.',
       missing: 'Escolha um ficheiro.',
       changed: 'O ficheiro foi alterado ou já não está no mesmo sítio. Escolha-o de novo.',
       submit: 'Continuar',
@@ -791,9 +890,25 @@ export const ptPT = {
         other:
           'A tabela começa na linha {row}. {count} linhas fora da tabela (dados da conta e rodapé) foram ignoradas e não são guardadas.',
       },
+      header: {
+        wrong: 'O cabeçalho não está certo?',
+        label: 'Linha de cabeçalho',
+        hint: 'Escolha a linha que tem os nomes das colunas. Os algarismos aparecem como «•» e o que está acima dessa linha não é importado.',
+        line: 'Linha {row}:',
+        none: 'Não há outra linha deste ficheiro que possa ser o cabeçalho. Se os nomes das colunas não estão no ficheiro, acrescente-os por cima do primeiro movimento, por exemplo Data;Descrição;Montante, e escolha-o de novo.',
+        reading: 'A ler o ficheiro com esta linha…',
+        changed: 'O cabeçalho é agora a linha {row}.',
+      },
+      amountMode: {
+        label: 'Como estão os montantes neste ficheiro',
+        signed: 'Uma coluna de montante',
+        debit_credit: 'Colunas separadas de débito e crédito',
+      },
       date: 'Coluna da data',
       description: 'Coluna da descrição',
       amount: 'Coluna do montante',
+      debit: 'Coluna de débito',
+      credit: 'Coluna de crédito',
       choose: 'Escolha a coluna',
       raw: 'Primeiras linhas do ficheiro',
       unnamed: 'Sem coluna',
@@ -802,6 +917,37 @@ export const ptPT = {
       out: { one: '1 saída', other: '{count} saídas' },
       in: { one: '1 entrada', other: '{count} entradas' },
       leftOut: '{reason}: a linha {row} não vai ser importada.',
+      /** When no line of the file can be read: why, by the most common reason. */
+      nothingReadable: {
+        title: 'Nenhuma linha pôde ser lida com estas colunas.',
+        date_unreadable: 'As datas têm de estar como 05-03-2026, 05/03/2026 ou 2026-03-05.',
+        amount_unreadable:
+          'Os montantes têm de estar como 1.234,56 ou 1234.56. Se as colunas do ficheiro estão separadas por vírgulas e os cêntimos também, guarde-o em Excel ou com ponto e vírgula.',
+        description_missing: 'A coluna da descrição está vazia.',
+        debit_and_credit_both_filled:
+          'As linhas têm valor no débito e no crédito ao mesmo tempo. Verifique se escolheu as duas colunas certas.',
+      },
+      /** Rows of the whole file, also those that are not among the first ones shown. */
+      willBeLeftOut: {
+        one: '1 linha não vai ser importada.',
+        other: '{count} linhas não vão ser importadas.',
+        see: 'Ver quais e porquê',
+        first: 'Aqui estão as primeiras {count}.',
+        caption: 'Linhas que não vão ser importadas',
+      },
+      /** A workbook with movements in more than one sheet. */
+      sheets: {
+        title: 'Só foi lida a folha «{sheet}».',
+        unread: {
+          one: 'O ficheiro tem mais 1 folha com conteúdo, que não vai ser importada.',
+          other: 'O ficheiro tem mais {count} folhas com conteúdo, que não vão ser importadas.',
+        },
+        wayOut: {
+          one: 'Se também tiver movimentos, ponha-a em primeiro lugar no Excel e guarde, ou guarde-a em formato CSV, e importe esse ficheiro.',
+          other:
+            'Se também tiverem movimentos, importe-as uma de cada vez: no Excel, ponha a folha em primeiro lugar e guarde, ou guarde-a em formato CSV, e importe esse ficheiro.',
+        },
+      },
       pending: {
         one: 'Para importar, leia primeiro o aviso e confirme.',
         other: 'Para importar, leia primeiro os {count} avisos e confirme cada um.',
@@ -817,6 +963,10 @@ export const ptPT = {
           'Se for um extrato de cartão de crédito, importe-o numa conta do tipo «Cartão de crédito» com «Despesas» escolhido em «Neste ficheiro, os valores positivos são»: sem isso, as compras seriam contadas como receitas.',
         remembered:
           'Se for um extrato de cartão de crédito, importe-o numa conta do tipo «Cartão de crédito». Se já é essa a conta, o sinal guardado não serve para este ficheiro: prima «Mapear de novo», em baixo, e corrija-o. Sem isso, as compras seriam contadas como receitas.',
+        columns:
+          'Verifique se a coluna de débito é a do dinheiro que saiu e a de crédito a do dinheiro que entrou: trocadas, as despesas seriam contadas como receitas.',
+        columnsRemembered:
+          'Verifique se a coluna de débito é a do dinheiro que saiu e a de crédito a do dinheiro que entrou. Se estão trocadas, prima «Mapear de novo», em baixo, e corrija-as: sem isso, as despesas seriam contadas como receitas.',
       },
       debits: 'Não importe se escolheu só a coluna dos débitos: as despesas seriam contadas como receitas.',
       right: 'Confirme só se for mesmo dinheiro que entrou nesta conta, como um ordenado. Se se enganar, pode eliminar a importação no Histórico.',
@@ -859,7 +1009,7 @@ export const ptPT = {
       column_name_repeated:
         'As colunas não ficam guardadas para a próxima vez, porque o ficheiro tem mais do que uma coluna com o mesmo nome. No próximo ficheiro desta conta, volta a escolhê-las.',
       column_name_like_data:
-        'As colunas não ficam guardadas para a próxima vez, porque o nome de uma delas parece um dado do extrato, e não um nome. No próximo ficheiro desta conta, volta a escolhê-las.',
+        'As colunas não ficam guardadas para a próxima vez, porque nenhuma tem um nome habitual num extrato ou porque o nome de uma delas parece um dado seu. No próximo ficheiro desta conta, volta a escolhê-las.',
     },
     remembered: {
       heading: '2. A usar o mapeamento guardado para esta conta',
@@ -873,11 +1023,14 @@ export const ptPT = {
       date: 'Data',
       description: 'Descrição',
       amount: 'Montante',
+      debit: 'Débito',
+      credit: 'Crédito',
     },
     reasons: {
       date_unreadable: 'Data ilegível',
       amount_unreadable: 'Montante ilegível',
       description_missing: 'Descrição em falta',
+      debit_and_credit_both_filled: 'Débito e crédito preenchidos na mesma linha',
     },
     result: {
       heading: '3. Resultado',
@@ -901,10 +1054,22 @@ export const ptPT = {
       file_too_large:
         'O ficheiro tem mais de 10 MB ou demasiadas linhas. Exporte um período mais curto no seu banco e tente de novo.',
       file_not_readable:
-        'Não foi possível ler este ficheiro como CSV. No seu banco, exporte os movimentos em formato CSV e tente de novo.',
+        'Não foi possível ler este ficheiro como CSV ou Excel. No seu banco, exporte os movimentos em formato CSV ou Excel e tente de novo.',
+      /** After the one above, when it is neither. */
+      openedByExcel:
+        'Se o Excel abre este ficheiro, use «Guardar como», escolha «Livro do Excel (.xlsx)» e importe esse.',
+      /** After a refusal of a file with the name of an Excel one, each in a line of its own. */
+      password:
+        'Se o ficheiro pede uma palavra-passe para abrir, retire-a primeiro: abra-o no Excel, apague a palavra-passe na proteção do livro e guarde. «Guardar como», só por si, mantém a palavra-passe.',
+      firstSheet: 'Só é lida a primeira folha visível: os movimentos têm de estar nela.',
+      header_missing:
+        'Não encontrámos a linha com os nomes das colunas. Acrescente-a por cima do primeiro movimento, por exemplo Data;Descrição;Montante, e tente de novo.',
+      debit_credit_columns:
+        'Este ficheiro tem os débitos e os créditos em colunas separadas. Escolha «Colunas separadas de débito e crédito».',
       no_readable_rows:
         'Nenhuma linha pôde ser lida com estas colunas. Verifique a escolha das colunas.',
       mapping_invalid: 'Escolha três colunas diferentes.',
+      four_columns: 'Escolha quatro colunas diferentes.',
       account_gone:
         'Esta conta já não existe: foi eliminada noutra janela. Escolha outra em «1. Ficheiro», em cima.',
     },
@@ -983,6 +1148,8 @@ export const ptPT = {
       submitting: 'A eliminar…',
       failed: 'Não foi possível eliminar todos os dados. Tente de novo.',
       done: 'Todos os dados foram eliminados.',
+      otherPages:
+        'Se tiver outras páginas do programa abertas, feche-as: podem ainda mostrar o que foi eliminado.',
     },
   },
   openFromStart: {

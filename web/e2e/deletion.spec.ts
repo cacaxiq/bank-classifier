@@ -171,12 +171,14 @@ test('S-008/AC-4, AC-5, AC-7: where the data is; the word typed; everything dele
   expect(changes).toEqual(['POST /api/data/deletion']);
   await expect(page.getByText('Todos os dados foram eliminados.')).toBeVisible();
   await expect(page.getByRole('main')).toBeFocused();
-  await inEveryLook(page, () => expect(page.getByText(deletion.done)).toBeVisible());
+  // SP-021/TC-7: what another page still shows is not there any more.
+  await inEveryLook(page, () => expect(page.getByText(deletion.otherPages)).toBeVisible());
   await wide(page);
   // Said once: the page loaded again is a first run like any other.
   await page.reload();
   await expect(heading(page, firstRun.title)).toBeVisible();
   await expect(page.getByText(deletion.done)).toHaveCount(0);
+  await expect(page.getByText(deletion.otherPages)).toHaveCount(0);
   expect(await starting()).toEqual(before);
   await goTo(page, navigation.entries.history, history.title);
   await expect(page.getByText(history.empty)).toBeVisible();
@@ -222,7 +224,7 @@ test('the last account deleted from the start, or already gone there: the focus 
   await expect(page.getByRole('main')).toBeFocused();
 });
 
-test('everything deleted in one window: the other one goes to the first run with its next answer', async ({
+test('SP-021/TC-7: everything deleted in one window, which asks to close the others: the other one goes to the first run with its next answer', async ({
   importing: page,
   context,
   startupAddress,
@@ -235,6 +237,7 @@ test('everything deleted in one window: the other one goes to the first run with
   await word(page).fill(deletion.word);
   await deleteAll(page).click();
   await expect(page.getByText(deletion.done)).toBeVisible();
+  await expect(page.getByText(deletion.otherPages)).toBeVisible();
   await expect(categoryOf(other, 'COMPRA CONTINENTE MATOSINHOS')).toBeVisible();
   await categoryOf(other, 'COMPRA CONTINENTE MATOSINHOS').selectOption(LEISURE);
   await expect(heading(other, firstRun.title)).toBeVisible();

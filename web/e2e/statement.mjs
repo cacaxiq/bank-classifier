@@ -4,6 +4,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 export const ACCOUNT_NUMBER = '00000000000';
 export const OPENING_BALANCE = '98765.43';
@@ -96,6 +97,9 @@ export const IMAGE = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
 export function inMemory(name, content) {
   return { name, mimeType: 'text/csv', buffer: Buffer.from(content) };
 }
+
+/** Where an invented spreadsheet of `fixtures` is: a file with its real name, given to the browser as it is. */
+export const spreadsheet = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
 
 /** A temporary folder for files the browser chooses. */
 export function filesFolder() {

@@ -22,11 +22,12 @@ const { done, doneNothing } = messages.accounts.deletion;
 /** `Conta eliminada. 12 movimentos removidos.` */
 export const deletedText = (removed: number) => (removed === 0 ? doneNothing : formatCounted(removed, done));
 
-/** What was deleted right before this visit, in words. */
-export function deletedBefore(visit: unknown): string | undefined {
+/** What was deleted right before this visit, in words, and what is left to do about it. */
+export function deletedBefore(visit: unknown): { title: string; text?: string } | undefined {
   const deleted = (visit as Visit)?.deleted;
   if (deleted === undefined) {
     return undefined;
   }
-  return deleted === 'everything' ? messages.settings.deletion.done : deletedText(deleted);
+  const { done: everything, otherPages } = messages.settings.deletion;
+  return deleted === 'everything' ? { title: everything, text: otherPages } : { title: deletedText(deleted) };
 }

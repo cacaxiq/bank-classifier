@@ -30,7 +30,11 @@ export function FirstRunScreen({ onCreated }: { onCreated: () => void }) {
   }, [after, navigate, focusMain]);
   return (
     <Welcome heading={copy.title}>
-      {deleted && <Message kind="success" title={deleted} onClose={() => setDeleted(undefined)} />}
+      {deleted && (
+        <Message kind="success" title={deleted.title} onClose={() => setDeleted(undefined)}>
+          {deleted.text && <p>{deleted.text}</p>}
+        </Message>
+      )}
       <p>{copy.lede}</p>
       <form className="form" noValidate onSubmit={submit}>
         {fields}

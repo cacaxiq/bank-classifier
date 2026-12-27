@@ -10,9 +10,11 @@ export function focusInSight(element: HTMLElement | null | undefined) {
   }
   element.focus({ preventScroll: true });
   const { top, bottom } = element.getBoundingClientRect();
-  // Under a message that follows her down the page it is not in sight either.
-  const covered = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
-  if (top < covered || bottom > window.innerHeight) {
+  // Under a message that follows her down the page, or under the bar of actions
+  // at the bottom, it is not in sight either. The style sheet says how much they take.
+  const { scrollPaddingTop, scrollPaddingBottom } = getComputedStyle(document.documentElement);
+  const [above, below] = [scrollPaddingTop, scrollPaddingBottom].map((size) => parseFloat(size) || 0) as [number, number];
+  if (top < above || bottom > window.innerHeight - below) {
     element.scrollIntoView?.({ block: 'center' });
   }
 }

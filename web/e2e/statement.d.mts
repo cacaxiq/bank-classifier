@@ -14,6 +14,7 @@ export const IMAGE: Uint8Array;
 export function bankExport(movements?: readonly Movement[], extraRows?: Rows, header?: readonly string[]): Uint8Array;
 export function table(rows: Rows, encoding?: 'utf8' | 'latin1'): Uint8Array;
 export function inMemory(name: string, content: Uint8Array): Parameters<Locator['setInputFiles']>[0];
+export function spreadsheet(name: string): string;
 export type FilesFolder = {
   save: (name: string, content: Uint8Array | string) => string;
   remove: () => void;

@@ -97,7 +97,7 @@ async fn sp007_a_name_that_is_repeated_in_the_next_file_is_another_layout() {
 async fn sp007_names_that_look_like_data_are_never_stored() {
     for (file, columns) in [
         (
-            // No header: the first movement is taken for it.
+            // No header: refused before anything is looked at (SP-005/TC-4).
             "01-03-2026;MARCADOR UM;-5,00\n05-03-2026;LOJA;-6,10\n",
             ["01-03-2026", "MARCADOR UM", "-5,00"],
         ),
@@ -106,15 +106,22 @@ async fn sp007_names_that_look_like_data_are_never_stored() {
             ["MARCADOR", "0000 0000 0001", "SALDO 9,00"],
         ),
         (
-            "Dia;Conta 0000001;Quantia\n05-03-2026;LOJA;-6,10\n",
-            ["Dia", "Conta 0000001", "Quantia"],
+            "Data;Conta 001;Quantia\n05-03-2026;LOJA;-6,10\n",
+            ["Data", "Conta 001", "Quantia"],
         ),
     ] {
         let app = Importing::start().await;
         let chosen = mapping(1, columns[0], columns[1], columns[2]);
-        let result = app.import(file.into(), &chosen).await;
-        assert_eq!(result["mapping_not_remembered"], "column_name_like_data");
-        assert_nothing_is_remembered(&app, file).await;
+        if columns[0] == "Data" {
+            let result = app.import(file.into(), &chosen).await;
+            assert_eq!(result["mapping_not_remembered"], "column_name_like_data");
+            assert_nothing_is_remembered(&app, file).await;
+        } else {
+            let refused = app.send(IMPORT, file.into(), Some(&chosen)).await;
+            let status = StatusCode::UNPROCESSABLE_ENTITY;
+            assert_problem(&refused, status, "header_missing");
+            app.assert_nothing_stored();
+        }
         let path = app.running.app.data_dir.join("bank-classifier.sqlite");
         let store = std::fs::read(path).unwrap();
         for name in columns.iter().filter(|name| name.len() > 7) {
@@ -129,12 +136,12 @@ async fn sp007_names_that_look_like_data_are_never_stored() {
 #[tokio::test]
 async fn sp007_an_import_that_is_not_remembered_forgets_the_earlier_choice() {
     let app = Importing::start().await;
-    let good = "Dia;Texto;Quantia;\n05-03-2026;LOJA;-1,00;-2,00\n";
-    app.import(good.into(), &mapping(1, "Dia", "Texto", "Quantia"))
+    let good = "Data;Texto;Quantia;\n05-03-2026;LOJA;-1,00;-2,00\n";
+    app.import(good.into(), &mapping(1, "Data", "Texto", "Quantia"))
         .await;
     assert!(has_mapping(&app).await);
     // She now takes the amount from the column without a name.
-    let other = mapping(1, "Dia", "Texto", "Coluna 4");
+    let other = mapping(1, "Data", "Texto", "Coluna 4");
     let preview = app.preview(good.into(), Some(&other)).await;
     assert!(preview["remembered_mapping"].is_object());
     assert_eq!(preview["mapping_not_remembered"], "column_without_name");
@@ -190,9 +197,9 @@ fn statement(date: &str) -> Vec<u8> {
 #[tokio::test]
 async fn sp007_a_mapping_goes_with_the_last_import_that_used_it() {
     let app = Importing::start().await;
-    let old = "Dia;Texto;Quantia\n05-01-2026;LOJA;-1,00\n";
+    let old = "Data;Texto;Quantia\n05-01-2026;LOJA;-1,00\n";
     let before = app
-        .import(old.into(), &mapping(1, "Dia", "Texto", "Quantia"))
+        .import(old.into(), &mapping(1, "Data", "Texto", "Quantia"))
         .await;
     an_hour_passes(&app);
     let first = app.import_as_proposed(statement("05-02-2026")).await;
@@ -222,8 +229,8 @@ async fn sp007_a_mapping_goes_with_the_last_import_that_used_it() {
 async fn sp007_the_mapping_of_a_wrong_file_goes_with_it_however_fast_it_was_deleted() {
     for is_later in [false, true] {
         let app = Importing::start().await;
-        let right = "Dia;Texto;Quantia\n05-01-2026;LOJA;-1,00\n";
-        app.import(right.into(), &mapping(1, "Dia", "Texto", "Quantia"))
+        let right = "Data;Texto;Quantia\n05-01-2026;LOJA;-1,00\n";
+        app.import(right.into(), &mapping(1, "Data", "Texto", "Quantia"))
             .await;
         if is_later {
             an_hour_passes(&app);

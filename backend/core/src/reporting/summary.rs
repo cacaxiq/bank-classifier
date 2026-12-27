@@ -5,8 +5,8 @@ use time::Date;
 
 use super::accounts_behind::{what_may_be_missing, AccountBehind};
 use super::card_payments::OlderCardPayments;
-use super::groups::{top_groups, Group};
-use super::{CategorizedTransactionReader, CountedAs, TransactionFilter};
+use super::groups::{top_spending_groups, Group};
+use super::{CategorizedTransactionReader, CountedAs};
 use crate::categorization::{CardPaymentCategories, CategoryKind};
 use crate::ports::{CurrentOwner, StoreFailure};
 use crate::shared::{normalize, Direction, Money, Month};
@@ -101,16 +101,7 @@ impl GetSummary<'_> {
         let missing = what_may_be_missing(self.transactions, categories, &owner, filter)?;
         summary.older_card_payments = missing.older_card_payments;
         summary.accounts_behind = missing.accounts_behind;
-        // The list behind the figure of a group.
-        let spent = TransactionFilter {
-            account_id: filter.account_id.clone(),
-            from: filter.from,
-            to: filter.to,
-            direction: Some(Direction::Out),
-            counted_as: Some(CountedAs::Counted),
-            ..TransactionFilter::default()
-        };
-        summary.top_spending_groups = top_groups(self.transactions.listed(&owner, &spent)?);
+        summary.top_spending_groups = top_spending_groups(self.transactions, &owner, filter)?;
         Ok(summary)
     }
 }

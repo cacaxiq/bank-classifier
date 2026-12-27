@@ -30,7 +30,12 @@ impl Store {
     /// Opens the store of this data folder, creating it when there is none,
     /// and applies the pending migrations. Only for the holder of the lock.
     pub fn open(data_dir: &Path, migrations: &[Migration]) -> Result<Self, MigrationError> {
-        let file = data_dir.join(STORE_FILE_NAME);
+        let name = data_dir.join(STORE_FILE_NAME);
+        let linked = real_file_of(&name);
+        let is_link = linked.is_some();
+        // From here on there is only the real file: its journal and its copy
+        // are beside it.
+        let file = linked.unwrap_or(name);
         let existed = file.exists();
         if !existed {
             // Of a store that was taken away. It goes before there is a new
@@ -39,7 +44,7 @@ impl Store {
             create(&file)?;
         }
         // Before SQLite opens it: the journal takes the permissions it finds.
-        keep_for_the_owner(&file);
+        keep_for_the_owner(&file, is_link);
         if existed {
             settle_the_journal(&file)?;
         }
@@ -141,14 +146,39 @@ impl UnitOfWork<'_> {
     }
 }
 
+/// The file that the store leads to, when it is a link to one that exists: SQLite
+/// keeps the journal beside that one, and somebody who puts a backup back
+/// replaces that one (C26). Nothing for an ordinary file, whose path stays as it
+/// is, and for a link that leads nowhere.
+fn real_file_of(store_file: &Path) -> Option<PathBuf> {
+    let is_link = fs::symlink_metadata(store_file).is_ok_and(|file| file.is_symlink());
+    let real = is_link.then(|| fs::canonicalize(store_file).ok())?;
+    real.map(
+        |real| match real.to_str().and_then(without_verbatim_prefix) {
+            Some(usual) => PathBuf::from(usual),
+            None => real,
+        },
+    )
+}
+
+/// `C:\Dados` of the `\\?\C:\Dados` that Windows gives for a file found through a
+/// link: the form that everything else here has, and a person can read.
+fn without_verbatim_prefix(path: &str) -> Option<&str> {
+    let usual = path.strip_prefix(r"\\?\")?;
+    (usual.as_bytes().get(1) == Some(&b':')).then_some(usual)
+}
+
 /// Takes the store and its copy back from other accounts: a backup put back by
 /// hand often comes readable by everyone. The journal of a crash is included.
-/// Failing to do it does not stop the start, as with the folder.
-fn keep_for_the_owner(store_file: &Path) {
+/// Failing to do it does not stop the start, as with the folder. A store that a
+/// link leads to is not a file of the product, and keeps its own (C25).
+fn keep_for_the_owner(store_file: &Path, is_link: bool) {
     let journal = journal_of(store_file);
     let copy = migrations::copy_before_migration_path(store_file);
-    let failed = [store_file, &journal, &copy]
+    let own_store = (!is_link).then_some(store_file);
+    let failed = own_store
         .into_iter()
+        .chain([journal.as_path(), &copy])
         .filter(|file| make_owner_only(file).is_err())
         .count();
     if failed > 0 {
@@ -456,6 +486,21 @@ mod tests {
             .execute("INSERT INTO things VALUES ('one')", [])
             .map(|_| ())
             .map_err(failure)
+    }
+
+    // SP-021, Behavior 4: the rest needs links, and is in `sp021_link.rs`.
+    #[test]
+    fn sp021_the_path_of_a_real_file_has_the_usual_form() {
+        let usual = without_verbatim_prefix;
+        assert_eq!(usual(r"\\?\C:\Dados\a.sqlite"), Some(r"C:\Dados\a.sqlite"));
+        assert_eq!(usual(r"\\?\UNC\servidor\a.sqlite"), None);
+        assert_eq!(usual(r"C:\Dados\a.sqlite"), None);
+        assert_eq!(usual("/dados/a.sqlite"), None);
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join(STORE_FILE_NAME);
+        assert_eq!(real_file_of(&file), None);
+        std::fs::write(&file, "x").unwrap();
+        assert_eq!(real_file_of(&file), None, "an ordinary file");
     }
 
     #[test]

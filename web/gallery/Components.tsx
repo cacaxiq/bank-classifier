@@ -66,6 +66,12 @@ export function Components() {
         <a href="?view=import-columns">Importar: colunas</a>
         <a href="?view=import-unknown">Importar: colunas por indicar</a>
         <a href="?view=import-money-in">Importar: quase só entradas</a>
+        <a href="?view=import-two-columns">Importar: débito e crédito</a>
+        <a href="?view=import-two-columns-swapped">Importar: débito e crédito trocados</a>
+        <a href="?view=import-two-columns-remembered">Importar: débito e crédito guardados</a>
+        <a href="?view=import-left-out">Importar: outras folhas e linhas de fora</a>
+        <a href="?view=import-nothing-readable">Importar: nenhuma linha lida</a>
+        <a href="?view=import-nothing-readable-remembered">Importar: nenhuma linha lida com o guardado</a>
         <a href="?view=import-result">Importar: resultado</a>
         <a href="?view=import-nothing-new">Importar: nada de novo</a>
         <a href="?view=transactions">Movimentos</a>

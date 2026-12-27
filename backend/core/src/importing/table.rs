@@ -3,7 +3,9 @@
 
 use std::collections::HashSet;
 
-use super::mapping::{ColumnMapping, NotRemembered};
+use super::column_names::{AmountRole, ColumnNames};
+use super::mapping::{AmountColumns, ColumnMapping, NotRemembered};
+use super::row::looks_like_a_movement;
 use super::statement::{StatementLine, StatementUnreadable};
 use crate::shared::normalize;
 
@@ -11,19 +13,10 @@ use crate::shared::normalize;
 const LINES_SEARCHED: usize = 50;
 const MIN_HEADER_FIELDS: usize = 3;
 const MAX_COLUMN_NAME_LENGTH: usize = 200;
-
-/// The header names known for each role, normalized, in order of preference.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ColumnNames {
-    pub date: Vec<String>,
-    pub description: Vec<String>,
-    pub amount: Vec<String>,
-}
-
-/// Where the known header names come from.
-pub trait ColumnNameSource {
-    fn column_names(&self) -> ColumnNames;
-}
+/// A field with this many digits may be an account number or a balance, and is
+/// no name of a column.
+const DIGITS_OF_DATA: usize = 4;
+const MAX_CANDIDATES: usize = 20;
 
 /// The table of a statement file. Of the lines outside it only the number is
 /// here: they hold the account number and the balances.
@@ -36,8 +29,18 @@ pub struct StatementTable {
     pub columns: Vec<String>,
     pub rows: Vec<StatementLine>,
     pub ignored_line_count: u32,
-    /// When the names of the three columns are known.
+    /// When the names of the columns are known, and each is of one column.
     pub proposed_mapping: Option<ColumnMapping>,
+    /// The lines that the person can choose as the header.
+    pub candidates: Vec<HeaderCandidate>,
+}
+
+/// A line that could be the header, as it can be shown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HeaderCandidate {
+    pub number: u32,
+    /// Without a digit: each is a `•`.
+    pub cells: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -54,18 +57,25 @@ pub fn find_table(
     names: &ColumnNames,
     chosen_header: Option<u32>,
 ) -> Result<StatementTable, TableRefused> {
-    let found = find_header(&lines, names)
-        .ok_or(TableRefused::Unreadable(StatementUnreadable::TableNotFound));
+    let found = find_header(&lines, names).map_err(TableRefused::Unreadable);
     let header = match chosen_header {
         None => found?,
         Some(number) => {
-            let chosen = candidates(&lines).find(|index| lines[*index].number == number);
-            match chosen {
+            let chosen = searched(&lines).position(|line| line.number == number);
+            let is_header = |index: &usize| {
+                found == Ok(*index)
+                    || has_known_names(&lines[*index], names)
+                    || candidates(&lines).any(|candidate| candidate == *index)
+            };
+            match chosen.filter(is_header) {
                 Some(chosen) => chosen,
                 None => return Err(found.err().unwrap_or(TableRefused::HeaderInvalid)),
             }
         }
     };
+    let candidates = candidates(&lines)
+        .map(|index| masked(&lines[index]))
+        .collect();
     let line_count = lines.len();
 
     // After the last line with two fields there are only sentences.
@@ -87,28 +97,31 @@ pub fn find_table(
         ignored_line_count: u32::try_from(line_count - rows.len() - 1).unwrap_or(u32::MAX),
         columns,
         rows,
+        candidates,
     })
 }
 
 /// The mapping with its header on the first line that has every column of it,
-/// wherever that is; nothing when no line has them all, or when that line has
-/// two columns that could be one of them.
+/// wherever that is, or on the line `chosen_header`; nothing when no line has
+/// them all, or when that line has two columns that could be one of them.
 pub(super) fn fit_mapping(
     lines: &[StatementLine],
+    names: &ColumnNames,
     mapping: &ColumnMapping,
+    chosen_header: Option<u32>,
 ) -> Option<ColumnMapping> {
-    let header = candidates(lines).find(|index| {
-        let names = name_columns(&lines[*index].fields);
-        mapping
-            .columns()
-            .iter()
-            .all(|column| names.iter().any(|name| name == column))
-    })?;
-    if not_remembered(&lines[header].fields, mapping).is_some() {
-        return None;
-    }
-    Some(ColumnMapping {
-        header_row: lines[header].number,
+    let header = searched(lines)
+        .filter(|line| chosen_header.is_none_or(|number| line.number == number))
+        .filter(|line| could_be_header(line) || has_known_names(line, names))
+        .find(|line| {
+            let columns = name_columns(&line.fields);
+            let has = |column: &&str| columns.iter().any(|name| name == column);
+            mapping.columns().iter().all(has)
+        })?;
+    let is_wrong = not_remembered(&header.fields, names, mapping).is_some()
+        || reads_half_of_the_amounts(&header.fields, names, mapping);
+    (!is_wrong).then(|| ColumnMapping {
+        header_row: header.number,
         ..mapping.clone()
     })
 }
@@ -116,7 +129,11 @@ pub(super) fn fit_mapping(
 /// Why the mapping of a file with this header is not to be remembered, if it
 /// is not: every mapped column needs a text of its own there, and one that is a
 /// name.
-pub(super) fn not_remembered(header: &[String], mapping: &ColumnMapping) -> Option<NotRemembered> {
+pub(super) fn not_remembered(
+    header: &[String],
+    known: &ColumnNames,
+    mapping: &ColumnMapping,
+) -> Option<NotRemembered> {
     let names = name_columns(header);
     let texts: Vec<_> = header.iter().map(|text| normalize(text)).collect();
     let flaw = |column: &&str| {
@@ -133,82 +150,123 @@ pub(super) fn not_remembered(header: &[String], mapping: &ColumnMapping) -> Opti
             None
         }
     };
-    let like_data = || (!mapping.has_only_real_names()).then_some(NotRemembered::NameLikeData);
+    let like_data = || (!mapping.has_only_real_names(known)).then_some(NotRemembered::NameLikeData);
     mapping.columns().iter().find_map(flaw).or_else(like_data)
 }
 
-/// The positions of the lines that could be the header. A line of account
-/// data has one or two filled fields.
-fn candidates(lines: &[StatementLine]) -> impl Iterator<Item = usize> + '_ {
-    lines
-        .iter()
-        .take(LINES_SEARCHED)
-        .enumerate()
-        .filter(|(_, line)| filled_fields(line) >= MIN_HEADER_FIELDS)
-        .map(|(index, _)| index)
+/// Whether the one amount column of the mapping is a debit or a credit column,
+/// and the header has both: spending would be money in, and the other half
+/// would be left out (SP-005, Behavior 5).
+pub(super) fn reads_half_of_the_amounts(
+    header: &[String],
+    names: &ColumnNames,
+    mapping: &ColumnMapping,
+) -> bool {
+    let AmountColumns::Signed(amount) = &mapping.amount else {
+        return false;
+    };
+    let columns = name_columns(header);
+    let is_mapped = |index: usize| columns[index] == *amount;
+    let of = |is_one: &dyn Fn(&str) -> bool| -> Vec<usize> {
+        (0..header.len())
+            .filter(|index| is_one(&header[*index]))
+            .collect()
+    };
+    let debits = of(&|text| names.is_debit(text));
+    let credits = of(&|text| names.is_credit(text));
+    let has_both = !debits.is_empty() && !credits.is_empty();
+    has_both && debits.into_iter().chain(credits).any(is_mapped)
 }
 
-fn find_header(lines: &[StatementLine], names: &ColumnNames) -> Option<usize> {
-    candidates(lines)
-        .find(|index| find_roles(&lines[*index].fields, names).is_some())
-        .or_else(|| {
-            candidates(lines).find(|index| {
-                lines
-                    .get(index + 1)
-                    .is_some_and(|next| next.fields.len() == lines[*index].fields.len())
-            })
-        })
+/// The lines among which the header is looked for.
+fn searched(lines: &[StatementLine]) -> impl Iterator<Item = &StatementLine> {
+    lines.iter().take(LINES_SEARCHED)
+}
+
+/// The positions of the lines that the person can choose as the header.
+fn candidates(lines: &[StatementLine]) -> impl Iterator<Item = usize> + '_ {
+    searched(lines)
+        .enumerate()
+        .filter(|(_, line)| could_be_header(line))
+        .map(|(index, _)| index)
+        .take(MAX_CANDIDATES)
+}
+
+/// Neither a line of account data, which has one or two filled fields or a field
+/// with many digits, nor a movement, whose date has eight.
+fn could_be_header(line: &StatementLine) -> bool {
+    let is_data =
+        |field: &String| field.chars().filter(|one| one.is_numeric()).count() >= DIGITS_OF_DATA;
+    filled_fields(line) >= MIN_HEADER_FIELDS && !line.fields.iter().any(is_data)
+}
+
+fn is_movement(line: &StatementLine) -> bool {
+    filled_fields(line) >= MIN_HEADER_FIELDS && looks_like_a_movement(line)
+}
+
+fn has_known_names(line: &StatementLine, names: &ColumnNames) -> bool {
+    filled_fields(line) >= MIN_HEADER_FIELDS && names.roles(&line.fields).is_some()
+}
+
+fn masked(line: &StatementLine) -> HeaderCandidate {
+    let mask = |one: char| if one.is_numeric() { '•' } else { one };
+    HeaderCandidate {
+        number: line.number,
+        cells: line
+            .fields
+            .iter()
+            .map(|field| field.chars().map(mask).collect())
+            .collect(),
+    }
+}
+
+/// The first line with known names; without one, the line right above the
+/// first movement. A file without a header is refused: otherwise its first
+/// movement would be taken for it, and lost.
+pub(super) fn find_header(
+    lines: &[StatementLine],
+    names: &ColumnNames,
+) -> Result<usize, StatementUnreadable> {
+    if let Some(known) = searched(lines).position(|line| has_known_names(line, names)) {
+        return Ok(known);
+    }
+    let movement = searched(lines)
+        .position(is_movement)
+        .ok_or(StatementUnreadable::TableNotFound)?;
+    movement
+        .checked_sub(1)
+        .filter(|above| could_be_header(&lines[*above]))
+        .ok_or(StatementUnreadable::HeaderMissing)
+}
+
+/// Whether the names of the header at `index` tell what every column is.
+pub(super) fn is_header_known(lines: &[StatementLine], index: usize, names: &ColumnNames) -> bool {
+    has_known_names(&lines[index], names)
 }
 
 fn filled_fields(line: &StatementLine) -> usize {
     line.fields.iter().filter(|field| !field.is_empty()).count()
 }
 
-/// The positions of the date, the description and the amount.
-fn find_roles(header: &[String], names: &ColumnNames) -> Option<[usize; 3]> {
-    let texts: Vec<_> = header.iter().map(|text| comparable(text)).collect();
-    let position = |known: &[String]| {
-        known
-            .iter()
-            .find_map(|name| texts.iter().position(|text| text == name))
-    };
-    Some([
-        position(&names.date)?,
-        position(&names.description)?,
-        position(&names.amount)?,
-    ])
-}
-
-/// A header text as it is compared with the known names: normalized, without
-/// a final `.` or `:` and without a final text in parentheses.
-fn comparable(text: &str) -> String {
-    let normalized = normalize(text);
-    let mut rest = normalized.as_str();
-    loop {
-        let before = rest;
-        rest = rest.strip_suffix(['.', ':']).unwrap_or(rest).trim_end();
-        if rest.ends_with(')') {
-            if let Some(start) = rest.rfind('(') {
-                rest = rest[..start].trim_end();
-            }
-        }
-        if rest == before {
-            return rest.to_string();
-        }
-    }
-}
-
+/// Nothing when a name is missing, or is of two columns.
 fn propose_mapping(
     header: &StatementLine,
     columns: &[String],
     names: &ColumnNames,
 ) -> Option<ColumnMapping> {
-    let [date, description, amount] = find_roles(&header.fields, names)?;
+    let roles = names.roles(&header.fields)?;
+    let name = |index: usize| columns[index].clone();
     Some(ColumnMapping {
         header_row: header.number,
-        date_column: columns[date].clone(),
-        description_column: columns[description].clone(),
-        amount_column: columns[amount].clone(),
+        date_column: name(roles.date?),
+        description_column: name(roles.description?),
+        amount: match roles.amount {
+            AmountRole::Signed(amount) => AmountColumns::Signed(name(amount?)),
+            AmountRole::DebitCredit(debit, credit) => AmountColumns::DebitCredit {
+                debit: name(debit?),
+                credit: name(credit?),
+            },
+        },
         positive_is_spending: None,
     })
 }
@@ -253,6 +311,8 @@ mod tests {
             date: list(&["data lancamento", "data de lancamento", "data mov", "data"]),
             description: list(&["descricao", "descritivo"]),
             amount: list(&["montante", "valor"]),
+            debit: list(&["debito"]),
+            credit: list(&["credito"]),
         }
     }
 
@@ -264,6 +324,8 @@ mod tests {
             .map(|(number, text)| StatementLine {
                 number,
                 fields: text.split(';').map(|field| field.trim().into()).collect(),
+                numbers: Vec::new(),
+                separator: Some(';'),
             })
             .filter(|line| filled_fields(line) > 0)
             .collect()
@@ -283,9 +345,16 @@ mod tests {
             [
                 mapping.date_column.as_str(),
                 mapping.description_column.as_str(),
-                mapping.amount_column.as_str(),
+                signed(mapping),
             ]
         })
+    }
+
+    fn signed(mapping: &ColumnMapping) -> &str {
+        match &mapping.amount {
+            AmountColumns::Signed(amount) => amount,
+            AmountColumns::DebitCredit { .. } => panic!("one amount column"),
+        }
     }
 
     #[test]
@@ -365,8 +434,6 @@ mod tests {
             let expected: Vec<_> = header.split(';').map(str::trim).collect();
             assert_eq!(proposal(&table).unwrap().to_vec(), expected);
         }
-        assert_eq!(comparable("(EUR)"), "");
-        assert_eq!(comparable("a)"), "a)");
     }
 
     #[test]
@@ -382,14 +449,14 @@ mod tests {
 
     #[test]
     fn the_value_date_is_never_proposed() {
-        let table = find(&["Data valor;Descrição;Montante", "a;b;c"])
+        let table = find(&["Data valor;Descrição;Montante", "05-03-2026;b;1.00"])
             .ok()
             .unwrap();
         assert_eq!(proposal(&table), None);
     }
 
     #[test]
-    fn without_known_names_the_header_is_followed_by_a_line_as_long() {
+    fn without_known_names_the_header_is_right_above_the_first_movement() {
         let table = find(&[
             "Conta ;1;EUR",
             "Saldo ;2",
@@ -473,10 +540,10 @@ mod tests {
                 header_row: 99,
                 date_column: date,
                 description_column: description,
-                amount_column: amount,
+                amount: AmountColumns::Signed(amount),
                 positive_is_spending: Some(true),
             };
-            fit_mapping(&lines(texts), &mapping).map(|fit| {
+            fit_mapping(&lines(texts), &names(), &mapping, None).map(|fit| {
                 assert_eq!(fit.columns(), mapping.columns());
                 assert_eq!(fit.positive_is_spending, Some(true));
                 fit.header_row
@@ -490,15 +557,18 @@ mod tests {
         assert_eq!(line_of(&[], known), None);
         // A column that could be another one fits nothing, and a later line
         // does not take its place.
-        let odd = ["a;a;;b;c", "1;2;3;4;5"];
-        assert_eq!(line_of(&odd, ["a", "b", "c"]), None);
-        assert_eq!(line_of(&odd, ["a (2)", "b", "c"]), None);
-        assert_eq!(line_of(&odd, ["Coluna 3", "b", "c"]), None);
-        assert_eq!(line_of(&["a;b;c;C", "a;b;c;d"], ["a", "b", "c"]), None);
+        let odd = ["a;a;;b;Valor", "1;2;3;4;5"];
+        assert_eq!(line_of(&odd, ["a", "b", "Valor"]), None);
+        assert_eq!(line_of(&odd, ["a (2)", "b", "Valor"]), None);
+        assert_eq!(line_of(&odd, ["Coluna 3", "b", "Valor"]), None);
+        let twice = ["a;b;Valor;VALOR", "a;b;Valor;d"];
+        assert_eq!(line_of(&twice, ["a", "b", "Valor"]), None);
         assert_eq!(
-            line_of(&["a;b;c;d;d", "1;2;3;4;5"], ["a", "b", "c"]),
+            line_of(&["a;b;Valor;d;d", "1;2;3;4;5"], ["a", "b", "Valor"]),
             Some(1)
         );
+        // SP-005, Behavior 5b: no name is known.
+        assert_eq!(line_of(&["a;b;c", "1;2;3"], ["a", "b", "c"]), None);
         // As far as a header is looked for, and never among account data.
         let mut late = vec!["text;1"; 49];
         late.extend([HEADER, ROW]);
@@ -527,16 +597,20 @@ mod tests {
                 header_row: 1,
                 date_column: "Data".into(),
                 description_column: "Data".into(),
-                amount_column: column.into(),
+                amount: AmountColumns::Signed(column.into()),
                 positive_is_spending: None,
             };
-            assert_eq!(not_remembered(&header, &mapping), expected, "{column}");
+            assert_eq!(
+                not_remembered(&header, &names(), &mapping),
+                expected,
+                "{column}"
+            );
         }
     }
 
     #[test]
     fn a_chosen_header_needs_nothing_else_to_look_like_one() {
-        let texts = ["Dia;Texto;Quantia", "05-03-2026;LOJA;1.00;"];
+        let texts = ["Dia;Texto;Quantia", "ontem;LOJA;1.00;"];
         assert!(find(&texts).is_err());
         let table = find_table(lines(&texts), &names(), Some(1)).ok().unwrap();
         assert_eq!(numbers(&table), [2]);
@@ -564,5 +638,125 @@ mod tests {
         let names = name(&[&long, &long]);
         assert_eq!(names[0], "ã".repeat(200));
         assert_eq!(names[1], format!("{} (2)", "ã".repeat(196)));
+    }
+
+    // SP-005/TC-4 (reading)
+    #[test]
+    fn sp005_tc4_a_file_without_a_header_is_refused_and_loses_no_movement() {
+        let movements = ["05-03-2026;CAFE;-1,20", "06-03-2026;CAFE;-1,20"];
+        let missing = Some(TableRefused::Unreadable(StatementUnreadable::HeaderMissing));
+        assert_eq!(find(&movements).err(), missing);
+        let with = |above: &str| find(&[above, movements[0], movements[1]]);
+        assert_eq!(numbers(&with("Quando;O quê;Quanto").ok().unwrap()), [2, 3]);
+        // Neither a title nor a line of account data.
+        for above in ["Movimentos", "Conta;EUR", "Conta;0000MARCA;EUR", "a;b;1234"] {
+            assert_eq!(with(above).err(), missing, "{above}");
+        }
+        assert_eq!(with("a;b;123").ok().unwrap().header_row, 1);
+        // A line in between is the one right above.
+        let table = find(&["Quando;O quê;Quanto", "", "Titular;;EUR", movements[0]]);
+        assert_eq!(table.err(), missing);
+        // Without a movement there is no table to speak of.
+        let not_found = Some(TableRefused::Unreadable(StatementUnreadable::TableNotFound));
+        assert_eq!(find(&["Quando;O quê;Quanto", "a;b;c"]).err(), not_found);
+    }
+
+    // SP-005/TC-5 (reading)
+    #[test]
+    fn sp005_tc5_a_line_of_account_data_is_never_the_header_nor_shown() {
+        let above = ["EXTRATO;00000000000;EUR;;", "Conta;0000MARCA;EUR;;"];
+        let rows = [
+            "Dia;Nota;Texto;Quantia;Resto",
+            "05-03-2026;x;LOJA;-1,00;9,00",
+        ];
+        let table = find(&[above[0], above[1], rows[0], rows[1]]).ok().unwrap();
+        assert_eq!(table.header_row, 3);
+        let numbers: Vec<_> = table.candidates.iter().map(|one| one.number).collect();
+        assert_eq!(numbers, [3]);
+        for chosen in [1, 2, 4] {
+            let texts = [above[0], above[1], rows[0], rows[1]];
+            let found = find_table(lines(&texts), &names(), Some(chosen));
+            assert_eq!(found.err(), Some(TableRefused::HeaderInvalid), "{chosen}");
+        }
+        let missing = Some(TableRefused::Unreadable(StatementUnreadable::HeaderMissing));
+        assert_eq!(find(&[above[0], above[1], rows[1]]).err(), missing);
+    }
+
+    // SP-005/TC-6
+    #[test]
+    fn sp005_tc6_a_header_is_found_and_nothing_proposed_when_a_role_has_two_columns() {
+        let two = ["a;b;c", "Data;Descrição;Montante (USD);Montante (EUR)", ROW];
+        let table = find(&two).ok().unwrap();
+        assert_eq!(table.header_row, 2);
+        assert_eq!(proposal(&table), None);
+        let table = find(&["Data (valor);Data (lançamento);Descrição;Montante", ROW]);
+        let columns = Some(["Data (lançamento)", "Descrição", "Montante"]);
+        assert_eq!(proposal(&table.ok().unwrap()), columns);
+    }
+
+    // S-002/AC-2 (reading)
+    #[test]
+    fn s002_ac2_the_lines_to_choose_from_have_no_digit_and_no_movement() {
+        let texts = [
+            "Banco Inventado",
+            "Titular;NOME INVENTADO",
+            "Conta;00000000000;EUR",
+            "Ano 26;Linha٣;x",
+            HEADER,
+            ROW,
+            "05-03-2026;LOJA;1.00",
+        ];
+        let table = find(&texts).ok().unwrap();
+        let cells = |texts: &[&str]| texts.iter().map(|text| text.to_string()).collect();
+        let expected = [
+            HeaderCandidate {
+                number: 4,
+                cells: cells(&["Ano ••", "Linha•", "x"]),
+            },
+            HeaderCandidate {
+                number: 5,
+                cells: cells(&HEADER.split(';').collect::<Vec<_>>()),
+            },
+        ];
+        assert_eq!(table.candidates, expected);
+        let mut many = vec!["a;b;c"; 30];
+        many.push(ROW);
+        assert_eq!(find(&many).ok().unwrap().candidates.len(), 20);
+    }
+
+    // A header with known names may have digits in a column nobody maps: it is
+    // not shown among the lines, and is accepted when the mapping has it.
+    #[test]
+    fn a_header_with_known_names_can_be_chosen_whatever_else_it_has() {
+        let texts = ["Data;Descrição;Montante;Saldo em 31-12-2025", ROW];
+        let table = find(&texts).ok().unwrap();
+        assert!(table.candidates.is_empty());
+        assert!(proposal(&table).is_some());
+        assert!(find_table(lines(&texts), &names(), Some(1)).is_ok());
+        let mapping = table.proposed_mapping.unwrap();
+        let fit = fit_mapping(&lines(&texts), &names(), &mapping, None);
+        assert_eq!(fit.map(|fit| fit.header_row), Some(1));
+    }
+
+    // SP-005/TC-7 (reading)
+    #[test]
+    fn sp005_tc7_one_of_two_columns_of_amounts_is_half_of_them() {
+        let is_half = |header: &str, amount: &str| {
+            let header: Vec<_> = header.split(';').map(str::to_string).collect();
+            let mapping = ColumnMapping {
+                header_row: 1,
+                date_column: "Data".into(),
+                description_column: "Descrição".into(),
+                amount: AmountColumns::Signed(amount.into()),
+                positive_is_spending: None,
+            };
+            reads_half_of_the_amounts(&header, &names(), &mapping)
+        };
+        let both = "Data;Descrição;Débito;Crédito;Saldo";
+        assert!(is_half(both, "Débito") && is_half(both, "Crédito"));
+        assert!(!is_half(both, "Saldo"));
+        assert!(!is_half("Data;Descrição;Débito;Outro", "Débito"));
+        assert!(is_half("Quando;O quê;Débito;Crédito", "Débito"));
+        assert!(is_half("Data;Descrição;Montante;Débito;Crédito", "Débito"));
     }
 }

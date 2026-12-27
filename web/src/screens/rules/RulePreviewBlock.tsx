@@ -3,13 +3,18 @@ import type { HeldBack, RulePreview } from '../../api/client';
 import { Button } from '../../components/Button';
 import { FilledText } from '../../components/FilledText';
 import { Icon } from '../../components/Icon';
-import { formatCounted } from '../../format';
+import { formatCount, formatCounted } from '../../format';
 import { messages } from '../../messages';
 
 const copy = messages.rules.preview;
 
 export const heldBackCount = (heldBack: readonly HeldBack[]) =>
   heldBack.reduce((sum, { transaction_count }) => sum + transaction_count, 0);
+
+/** With the group a rule is for: how many movements it has, how many are
+ * already in the category, and how many of other groups the rule would take too. */
+type OfGroupNumbers = { count: number; already: number; others: number };
+export type ShownPreview = RulePreview & { group?: OfGroupNumbers };
 
 /** `offered`: from a movement just corrected; `new`: written from nothing; `changed`: one that exists. */
 export type PreviewWording = 'offered' | 'new' | 'changed';
@@ -26,7 +31,7 @@ export function RulePreviewBlock({
   onRetry,
 }: {
   /** The last one read; undefined while the first is on its way. */
-  preview: RulePreview | undefined;
+  preview: ShownPreview | undefined;
   /** The category the rule gives; undefined while none was chosen. */
   categoryName: string | undefined;
   /** `asking`: a newer one is on its way. */
@@ -59,12 +64,43 @@ export function RulePreviewBlock({
   );
 }
 
+/** What a rule made for a group does not take of it, and what it takes besides. */
+function OfGroup({ group: { count, already, others }, leftOut }: { group: OfGroupNumbers; leftOut: number }) {
+  const ofGroup = messages.groups.rule;
+  const left =
+    leftOut === 0
+      ? undefined
+      : leftOut >= count
+        ? ofGroup.leavesAll
+        : formatCounted(leftOut, ofGroup.leaves, { total: formatCount(count) });
+  return (
+    <>
+      {others > 0 && (
+        <p className="preview__applies preview__group">
+          <Icon name="warning" />
+          <span>{formatCounted(others, ofGroup.others)}</span>
+        </p>
+      )}
+      {left !== undefined && (
+        <p className="preview__applies preview__group">
+          <Icon name="warning" />
+          <span>
+            {left}
+            {/* They stay where they should be: it is not something to correct. */}
+            {already > 0 && ` ${formatCounted(already, ofGroup.already)}`}
+          </span>
+        </p>
+      )}
+    </>
+  );
+}
+
 function Numbers({
   preview,
   categoryName,
   wording,
 }: {
-  preview: RulePreview;
+  preview: ShownPreview;
   categoryName: string | undefined;
   wording: PreviewWording;
 }) {
@@ -89,6 +125,7 @@ function Numbers({
           />
         </span>
       </p>
+      {preview.group && <OfGroup group={preview.group} leftOut={preview.group_left_out_count ?? 0} />}
       {leaving > 0 && (
         <p className="preview__applies preview__leaves">
           <Icon name="out" />

@@ -11,6 +11,8 @@ export type AccountInput = Schemas['AccountInput'];
 export type ProblemCode = Schemas['ProblemCode'];
 export type ColumnMapping = Schemas['ColumnMapping'];
 export type ImportPreview = Schemas['ImportPreview'];
+export type HeaderCandidate = Schemas['HeaderCandidate'];
+export type SheetRead = Schemas['SheetRead'];
 export type FoundInOtherAccount = Schemas['FoundInOtherAccount'];
 export type MappingNotRemembered = Schemas['MappingNotRemembered'];
 export type InterpretedRow = Schemas['InterpretedRow'];
@@ -23,6 +25,7 @@ export type TransactionPage = Schemas['TransactionPage'];
 export type Summary = Schemas['Summary'];
 export type MonthsWithData = Schemas['MonthsWithData'];
 export type Group = Schemas['Group'];
+export type GroupPage = Schemas['GroupPage'];
 export type Evolution = Schemas['Evolution'];
 export type EvolutionPoint = Schemas['EvolutionPoint'];
 export type Category = Schemas['Category'];
@@ -36,6 +39,7 @@ export type RuleProposal = Schemas['RuleProposal'];
 export type RulePreview = Schemas['RulePreview'];
 export type RulePreviewInput = Schemas['RulePreviewInput'];
 export type RuleInput = Schemas['RuleInput'];
+export type GroupAsked = Schemas['GroupAsked'];
 export type RuleChange = Schemas['RuleChange'];
 export type RuleOutcome = Schemas['RuleOutcome'];
 export type RuleDirection = Schemas['RuleDirection'];
@@ -93,11 +97,15 @@ const upload = (
   { accountId, file }: Statement,
   mapping?: ColumnMapping,
   confirmed: Confirmed = {},
+  headerRow?: number,
 ) => {
   const body = new FormData();
   body.append('account_id', accountId);
   if (mapping) {
     body.append('mapping', JSON.stringify(mapping));
+  }
+  if (headerRow !== undefined) {
+    body.append('header_row', String(headerRow));
   }
   if (confirmed.moneyIn) {
     body.append('money_in_confirmed', 'true');
@@ -242,6 +250,10 @@ export async function deleteAllData(): Promise<void> {
 export const previewStatement = (statement: Statement, mapping?: ColumnMapping) =>
   result<ImportPreview>(upload('/imports/preview', statement, mapping));
 
+/** The same with the header on another line, a `row_number` of `header_candidates`; its mapping is proposed again. */
+export const previewWithHeader = (statement: Statement, headerRow: number) =>
+  result<ImportPreview>(upload('/imports/preview', statement, undefined, {}, headerRow));
+
 const storedListeners = new Set<() => void>();
 
 /**
@@ -363,6 +375,11 @@ export const listMonths = (of: Pick<Period, 'account_id'> = {}) => result<Months
 /** The figures of each month, the oldest first; without a range, of the last twelve with data. */
 export const getEvolution = (of: Period & { category_id?: string } = {}) =>
   result<Evolution>(get('/reports/evolution', of));
+
+/** One page of the places where money went (`out`) or came from (`in`), the largest total first. */
+export const listGroups = (
+  page: Period & { direction: Transaction['direction']; limit: number; offset: number },
+) => listed(result<GroupPage>(get('/reports/groups', page)));
 
 export type SessionState = 'valid' | 'refused' | 'unreachable';
 

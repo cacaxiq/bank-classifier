@@ -1,6 +1,7 @@
-//! SP-020 as a property: which accounts are behind and which months before a
-//! card are in doubt, over random calendars, against the same said here from
-//! the movements, day by day and by nothing of the product.
+//! SP-020 and SP-021 as a property: which accounts are behind, which bill
+//! proves it, which months before a card are in doubt and which have nothing of
+//! the checking accounts, over random calendars, against the same said here
+//! from the movements, day by day and by nothing of the product.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -69,13 +70,27 @@ fn random_accounts(random: &mut Pseudorandom) -> Vec<Account> {
                 (0, _) | (_, 0) => start + random.below(250) as i64,
                 (many, _) => {
                     let near: i64 = ends[random.below(many)];
-                    (near - 5 + random.below(110) as i64 % 48).max(start)
+                    let apart = random.below(110) as i64 % 48 - 5;
+                    match random.below(2) {
+                        0 => near + apart,
+                        _ => near - apart,
+                    }
+                    .max(start)
                 }
             };
+            let (start, end) = (start.min(DAYS), end.min(DAYS));
             ends.push(end);
             let mut movements = vec![(start, 0), (end, 0)];
             for _ in 0..random.below(4) {
                 movements.push((start + random.below((end - start + 1) as usize) as i64, 0));
+            }
+            // A month with several movements, around the 5 that tell a month in
+            // use, more than once and with months without any between them.
+            for _ in 0..if is_card { 0 } else { random.below(4) } {
+                let day = start + random.below((end - start + 1) as usize) as i64;
+                for _ in 0..3 + random.below(4) {
+                    movements.push(((day + random.below(6) as i64).min(end), 0));
+                }
             }
             let imports = 1 + random.below(3);
             accounts.push(Account {
@@ -91,6 +106,12 @@ fn random_accounts(random: &mut Pseudorandom) -> Vec<Account> {
         // One that has nothing yet.
         let index = random.below(accounts.len());
         accounts[index].movements.clear();
+    }
+    if random.below(2) == 0 {
+        // All brought together, as after a visit to the bank.
+        accounts
+            .iter_mut()
+            .for_each(|one| one.imported_on = vec![1]);
     }
     add_bills(&mut accounts, random);
     accounts
@@ -109,16 +130,23 @@ fn add_bills(accounts: &mut [Account], random: &mut Pseudorandom) {
     }
     let begins = cards.iter().filter_map(|index| accounts[*index].first());
     let begins = begins.max().unwrap_or(0);
-    for amount in 1..=random.below(5) as i64 {
+    let stops = cards.iter().filter_map(|index| accounts[*index].last());
+    let stops: Vec<_> = stops.collect();
+    for amount in 1..=random.below(6) as i64 {
         let payer = &mut accounts[payers[random.below(payers.len())]];
         let (first, last) = (payer.first().unwrap(), payer.last().unwrap());
-        let day = match random.below(2) {
+        let day = match random.below(4) {
+            // Or after one of them stops, where a bill proves it.
+            1 | 2 if !stops.is_empty() => {
+                let stop: i64 = stops[random.below(stops.len())];
+                (stop - 2 + random.below(25) as i64).clamp(first, last)
+            }
             // Just after the latest card begins, where the limits are.
             0 => (begins + random.below(70) as i64).clamp(first, last),
             _ => first + random.below((last - first + 1) as usize) as i64,
         };
         payer.movements.push((day, -amount));
-        if !cards.is_empty() && random.below(3) > 0 {
+        if !cards.is_empty() && random.below(2) == 0 {
             // 17 days before to 17 days after: 15 are the most.
             let day = day - 17 + random.below(35) as i64;
             let card = &mut accounts[cards[random.below(cards.len())]];
@@ -208,9 +236,44 @@ fn due(accounts: &[Account]) -> Vec<i64> {
     bills
 }
 
-type Behind = BTreeMap<String, (String, String)>;
+/// The last day of a bill that a complete statement of the card would answer:
+/// from the day after the card stops to the fifteenth before the last day of
+/// the checking accounts.
+fn proof(card: &Account, accounts: &[Account]) -> Option<i64> {
+    let checking = accounts.iter().filter(|one| !one.is_card);
+    let end = checking.filter_map(Account::last).max()?;
+    let open = card.last()? + 1..=end - 15;
+    let bills = unanswered(accounts).into_iter();
+    bills.filter(|day| open.contains(day)).max()
+}
 
-/// The accounts behind, each with its last day and its first month in doubt.
+/// The months of a range in which the checking accounts have nothing, between
+/// two in use: walked in each direction to the first month with something.
+fn without_checking(accounts: &[Account], dates: &[String], months: &[String]) -> Vec<String> {
+    let checking = || accounts.iter().filter(|one| !one.is_card);
+    let mut all: Vec<_> = dates.iter().map(|date| &date[..7]).collect();
+    all.dedup();
+    let count = |month: &str| {
+        let days = checking().flat_map(|one| &one.movements);
+        days.filter(|(day, _)| dates[*day as usize].starts_with(month))
+            .count()
+    };
+    let counts: Vec<_> = all.iter().map(|month| count(month)).collect();
+    let mut found = months.to_vec();
+    found.retain(|month| {
+        let here = all.iter().position(|one| one == month).unwrap();
+        let before = counts[..here].iter().rev().find(|many| **many > 0);
+        let after = counts[here..].iter().find(|many| **many > 0);
+        counts[here] == 0 && before >= Some(&5) && after >= Some(&5)
+    });
+    found
+}
+
+/// Its last day, its first month in doubt and the bill that proves it.
+type Told = (String, String, Option<String>);
+type Behind = BTreeMap<String, Told>;
+
+/// The accounts behind, each with what is told of it.
 /// In `replaced`, the cards that would be if another had not taken their place.
 fn behind(accounts: &[Account], dates: &[String], replaced: &mut BTreeSet<String>) -> Behind {
     let bills = unanswered(accounts);
@@ -250,7 +313,12 @@ fn behind(accounts: &[Account], dates: &[String], replaced: &mut BTreeSet<String
         // Brought when all of those were, or later, and nothing more was there.
         let brought = |one: &Account| one.imported_on.iter().copied().max().unwrap();
         let is_as_new = ahead.iter().all(|other| brought(other) <= brought(account));
-        if is_as_new && farthest <= 35 {
+        let proof = match account.is_card {
+            true => proof(account, accounts),
+            false => None,
+        };
+        // A bill that should be there says that the file is not complete.
+        if is_as_new && farthest <= 35 && proof.is_none() {
             continue;
         }
         let date = &dates[last as usize];
@@ -260,7 +328,8 @@ fn behind(accounts: &[Account], dates: &[String], replaced: &mut BTreeSet<String
             7.. => date,
             _ => rest.find(|one| one[..7] != date[..7]).unwrap(),
         };
-        let told = (date.clone(), month[..7].to_string());
+        let proof = proof.map(|day| dates[day as usize].clone());
+        let told = (date.clone(), month[..7].to_string(), proof);
         behind.insert(account.id.clone(), told);
     }
     behind
@@ -309,7 +378,8 @@ async fn sp020_what_may_be_missing_is_told_from_the_days_and_nothing_else() {
     // How many are told, and how many calendars only for a new rule have fewer.
     let (mut told_behind, mut told_before, mut as_new, mut whole) = (0, 0, 0, 0);
     let (mut replaced, mut in_parallel) = (0, 0);
-    for round in 0..800 {
+    let (mut told_empty, mut proved) = (0, 0);
+    for round in 0..1_200 {
         let accounts = random_accounts(&mut random);
         write(&mut store, &accounts, &dates);
         let first = random.below(months.len());
@@ -323,7 +393,7 @@ async fn sp020_what_may_be_missing_is_told_from_the_days_and_nothing_else() {
             };
             let (summary, evolution) = (get(SUMMARY).await, get(EVOLUTION).await);
             let mut expected = behind(&accounts, &dates, &mut BTreeSet::new());
-            expected.retain(|_, (_, month)| *month <= months[to]);
+            expected.retain(|_, (_, month, _)| *month <= months[to]);
             for told in [&summary, &evolution] {
                 let text = |one: &Value, name: &str| one[name].as_str().unwrap().to_string();
                 let told: BTreeMap<_, _> = told["accounts_behind"]
@@ -332,7 +402,9 @@ async fn sp020_what_may_be_missing_is_told_from_the_days_and_nothing_else() {
                     .iter()
                     .map(|one| {
                         let day = text(one, "last_movement_date");
-                        (text(one, "account_id"), (day, text(one, "in_doubt_from")))
+                        let bill = one["unmatched_payment_date"].as_str();
+                        let told = (day, text(one, "in_doubt_from"), bill.map(String::from));
+                        (text(one, "account_id"), told)
                     })
                     .collect();
                 assert_eq!(told, expected, "calendar {round}, {query}");
@@ -343,6 +415,13 @@ async fn sp020_what_may_be_missing_is_told_from_the_days_and_nothing_else() {
                 json!(marked),
                 "calendar {round}, {query}"
             );
+            let empty = without_checking(&accounts, &dates, &months[from..=to]);
+            assert_eq!(
+                evolution["months_without_checking"],
+                json!(empty),
+                "calendar {round}, {query}"
+            );
+            told_empty += empty.len();
             told_behind += expected.len();
             told_before += marked.len();
         }
@@ -351,6 +430,19 @@ async fn sp020_what_may_be_missing_is_told_from_the_days_and_nothing_else() {
         let mut by_another = BTreeSet::new();
         let told = behind(&never_again, &dates, &mut by_another);
         let without = told.len();
+        // Told only because of a bill: as new as the others, and near them.
+        proved += told
+            .iter()
+            .filter(|(id, (_, _, bill))| {
+                let account = never_again.iter().find(|one| one.id == **id).unwrap();
+                let checking = || never_again.iter().filter(|one| !one.is_card);
+                let end = checking().filter_map(Account::last).max();
+                let brought = |one: &Account| one.imported_on.iter().copied().max();
+                bill.is_some()
+                    && end.is_some_and(|end| end - account.last().unwrap() <= 35)
+                    && checking().all(|one| brought(one) <= brought(account))
+            })
+            .count();
         replaced += by_another.len();
         // A card is told although another one goes on.
         in_parallel += never_again
@@ -379,6 +471,8 @@ async fn sp020_what_may_be_missing_is_told_from_the_days_and_nothing_else() {
         whole,
         replaced,
         in_parallel,
+        told_empty,
+        proved,
     ];
     println!("{seen:?}");
     assert!(seen.iter().all(|times| *times >= 20), "{seen:?}");

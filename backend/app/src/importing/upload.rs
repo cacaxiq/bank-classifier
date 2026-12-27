@@ -21,6 +21,8 @@ pub struct Upload {
     pub file_name: String,
     /// Absent when it was not sent or is empty. Cut just after the limit.
     pub mapping: Option<Vec<u8>>,
+    /// The line that the person chose as the header.
+    pub header_row: Option<u32>,
     /// The person confirmed that a file is mostly money in.
     pub money_in_confirmed: bool,
     /// The person confirmed the account of a file that is in another one.
@@ -42,6 +44,7 @@ pub async fn receive(request: Request, limits: &StatementLimits) -> Result<Uploa
     let mut account_id = None;
     let mut file = None;
     let mut mapping = None;
+    let mut header_row = None;
     let mut money_in_confirmed = None;
     let mut other_account_confirmed = None;
     let mut count = 0;
@@ -69,6 +72,13 @@ pub async fn receive(request: Request, limits: &StatementLimits) -> Result<Uploa
             "mapping" => mapping
                 .replace(read(part, MAX_MAPPING_BYTES).await?.0)
                 .is_some(),
+            "header_row" => {
+                let row = line_number(&read(part, "4294967295".len()).await?.0);
+                if row.is_none() {
+                    flaw = flaw.or(Some(Cause::ValidationFailed));
+                }
+                header_row.replace(row).is_some()
+            }
             "money_in_confirmed" | "other_account_confirmed" => {
                 let confirmed = match read(part, "false".len()).await?.0.as_slice() {
                     b"true" => true,
@@ -106,9 +116,17 @@ pub async fn receive(request: Request, limits: &StatementLimits) -> Result<Uploa
         file,
         file_name,
         mapping: mapping.filter(|text| !text.is_empty()),
+        header_row: header_row.flatten(),
         money_in_confirmed: money_in_confirmed.unwrap_or(false),
         other_account_confirmed: other_account_confirmed.unwrap_or(false),
     })
+}
+
+/// From 1, in digits only.
+fn line_number(text: &[u8]) -> Option<u32> {
+    let digits = text.iter().all(u8::is_ascii_digit);
+    let number = std::str::from_utf8(text).ok()?.parse().ok()?;
+    (digits && number > 0).then_some(number)
 }
 
 /// Reads a part to its end and keeps its content up to one byte over the

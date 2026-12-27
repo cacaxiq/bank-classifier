@@ -39,7 +39,12 @@ export function ImportScreen() {
   });
 
   if (accounts === 'loading') {
-    return <Loading />;
+    // Its heading at once: who goes back to it knows where she is.
+    return (
+      <Page heading={copy.title}>
+        <Loading />
+      </Page>
+    );
   }
   if (accounts === 'failed') {
     return <AccountsFailed heading={copy.title} onRetry={reload} />;

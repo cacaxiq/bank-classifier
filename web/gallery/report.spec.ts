@@ -29,7 +29,7 @@ test('SP-013/TC-1: no label is over another and the page never scrolls sideways'
   test.setTimeout(90_000);
   for (const width of [320, 375, 700, 1280]) {
     await page.setViewportSize({ width, height: 800 });
-    for (const view of ['month-columns', 'evolution', 'evolution-two-months', 'evolution-halfway', 'evolution-two-cards', 'evolution-both-stopped', 'evolution-unfinished', 'evolution-sixty', 'evolution-dwarfed']) {
+    for (const view of ['month-columns', 'evolution', 'evolution-two-months', 'evolution-halfway', 'evolution-two-cards', 'evolution-both-stopped', 'evolution-without-checking', 'evolution-unfinished', 'evolution-sixty', 'evolution-dwarfed']) {
       await page.goto(`/gallery/?view=${view}`);
       await expect(page.getByRole('img').first()).toBeVisible();
       expect(await overlapping(page), `${view}, ${width} px`).toEqual([]);

@@ -11,6 +11,7 @@ use serde_json::Value;
 use crate::sp001_protection::Running;
 use crate::sp003_import::body;
 use crate::sp003_upload::{new_account, new_account_of};
+use crate::sp009_model::proposed;
 
 /// What a category does to the figures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -278,7 +279,13 @@ pub fn dates(movements: &[&Movement]) -> Option<(String, String)> {
 }
 
 /// The ten places with most money out, as the API tells them.
-pub fn top_groups(movements: &[&Movement]) -> Vec<Value> {
+pub fn top_groups(movements: &[&Movement], ledger: &Ledger) -> Vec<Value> {
+    // A rule looks at every account, month and category.
+    let spent = ledger.movements.iter().filter(|one| one.cents < 0);
+    let names: Vec<_> = PLACES.iter().map(|place| place.0.to_string()).collect();
+    let all: Vec<_> = spent
+        .map(|one| (PLACES[one.place].1, names[one.place].as_str()))
+        .collect();
     let mut places: BTreeMap<usize, Vec<&Movement>> = BTreeMap::new();
     for movement in movements {
         if movement.kind() != Kind::Transfer && movement.cents < 0 {
@@ -295,10 +302,16 @@ pub fn top_groups(movements: &[&Movement]) -> Vec<Value> {
             let first = of_that_day.min_by_key(|one| &one.id).unwrap();
             let total = -movements.iter().map(|one| one.cents).sum::<i64>();
             let name = PLACES[first.place].2;
-            let group = serde_json::json!({
+            let mut group = serde_json::json!({
                 "group_id": first.id, "name": name,
-                "transaction_count": movements.len(), "total_cents": total
+                "rule_text": proposed(PLACES[first.place].1, &names[first.place], &all),
+                "transaction_count": movements.len(), "total_cents": total,
+                "average_cents": (total as f64 / movements.len() as f64).round() as i64
             });
+            if movements.iter().all(|one| one.category == first.category) {
+                group["category_id"] = ledger.category_ids[first.category].clone().into();
+                group["category_name"] = CATEGORIES[first.category].0.into();
+            }
             let folded = name.to_lowercase().replace(['á', 'ã'], "a");
             ((-total, folded), group)
         })

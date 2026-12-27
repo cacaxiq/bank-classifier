@@ -24,6 +24,8 @@ pub struct ListedTransaction {
     pub movement_date: Date,
     pub description: String,
     pub amount: Money,
+    pub category_id: String,
+    pub category_name: String,
 }
 
 /// The ids by how often the place repeats: sets with the same normalized rule
@@ -58,6 +60,8 @@ mod tests {
                 movement_date: Date::MIN,
                 description: description.to_string(),
                 amount: Money::from_cents(*cents),
+                category_id: String::new(),
+                category_name: String::new(),
             })
             .collect();
         let ids = most_repeated_first(listed).into_iter();

@@ -4,8 +4,8 @@ import type { Row } from './movements';
 
 export const CHECKING = 'Conta à ordem CGD';
 export const CARD = 'Cartão CGD';
-const SHOPPING = 'Supermercado';
-const EATING = 'Restauração';
+export const SHOPPING = 'Supermercado';
+export const EATING = 'Restauração';
 export const CULTURE = 'Lazer e cultura';
 export const TRAVEL = 'Viagens';
 const HOME = 'Contas da casa';
@@ -30,6 +30,11 @@ const KINDS: Record<string, Kind> = {
   [UNCATEGORIZED]: 'none',
 };
 const FIXED = [HOME, HOUSING];
+/** What she changes in "Categorias", for the figures expected from there on. */
+export const makeSpending = (category: string, { fixed }: { fixed: boolean }) => {
+  KINDS[category] = 'spending';
+  if (fixed && !FIXED.includes(category)) FIXED.push(category);
+};
 
 export type Movement = { account: string; date: string; description: string; cents: number; category: string };
 const pad = (number: number) => String(number).padStart(2, '0');
@@ -116,18 +121,27 @@ const kindOf = ({ category, cents }: Movement): Kind => {
 export const inMonth = (all: readonly Movement[], month: string, account?: string) =>
   all.filter((one) => one.date.startsWith(month) && (account === undefined || one.account === account));
 
+/** The totals of a side by a name, the largest first. */
+const by = (side: readonly Movement[], nameOf: (one: Movement) => string, sense: 1 | -1) =>
+  [...new Set(side.map(nameOf))]
+    .map((name) => {
+      const those = side.filter((one) => nameOf(one) === name);
+      return { name, count: those.length, cents: sense * sum(those) };
+    })
+    .sort((one, other) => other.cents - one.cents);
+
+/** What went out by place, whatever its numbers; what is in no total apart. */
+export const placesOf = (some: readonly Movement[]) =>
+  by(
+    some.filter((one) => kindOf(one) !== 'apart' && one.cents < 0),
+    ({ description }) => description.replace(/\d+/g, '').replace(/ +/g, ' ').trim(),
+    -1,
+  );
+
 /** What a report of these movements says, in cents. */
 export function figuresOf(some: readonly Movement[]) {
   const of = (kind: Kind) => some.filter((one) => kindOf(one) === kind);
   const [spent, received] = [of('spending'), of('income')];
-  /** The totals of a side by a name, the largest first. */
-  const by = (side: readonly Movement[], nameOf: (one: Movement) => string, sense: 1 | -1) =>
-    [...new Set(side.map(nameOf))]
-      .map((name) => {
-        const those = side.filter((one) => nameOf(one) === name);
-        return { name, count: those.length, cents: sense * sum(those) };
-      })
-      .sort((one, other) => other.cents - one.cents);
   const fixed = spent.filter(({ category }) => FIXED.includes(category));
   const waiting = some.filter(({ category }) => category === UNCATEGORIZED);
   return {
@@ -138,11 +152,7 @@ export function figuresOf(some: readonly Movement[]) {
     other: sum(fixed) - sum(spent),
     spendingByCategory: by(spent, ({ category }) => category, -1),
     incomeByCategory: by(received, ({ category }) => category, 1),
-    places: by(
-      [...spent, ...received].filter(({ cents }) => cents < 0),
-      ({ description }) => description.replace(/\d+/g, '').replace(/ +/g, ' ').trim(),
-      -1,
-    ).slice(0, 10),
+    places: placesOf(some).slice(0, 10),
     uncategorized: { count: waiting.length, sum: sum(waiting) },
   };
 }

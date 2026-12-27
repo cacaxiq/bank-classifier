@@ -70,7 +70,7 @@ afterEach(() => {
 const Start = () => (
   <>
     <h1>Início</h1>
-    <p>{deletedBefore(useLocation().state)}</p>
+    <p>{deletedBefore(useLocation().state)?.title}</p>
   </>
 );
 function open() {

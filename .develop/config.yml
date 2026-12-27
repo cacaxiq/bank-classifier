@@ -60,10 +60,10 @@ tests:
 
 verify:                    # commands run on every cycle before review; filled in by the architect (architecture.md section 6, variant rust)
   build: pnpm --dir web build && cargo build --manifest-path backend/Cargo.toml --release
-  lint: cargo fmt --manifest-path backend/Cargo.toml --all -- --check && cargo clippy --manifest-path backend/Cargo.toml --workspace --all-targets -- -D warnings && pnpm --dir web lint
+  lint: cargo fmt --manifest-path backend/Cargo.toml --all -- --check && cargo clippy --manifest-path backend/Cargo.toml --workspace --all-targets -- -D warnings && pnpm --dir web lint && node scripts/criteria-check.mjs
   typecheck: cargo check --manifest-path backend/Cargo.toml --workspace --all-targets && pnpm --dir web typecheck
   test: cargo llvm-cov --manifest-path backend/Cargo.toml --workspace --fail-under-lines 80 && pnpm --dir web test --coverage && pnpm --dir web e2e && pnpm --dir web gallery:test
-  secret_scan: sh scripts/secret-scan-test && node scripts/workflow-test.mjs && sh scripts/secret-scan  # what the hosted workflow may do; gitleaks + IBAN, card and tax/phone number rules, UTF-16 decoded, untracked files too + no statement file outside the fixture folders
+  secret_scan: sh scripts/secret-scan-test && node scripts/workflow-test.mjs && sh scripts/secret-scan  # what the hosted workflow may do; every criterion of the stories has a test that names it; gitleaks + IBAN, card and tax/phone number rules, UTF-16 decoded, untracked files too + no statement file outside the fixture folders
   dependency_audit: sh scripts/dependency-audit  # cargo deny (advisories, licences, sources) + pnpm audit; FAILS when the advisory database is missing or older than 7 days
 
 security:

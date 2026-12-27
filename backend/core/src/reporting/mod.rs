@@ -5,6 +5,7 @@ mod accounts_behind;
 mod before_card;
 mod card_payments;
 mod evolution;
+mod group_text;
 mod groups;
 mod months;
 mod order;
@@ -12,9 +13,9 @@ mod summary;
 mod transactions;
 
 pub use accounts_behind::{Account, AccountBehind};
-pub use card_payments::{CardPayment, NamedCard, OlderCardPayments};
+pub use card_payments::{CardPayment, NamedCard, OlderCardPayments, TransferFound};
 pub use evolution::{Evolution, EvolutionError, EvolutionPoint, GetEvolution};
-pub use groups::Group;
+pub use groups::{FindGroup, Group, GroupCategory, GroupPage, ListGroups};
 pub use months::ListMonthsWithData;
 pub use order::{ListedTransaction, TransactionOrder};
 pub use summary::{
@@ -24,6 +25,8 @@ pub use transactions::{
     AssignmentSource, CategorizedTransaction, CountedAs, GetTransaction, ListTransactions,
     TransactionFilter, TransactionPage,
 };
+
+use std::collections::BTreeMap;
 
 use crate::categorization::CategoryKind;
 use crate::ports::StoreFailure;
@@ -85,9 +88,13 @@ pub trait CategorizedTransactionReader {
     fn accounts(&self, owner: &OwnerId) -> Result<Vec<Account>, StoreFailure>;
 
     /// Every movement in these categories, those of internal transfers only.
-    fn card_payments(
+    fn transfers_in(
         &self,
         owner: &OwnerId,
-        category_ids: &[String],
-    ) -> Result<Vec<CardPayment>, StoreFailure>;
+        category_ids: &[&str],
+    ) -> Result<Vec<TransferFound>, StoreFailure>;
+
+    /// How many movements the checking accounts have, together, in each month
+    /// with any.
+    fn checking_movements(&self, owner: &OwnerId) -> Result<BTreeMap<Month, u32>, StoreFailure>;
 }

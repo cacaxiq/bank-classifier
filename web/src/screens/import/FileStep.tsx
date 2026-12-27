@@ -13,6 +13,16 @@ const copy = messages.import.file;
 /** The limit of the contract. A larger file is not sent (SP-003/TC-6). */
 const FILE_MAX_BYTES = 10 * 1024 * 1024;
 
+/** What the browser suggests. The application decides, by the content. */
+const ACCEPTED = [
+  '.csv',
+  '.xlsx',
+  '.xls',
+  'text/csv',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/vnd.ms-excel',
+].join();
+
 type Errors = { account?: string; file?: string; step?: string };
 
 /** The file as it is now, in memory, so that every step sends the same one. */
@@ -106,7 +116,7 @@ export function FileStep({
       }
     } catch (failure) {
       if (stillCurrent()) {
-        const problem = fileProblem(failure);
+        const problem = fileProblem(failure, file.name);
         if (problem) {
           refuse({ file: problem });
         } else if (failure instanceof ApiFailure && failure.code === 'not_found') {
@@ -150,7 +160,7 @@ export function FileStep({
             label={copy.field}
             hint={copy.hint}
             error={errors.file}
-            accept=".csv,text/csv"
+            accept={ACCEPTED}
             file={file}
             disabled={disabled}
             onChoose={choose}

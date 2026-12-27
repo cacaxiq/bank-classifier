@@ -1,11 +1,13 @@
 //! The accounts whose statement ends before that of the others, so that the
-//! last months look complete and are not (SP-020, ADR 0020). Told from the
+//! last months look complete and are not (SP-020, SP-021, ADR 0020). Told from the
 //! movements at every reading: nobody declares that an account is closed.
 
 use time::{Date, Duration};
 
 use super::before_card::BeforeCard;
-use super::card_payments::{is_due, without_other_side, CardPayment, OlderCardPayments};
+use super::card_payments::{
+    is_due, payments_among, without_other_side, CardPayment, OlderCardPayments, DAYS_APART,
+};
 use super::{CategorizedTransactionReader, SummaryFilter};
 use crate::categorization::CardPaymentCategories;
 use crate::importing::AccountType;
@@ -22,6 +24,7 @@ const DAYS_STILL_USED: Duration = Duration::days(90);
 pub(super) const DAYS_TO_PAY_A_BILL: Duration = Duration::days(50);
 /// A statement brought as late as those of the others lacks nothing, up to
 /// this long without movements: longer than a month, it can be an old file.
+/// Unless a bill proves the opposite.
 const DAYS_WITHOUT_MOVEMENTS: Duration = Duration::days(35);
 /// A card that took the place of another begins at most this long before or
 /// after its last movement. Two in use together begin far from it.
@@ -46,6 +49,8 @@ pub struct AccountBehind {
     pub last_movement_date: Date,
     /// The first month that may be incomplete; so may every later one.
     pub in_doubt_from: Month,
+    /// Of the latest bill that proves that the statement of a card is old.
+    pub unmatched_payment_date: Option<Date>,
 }
 
 /// What makes the figures of some months less than they were.
@@ -70,7 +75,9 @@ pub(super) fn what_may_be_missing(
         .collect();
     // Without a movement on a card, its payments tell nothing.
     let payments = if cards.iter().any(|card| card.movement_dates.is_some()) {
-        transactions.card_payments(owner, &categories.card_payment_categories(owner)?)?
+        let categories = categories.card_payment_categories(owner)?;
+        let ids: Vec<_> = categories.iter().map(|one| &*one.category_id).collect();
+        payments_among(transactions.transfers_in(owner, &ids)?, &categories)
     } else {
         Vec::new()
     };
@@ -118,6 +125,19 @@ fn accounts_behind(
                 })
             })
     };
+    // By then the other side of a payment made after the card stopped would be
+    // in a complete statement. It cannot be given to one of several cards.
+    let checking_end = {
+        let checking = accounts.iter().filter(|account| is_checking(account));
+        checking.filter_map(last_of).max()
+    };
+    let proof_after = |last: Date| {
+        let dates = unpaired.iter().map(|payment| payment.movement_date);
+        dates
+            .filter(|paid| *paid > last)
+            .filter(|paid| checking_end.is_some_and(|end| end - *paid >= DAYS_APART))
+            .max()
+    };
     let last_payment = unpaired.iter().map(|payment| payment.movement_date).max();
 
     let mut behind: Vec<_> = accounts
@@ -139,7 +159,11 @@ fn accounts_behind(
             let newest_import = ahead.iter().map(|other| other.last_imported_on).max()?;
             // What was not there yet, or it would have come with the import.
             let is_as_new = account.last_imported_on >= newest_import;
-            if is_as_new && apart <= DAYS_WITHOUT_MOVEMENTS {
+            let proof = match account.account_type {
+                AccountType::CreditCard => proof_after(last),
+                AccountType::Checking => None,
+            };
+            if is_as_new && apart <= DAYS_WITHOUT_MOVEMENTS && proof.is_none() {
                 return None;
             }
             let is_used_by_other_signs = match account.account_type {
@@ -160,6 +184,7 @@ fn accounts_behind(
                     account_type: account.account_type,
                     last_movement_date: last,
                     in_doubt_from,
+                    unmatched_payment_date: proof,
                 })
         })
         .collect();
@@ -329,6 +354,59 @@ mod tests {
         // Those that did not go on after it say nothing by being newer.
         assert!(!brought(40, 13, &[(6, 50), (-20, 60)]));
         assert!(brought(40, 13, &[(7, 50)]));
+    }
+
+    // SP-021/TC-2, Behavior 1: from the day after the last movement of the card
+    // to fifteen days before the last one of the checking accounts.
+    #[test]
+    fn sp021_a_bill_that_no_card_has_ends_the_silence_of_a_new_import() {
+        let (end, last) = (day("2026-07-27"), day("2026-08-31"));
+        let before_last = |days: i64| last - Duration::days(days);
+        let proofs = |cards: &[(Date, Date)], paid_on: &[Date]| -> Vec<_> {
+            let mut accounts = vec![account(0, Checking, Some(last))];
+            // It ends before the other one: only the latest end counts.
+            accounts.push(account(1, Checking, Some(before_last(3))));
+            for (position, (first, end)) in (2..).zip(cards) {
+                let mut card = account(position, CreditCard, None);
+                card.movement_dates = Some((*first, *end));
+                accounts.push(card);
+            }
+            for account in &mut accounts {
+                account.last_imported_on = Some(last);
+            }
+            let payments: Vec<_> = paid_on.iter().copied().map(paid).collect();
+            let unpaired: Vec<_> = payments.iter().collect();
+            let behind = accounts_behind(&accounts, &unpaired, None).into_iter();
+            behind
+                .map(|one| (one.account_id, one.unmatched_payment_date))
+                .collect()
+        };
+        let long_ago = day("2020-01-01");
+        let one = [(long_ago, end)];
+        for (paid_on, is_proof) in [
+            (end, false),
+            (end + Duration::days(1), true),
+            (before_last(15), true),
+            (before_last(14), false),
+        ] {
+            let expected = is_proof.then(|| ("2".to_string(), Some(paid_on)));
+            let told = proofs(&one, &[paid_on]);
+            assert_eq!(told, expected.as_slice(), "{paid_on}");
+        }
+        // Two cards that stopped: it is a proof for each, by its own end.
+        let two = [(long_ago, end), (long_ago, before_last(20))];
+        let bill = before_last(18);
+        let told = |position: &str| (position.to_string(), Some(bill));
+        assert_eq!(proofs(&two, &[bill]), [told("2"), told("3")]);
+        assert_eq!(proofs(&two, &[before_last(20)]).len(), 1);
+        // One replaced by the other, as before: only a bill old enough to be in
+        // the new card brings it back.
+        let replaced = [(long_ago, end), (end, last)];
+        assert_eq!(proofs(&replaced, &[]), []);
+        assert_eq!(proofs(&replaced, &[before_last(14)]), []);
+        assert_eq!(proofs(&replaced, &[before_last(15)]).len(), 1);
+        let ended = [(long_ago, end), (end, before_last(3))];
+        assert_eq!(proofs(&ended, &[before_last(16)]), []);
     }
 
     // SP-020, Behavior 1: against what each account is seen from.

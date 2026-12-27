@@ -10,13 +10,15 @@ use crate::sp001_protection::assert_problem;
 use crate::sp003_import::{body, mapping, Importing, IMPORT, PREVIEW};
 use crate::sp003_upload::new_account;
 
-/// A file whose column names nobody knows, so nothing can be proposed.
+/// A file with one column name that is known, so that its columns are
+/// remembered (SP-005, Behavior 5b), and two that are not, so that nothing can be
+/// proposed.
 fn unknown_names(rows: &str) -> Vec<u8> {
-    format!("Dia;Texto;Quantia\n{rows}").into()
+    format!("Data;Texto;Quantia\n{rows}").into()
 }
 
 fn unknown_mapping() -> Value {
-    mapping(1, "Dia", "Texto", "Quantia")
+    mapping(1, "Data", "Texto", "Quantia")
 }
 
 /// Whether the account is told to have a mapping.
@@ -54,7 +56,7 @@ async fn s002_ac4_the_next_file_is_read_with_the_remembered_mapping() {
         json!({
             "file_kind": "csv",
             "header_row": 1,
-            "columns": ["Dia", "Texto", "Quantia"],
+            "columns": ["Data", "Texto", "Quantia"],
             "sample_rows": [["06-04-2026", "LOJA C", "-3,00"], ["05-03-2026", "LOJA A", "-1,00"]],
             "ignored_line_count": 0,
             "layout_changed": false,
@@ -66,7 +68,13 @@ async fn s002_ac4_the_next_file_is_read_with_the_remembered_mapping() {
                 { "row_number": 3, "movement_date": "2026-03-05", "description": "LOJA A",
                   "amount_cents": -100, "direction": "out" }
             ],
-            "mostly_money_in": false
+            "mostly_money_in": false,
+            "readable_row_count": 2,
+            "rejected_row_count": 0,
+            "rejected_rows": [],
+            "header_candidates": [
+                { "row_number": 1, "cells": ["Data", "Texto", "Quantia"] }
+            ]
         })
     );
 
@@ -150,13 +158,13 @@ async fn s002_ac5_every_mapped_column_must_be_there_with_the_same_text() {
     let app = Importing::start().await;
     let row = "05-03-2026;LOJA;-1,00;x\n";
     let file = |header: &str| format!("{header}\n{row}").into_bytes();
-    app.import(file("Dia;Texto;Quantia;Nota"), &unknown_mapping())
+    app.import(file("Data;Texto;Quantia;Nota"), &unknown_mapping())
         .await;
     for header in [
-        "Dias;Texto;Quantia;Nota",
-        "Dia;Descritivo;Quantia;Nota",
-        "Dia;Texto;Valor;Nota",
-        "dia;Texto;Quantia;Nota",
+        "Datas;Texto;Quantia;Nota",
+        "Data;Descritivo;Quantia;Nota",
+        "Data;Texto;Valor;Nota",
+        "data;Texto;Quantia;Nota",
     ] {
         let preview = app.preview(file(header), None).await;
         assert_eq!(preview["layout_changed"], true, "{header}");
@@ -169,8 +177,8 @@ async fn s002_ac5_every_mapped_column_must_be_there_with_the_same_text() {
     }
     // Other columns may come, go and change place.
     for file in [
-        file(" Dia ;Texto; Quantia;Outra"),
-        "Quantia;Nova;Texto;Dia\n-1,00;x;LOJA;05-03-2026\n".into(),
+        file(" Data ;Texto; Quantia;Outra"),
+        "Quantia;Nova;Texto;Data\n-1,00;x;LOJA;05-03-2026\n".into(),
     ] {
         let preview = app.preview(file.clone(), None).await;
         assert_eq!(preview["layout_changed"], false);
@@ -294,7 +302,7 @@ async fn sp007_an_import_that_fails_changes_no_mapping() {
     assert_problem(&failed, status, "unexpected_error");
 
     let money_in = unknown_names("06-03-2026;1,00;5,00\n");
-    let swapped = mapping(1, "Dia", "Quantia", "Texto");
+    let swapped = mapping(1, "Data", "Quantia", "Texto");
     let refused = app.send(IMPORT, money_in.clone(), Some(&swapped)).await;
     assert_problem(&refused, StatusCode::CONFLICT, "money_in_unconfirmed");
     app.preview(money_in, Some(&swapped)).await;
@@ -310,9 +318,9 @@ async fn sp007_a_file_without_a_table_is_refused_with_its_own_reason() {
     for (file, code) in [
         ("only text", "file_not_readable"),
         ("", "file_not_readable"),
-        ("Dia;Texto;Quantia\n", "file_not_readable"),
+        ("Data;Texto;Quantia\n", "file_not_readable"),
         ("PK\u{3}\u{4}rest", "file_type_not_accepted"),
-        ("Dia;Texto;Quantia\nontem;LOJA;1,00\n", "no_readable_rows"),
+        ("Data;Texto;Quantia\nontem;LOJA;1,00\n", "no_readable_rows"),
     ] {
         let refused = app.send(IMPORT, file.into(), None).await;
         assert_problem(&refused, StatusCode::UNPROCESSABLE_ENTITY, code);
