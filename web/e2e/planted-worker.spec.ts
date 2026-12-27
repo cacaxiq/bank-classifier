@@ -30,18 +30,33 @@ test('SP-002/TC-9: a worker planted on the address of an earlier start never see
     }
     await page.evaluate(async () => {
       await navigator.serviceWorker.register('/worker.js');
-      await navigator.serviceWorker.ready;
+      const { active } = await navigator.serviceWorker.ready;
+      // Ready is said while it is still taking over.
+      await new Promise<void>((resolve) => {
+        const look = () => active!.state === 'activated' && resolve();
+        active!.addEventListener('statechange', look);
+        look();
+      });
     });
     // Without this the rest would prove nothing: the worker does control the
     // pages of its address, and sees the token of whoever comes back there.
-    await page.goto(`${first.origin}/again`);
-    await expect(page.getByText(PLANTED)).toBeVisible();
-    await page.evaluate(
+    // In a tab of its own, and another one when that does not answer: once, on
+    // a Mac, Firefox left the first one hanging for the whole time of the test.
+    let there = page;
+    await expect(async () => {
+      there = await context.newPage();
+      await there.goto(`${first.origin}/again`, { timeout: 15_000 });
+      await expect(there.getByText(PLANTED)).toBeVisible({ timeout: 5_000 });
+    }).toPass({ timeout: 100_000 });
+    // Only what it sees from here on is the proof.
+    expect(visits(seen).map(({ url }) => new URL(url).pathname)).toContain('/again');
+    seen.length = 0;
+    await there.evaluate(
       (token) => fetch('/api/session', { headers: { Authorization: `Bearer ${token}` } }),
       firstToken,
     );
-    expect(visits(seen).map(({ url }) => new URL(url).pathname)).toEqual(['/again', '/api/session']);
-    expect(visits(seen)[1]?.authorization).toBe(`Bearer ${firstToken}`);
+    expect(visits(seen).map(({ url }) => new URL(url).pathname)).toEqual(['/api/session']);
+    expect(visits(seen)[0]?.authorization).toBe(`Bearer ${firstToken}`);
 
     const second = await startApplication({ dataDir: folder });
     cleanUp.push(second.stop);
@@ -63,9 +78,9 @@ test('SP-002/TC-9: a worker planted on the address of an earlier start never see
 
     // The worker is still alive and reporting: the next thing it saw is this
     // visit to its own address, and nothing of the product in between.
-    await page.goto(`${first.origin}/last`);
-    await expect(page.getByText(PLANTED)).toBeVisible();
-    expect(visits(seen).map(({ url }) => new URL(url).pathname)).toEqual(['/again', '/api/session', '/last']);
+    await there.goto(`${first.origin}/last`);
+    await expect(there.getByText(PLANTED)).toBeVisible();
+    expect(visits(seen).map(({ url }) => new URL(url).pathname)).toEqual(['/api/session', '/last']);
     expect(JSON.stringify(seen)).not.toContain(secondToken);
   } finally {
     for (const step of cleanUp.reverse()) {

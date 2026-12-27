@@ -375,6 +375,12 @@ impl RunningProcess {
         self.output_within(Duration::from_secs(20))
     }
 
+    /// Ends it at once, without another process in between: `kill` takes longer
+    /// to start than some of the work that is to be cut off.
+    pub fn kill(&mut self) {
+        self.child.as_mut().unwrap().kill().unwrap();
+    }
+
     #[cfg(unix)]
     pub fn signal(&self, signal: &str) {
         let sent = Command::new("kill")

@@ -1434,10 +1434,17 @@
 }
 
 /* Choice: every option in sight, the whole of each one can be pressed */
+/* A block, and not the grid of the other fields: in a `fieldset` that is one,
+   Safari never draws the question again when the window changes, and it stayed
+   wider than a window made narrower. */
 .choice {
+  display: block;
   margin: 0;
   padding: 0;
   border: 0;
+}
+.choice > .field__hint + .choice__options {
+  margin-top: var(--space-2);
 }
 .choice > legend {
   padding: 0;

@@ -614,6 +614,23 @@ fn time_of(request: &str, used: &Path) -> Duration {
     started.elapsed()
 }
 
+/// Somebody who reads the store: until this goes, nobody writes in the file.
+fn reading(folder: &Path) -> Connection {
+    let reader = Connection::open(folder.join(STORE)).unwrap();
+    reader
+        .execute_batch("BEGIN; SELECT count(*) FROM imports;")
+        .unwrap();
+    reader
+}
+
+fn wait_for_the_journal(folder: &Path) {
+    let limit = Instant::now() + LIMIT;
+    while !folder.join(JOURNAL).exists() {
+        assert!(Instant::now() < limit, "the deletion never began");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 // "Delete everything" and the deletion of an account, killed at any moment: the
 // next start finds all of it or nothing, and in the second case no trace.
 #[test]
@@ -650,15 +667,25 @@ fn sp014_a_deletion_killed_at_any_moment_is_whole_or_was_not_made() {
         let step = time_of(&request, used.path()) / 20;
         let (mut kept, mut gone) = (0, 0);
         let mut delay = Duration::ZERO;
+        let mut waits = true;
         while gone < 3 {
             assert!(kept + gone < 200, "it never ended");
             let folder = data_folder();
             fs::copy(used.path().join(STORE), folder.path().join(STORE)).unwrap();
-            let process = RunningProcess::start(folder.path());
+            let mut process = RunningProcess::start(folder.path());
+            // The first one is killed for certain before its end, however quick
+            // the computer: somebody is reading the store, so it has made its
+            // changes, as the journal shows, and cannot write them.
+            let reader = waits.then(|| reading(folder.path()));
             let _stream = send_confirmed(&process, &request);
-            std::thread::sleep(delay);
-            process.signal("KILL");
+            if waits {
+                wait_for_the_journal(folder.path());
+            } else {
+                std::thread::sleep(delay);
+            }
+            process.kill();
             process.output_within(LIMIT);
+            drop(reader);
 
             let next = RunningProcess::start(folder.path());
             next.stop("INT");
@@ -677,7 +704,12 @@ fn sp014_a_deletion_killed_at_any_moment_is_whole_or_was_not_made() {
                 assert_eq!(traces(folder.path()), 0, "{delay:?}");
                 assert!(!folder.path().join(JOURNAL).exists());
             }
-            delay += step;
+            if waits {
+                assert_eq!((kept, gone), (1, 0), "killed while it waited to write");
+                waits = false;
+            } else {
+                delay += step;
+            }
         }
         assert!(kept > 0, "never killed before the end");
         println!("{request:.20}: killed {kept} times before it was kept, {gone} after");

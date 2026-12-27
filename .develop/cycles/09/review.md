@@ -109,4 +109,44 @@ No blocking finding. Suggestions 3 and 4 are closed, seen in Chromium: after the
 
 **Only the user can do:** none.
 
+Verdict of the second look: approved. The final one is at the end.
+
+# Third look: the place on the page
+
+Reviewed: commit `3cab093` of the branch `fix-program`, only what it changes in `web/`. Two release programs, with the page of `25c5b09` and with that of the fix, were driven through the same steps with real clicks and keys, invented data only, in Chromium and in **the real WebKit for Linux** (WebKitGTK 2.52.6). Everything is in `/tmp/claude-0/s/005623384351/scratchpad/review09.tgkN` (`repo3b`, `repo3`; `exp/place.mjs`, `back2.mjs`, `imp2.mjs`, `rs.mjs`). The full suites were not rerun.
+
+No blocking finding. **Approved.**
+
+## Suggestions
+
+6. **`web/src/components/focus.ts:16` (dev-frontend, one line, before the next version if it can be): `focusInSight` does not know what is hidden at the bottom.** It reads `scroll-padding-top` and not `scroll-padding-bottom`, which the style sheet has for the bar with "Importar" (6rem). The browser respected it; now what is under that bar is taken as in sight.
+   - **Confirmed in Chromium, 1280 × 720:** the same rows are imported into another account after the file was read; she goes up almost to the top of the page and presses "Importar". The import is refused, and the focus goes to "Confirmo…", which stays wholly under the bar. In the program before, the page moved and the box was seen. WebKit shows it in both.
+   - Rare: it needs that import from another window and a band of some 50 px. At 320 px it was not met in 22 positions, because there the warning pushes the page and the box is brought to the middle. But it is WCAG 2.4.11 (AA), and the reason for this function.
+   - Compare `bottom` with the height less that padding, and one more line in the table of `focus.test.ts`.
+7. **`web/src/components/Shell.tsx:48` (architect, dev-frontend, not urgent): "Going back, the browser gives her the place where she was" is not true of "Evolução".** The place is asked for before the figures have come, when the page is still short. In a window 1000 px wide or more it goes to the top, before and after this change, in both engines. **In a narrow one it is now worse:** at 320 × 640, left at 1740, it comes back to 336; before, to 1740. That was mostly luck, because the page stayed where the list was: left at 870, it came back to 1255. "Relatório" comes back lower down in Chromium, near where she was, and to 599 in WebKit when she was at 1400; the same before and after. To keep it for real, the place has to be kept with the visit and given back once the answer is there.
+
+## What was asked
+
+- **Correcting many in a row:** 14 corrections by keyboard, with the question about the rule closed each time, at 1280 and 320 px in Chromium and at 1280 in WebKit. The focus stays on the row, and it is at the same height of the window with the fix as without it.
+- **Closing dialogs:** two rules and a deletion cancelled in the middle of the list, a category renamed twice, once from under the message, and one that changes table and comes back. The focus is on its button, whole and in sight, in every case. The defect of the category that was not followed did not appear in this WebKit without the fix either, so that part is proved by the test that takes the scrolling away, not by the engine.
+- **"Seguinte":** three pages, always from the heading of the list, 24 px from the top.
+- **Another screen** starts at its top. Before, in Chromium, "Categorias" opened at 1562 when "Regras" was at 3000, and the list behind "Evolução" at 779.
+- **A window made narrower and wider:** in the real WebKit, before the fix, 8733 became 0 at the first change. With it, 8733 stays at 1000, 800 and 1280 px. The defect and its correction are both confirmed.
+- **The frame as a grid** changes no measure: bar, main region, page and first panel are the same at 320, 639, 800, 1023, 1024 and 1280 px in three screens, and nothing overflows.
+- **Keyboard and screen reader:** the focus goes to the same elements as before in every step: the main region in another screen, the heading of a list, the button of the row. Only the scrolling changed. What was heard was not tried.
+- **Hidden at 320 px:** nothing was, among the things that took the focus in these steps, neither under the message at the top nor under the bar at the bottom.
+
+## Tests
+
+- None is weaker. Pasting in place of typing proves the same limit; 40 emoji and 40 accented letters still tell characters from units, and the name sent is now compared. `place.spec.ts` looks at the place itself, and not only at the focus.
+- `test-setup.mjs` works: with it, the two tests of `ended-test.test.tsx` end as they should, and so do the 96 of the files run with them; without it, the second one runs out of time, taken by the first. It stops a test at its next event. One that only waits or asks goes on, which the comment says. No code of the product is touched.
+
+## Not verified, skipped, only the user
+
+**Not verified:** Safari on a Mac and Firefox; WebKit below 700 px, because its window could not be made to measure; a real screen reader.
+
+**Skipped or deviated:** the suites, the end-to-end tests and the gallery were not run.
+
+**Only the user can do:** none.
+
 VERDICT: APPROVED
