@@ -13,8 +13,8 @@ use rusqlite::Connection;
 use serde_json::{json, Value};
 
 use crate::process::{
-    command, command_after, command_killed_after, data_folder, logged, output_within,
-    RunningProcess, FILE_TOO_LARGE,
+    command, command_after, command_killed_after, data_folder, file_size_limit, logged,
+    output_within, RunningProcess, FILE_TOO_LARGE,
 };
 use crate::sp003_import::{mapping, IMPORT};
 use crate::sp016_private::{found, with_a_deleted_import};
@@ -90,10 +90,13 @@ fn sp015_tc5_a_copy_cut_short_is_removed_and_nothing_is_migrated() {
     let before = fs::read(&store).unwrap();
     // Of an earlier update.
     fs::write(folder.path().join(COPY), "an earlier copy").unwrap();
-    // No file may grow over 64 blocks; the signal for it is ignored, so that
+    // No file may grow over 32 kB; the signal for it is ignored, so that
     // the write fails. Under coverage the profile would not fit either, and its
     // tool would say so on the error output, so this process writes none.
-    let mut limited = command_after("trap '' XFSZ; ulimit -f 64", folder.path());
+    let mut limited = command_after(
+        &format!("{}; trap '' XFSZ", file_size_limit(32 * 1024)),
+        folder.path(),
+    );
     limited.env("LLVM_PROFILE_FILE", "/dev/null");
     assert_eq!(
         refusal(limited),

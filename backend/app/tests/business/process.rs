@@ -49,13 +49,25 @@ pub fn command_after(preparation: &str, data_dir: &Path) -> Command {
     command
 }
 
+/// For `command_after`: no file may grow over `bytes`. The unit of `ulimit -f`
+/// is not the same in every `sh`, 512 or 1024 bytes, so it is measured with a
+/// file that is cut at one unit.
+#[cfg(unix)]
+pub fn file_size_limit(bytes: u64) -> String {
+    format!(
+        "probe=$(mktemp); \
+         (trap '' XFSZ; ulimit -f 1; head -c 4096 /dev/zero >\"$probe\") 2>/dev/null; \
+         unit=$(wc -c <\"$probe\"); rm -f \"$probe\"; ulimit -f $(({bytes} / unit))"
+    )
+}
+
 /// The executable that the system ends (`SIGXFSZ`) when it writes in a file
 /// after `bytes`: a kill in the middle of a commit, at the same place each
 /// time. Under coverage the profile would not fit, so none is written.
 #[cfg(unix)]
 pub fn command_killed_after(bytes: u64, data_dir: &Path) -> Command {
-    let blocks = bytes / 512;
-    let mut command = command_after(&format!("ulimit -c 0; ulimit -f {blocks}"), data_dir);
+    let limit = file_size_limit(bytes);
+    let mut command = command_after(&format!("ulimit -c 0; {limit}"), data_dir);
     command.env("LLVM_PROFILE_FILE", "/dev/null");
     command
 }

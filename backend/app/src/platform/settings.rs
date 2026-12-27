@@ -171,6 +171,19 @@ pub fn default_data_dir(
 mod tests {
     use super::*;
 
+    /// Complete paths of the system the tests run on: a setting has to be one,
+    /// and `/home/someone` is not on Windows.
+    const HOME: &str = if cfg!(windows) {
+        "C:\\Users\\someone"
+    } else {
+        "/home/someone"
+    };
+    const CHOSEN: &str = if cfg!(windows) {
+        "C:\\Temp\\somewhere"
+    } else {
+        "/tmp/somewhere"
+    };
+
     fn environment(
         pairs: &'static [(&'static str, &'static str)],
     ) -> impl Fn(&str) -> Option<String> {
@@ -211,8 +224,7 @@ mod tests {
     #[test]
     fn defaults_run_with_nothing_set_but_the_home_folder() {
         let settings =
-            Settings::from_lookup(Platform::Linux, environment(&[("HOME", "/home/someone")]))
-                .unwrap();
+            Settings::from_lookup(Platform::Linux, environment(&[("HOME", HOME)])).unwrap();
         assert_eq!(settings.port, None, "chosen at the start");
         assert_eq!(settings.statement_limits.file_bytes, 10_485_760);
         assert_eq!(settings.statement_limits.request_bytes(), 10_551_296);
@@ -221,7 +233,7 @@ mod tests {
         assert_eq!(settings.statement_limits.characters, 2_000);
         assert_eq!(
             settings.data_dir,
-            PathBuf::from("/home/someone/.local/share/bank-classifier")
+            PathBuf::from(HOME).join(".local/share/bank-classifier")
         );
     }
 
@@ -258,24 +270,24 @@ mod tests {
             environment(&[
                 ("BANK_CLASSIFIER_ADDRESS", "127.0.0.1"),
                 ("BANK_CLASSIFIER_PORT", "18765"),
-                ("BANK_CLASSIFIER_DATA_DIR", "/tmp/somewhere"),
+                ("BANK_CLASSIFIER_DATA_DIR", CHOSEN),
             ]),
         )
         .unwrap();
         assert_eq!(settings.port, Some(18765));
-        assert_eq!(settings.data_dir, PathBuf::from("/tmp/somewhere"));
+        assert_eq!(settings.data_dir, PathBuf::from(CHOSEN));
     }
 
     #[test]
     fn invalid_values_stop_the_start() {
         let cases: [&'static [(&'static str, &'static str)]; 7] = [
-            &[("HOME", "/h"), ("BANK_CLASSIFIER_PORT", "0")],
-            &[("HOME", "/h"), ("BANK_CLASSIFIER_PORT", "70000")],
-            &[("HOME", "/h"), ("BANK_CLASSIFIER_PORT", "http")],
-            &[("HOME", "/h"), ("BANK_CLASSIFIER_PORT", "")],
-            &[("HOME", "/h"), ("BANK_CLASSIFIER_DATA_DIR", "")],
+            &[("HOME", HOME), ("BANK_CLASSIFIER_PORT", "0")],
+            &[("HOME", HOME), ("BANK_CLASSIFIER_PORT", "70000")],
+            &[("HOME", HOME), ("BANK_CLASSIFIER_PORT", "http")],
+            &[("HOME", HOME), ("BANK_CLASSIFIER_PORT", "")],
+            &[("HOME", HOME), ("BANK_CLASSIFIER_DATA_DIR", "")],
             &[
-                ("HOME", "/h"),
+                ("HOME", HOME),
                 ("BANK_CLASSIFIER_DATA_DIR", "relative/folder"),
             ],
             &[],
@@ -290,7 +302,7 @@ mod tests {
         assert_eq!(
             Settings::from_lookup(
                 Platform::Linux,
-                environment(&[("HOME", "/h"), ("BANK_CLASSIFIER_ADDRESS", "0.0.0.0")])
+                environment(&[("HOME", HOME), ("BANK_CLASSIFIER_ADDRESS", "0.0.0.0")])
             ),
             Err(SettingsError::ListenAddressNotLoopback)
         );

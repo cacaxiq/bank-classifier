@@ -18,8 +18,8 @@ use bank_classifier_core::shared::OwnerId;
 use serde_json::{json, Value};
 
 use crate::process::{
-    child_command, command_after, command_killed_after, data_folder, is_child, logged,
-    RunningProcess, FILE_TOO_LARGE,
+    child_command, command_after, command_killed_after, data_folder, file_size_limit, is_child,
+    logged, RunningProcess, FILE_TOO_LARGE,
 };
 use crate::sp002_store::allow_writing_before_the_commit;
 use crate::sp003_import::mapping_shown;
@@ -141,7 +141,10 @@ fn sp016_tc1_nothing_of_an_import_that_did_not_fit_the_disk_is_left() {
     // The store may grow to 6 MB: the limit stands for a full disk, and its
     // signal is ignored, so that the write fails. The profile of the coverage
     // tool would not fit either.
-    let mut limited = command_after("trap '' XFSZ; ulimit -f 12000", folder.path());
+    let mut limited = command_after(
+        &format!("{}; trap '' XFSZ", file_size_limit(6_144_000)),
+        folder.path(),
+    );
     limited.env("LLVM_PROFILE_FILE", "/dev/null");
     let process = RunningProcess::spawn(limited, folder.path());
     let marked = file("MARCADOR", 25_000);

@@ -4,16 +4,17 @@ One environment, `local`: this computer, loopback only ([[0009-local-delivery-pi
 
 | | |
 |---|---|
-| Address | `http://127.0.0.1:<port>`: a free port chosen by the system at each start ([[0015-free-port-at-each-start-and-one-instance-per-data-folder]]), opened with the start-up token in the fragment ([[0010-start-up-token-on-the-loopback-api]]) |
+| Address | `http://127.0.0.1:<port>`: a free port chosen at random at each start ([[0015-free-port-at-each-start-and-one-instance-per-data-folder]]), opened with the start-up token in the fragment ([[0010-start-up-token-on-the-loopback-api]]) |
 | Data folder | Linux `$XDG_DATA_HOME/bank-classifier` or `~/.local/share/bank-classifier`; macOS `~/Library/Application Support/bank-classifier`; Windows `%LOCALAPPDATA%\bank-classifier` |
-| Files in it, owner-only | `bank-classifier.sqlite` (the data) and `bank-classifier.sqlite.before-migration` (copy made before a migration); `session.address` and `session.token` (while running); `instance.lock` (always empty; never delete it); `pipeline.pid` and `pipeline.log` (instance started by the pipeline) |
+| Files in it, owner-only | `bank-classifier.sqlite` (the data) and `bank-classifier.sqlite.before-migration` (copy made before a migration); `session.address` and `session.token` (while running); `instance.lock` (always empty; never delete it); `pipeline.pid` and `pipeline.log` (instance started by the pipeline). Also while running: `session.html`, the page that opens in the browser, with the token, and `session.version`. Only when opened in a window: `bank-classifier.log` and `bank-classifier.earlier.log`, up to 5 MB each. On Windows the program sets no permission: the folder has those of `%LOCALAPPDATA%` |
 
 ## Settings (environment variables, all optional)
 
 - `BANK_CLASSIFIER_DATA_DIR` — another data folder.
 - `BANK_CLASSIFIER_PORT` — a fixed port, 1 to 65535. Leave it unset. **Risk:** with a fixed port, another account on this computer can listen on it while the product is stopped and plant a script in the browser that later sees the requests of the real product, the token included (finding C1).
 - `BANK_CLASSIFIER_ADDRESS` — only `127.0.0.1`, the default, is accepted.
-- Tests only: `BANK_CLASSIFIER_E2E_ENGINES`, for example `chromium` — runs the end-to-end tests in the engines named, on a computer that cannot have all three. Without it a missing browser fails the run. The run and `deploy.md` say what was left out.
+- Build only: `BANK_CLASSIFIER_BUILD` — the version compiled in; without it, `desenvolvimento`.
+- Tests only: `BANK_CLASSIFIER_E2E_PROGRAM` — the file the end-to-end tests run, for example the delivered one. `BANK_CLASSIFIER_E2E_ENGINES`, for example `chromium` — runs the end-to-end tests in the engines named, on a computer that cannot have all three. Without it a missing browser fails the run. The run and `deploy.md` say what was left out.
 
 ## Tools
 
@@ -36,6 +37,22 @@ The interface is embedded in the executable, so `web/dist` must exist before any
 cd ~/.local/share/bank-classifier && echo "$(cat session.address)/#token=$(cat session.token)"
 ```
 
+## The program for Windows and Mac
+
+`.github/workflows/program.yml` ([[0018-one-file-per-system-built-by-github-actions]]) runs on a push to `main` that touches the product, its tests' script or the workflow, and by hand. Records alone start nothing. It has no secret, can only read the repository and publishes nowhere.
+
+1. **Build**, on `windows-2025` and `macos-15`: `por-testar-windows` and `por-testar-mac`, kept 1 day.
+2. **Test**, on `windows-2025`, `macos-15` and `macos-15-intel`: the Rust and interface suites, the end-to-end suite on that file in three engines, and `scripts/check-program.mjs`, which opens it as a person does. The program of `por-testar` is compared with the build first.
+3. **Offer**, only on `main` and only when all of the above passed: compares the SHA-256 again and gives the two files their names, `Classificador-Bancario.exe` and `Classificador-Bancario-Mac.zip`, kept 90 days. The summary has the version and the SHA-256.
+
+To give a program to the owner: the newest run of [the list the guide links to](https://github.com/cacaxiq/bank-classifier/actions/workflows/program.yml?query=event%3Apush+branch%3Amain+is%3Asuccess), and read "NOT VERIFIED" in its summary first. To go back, an earlier run of that list; "Rolling back", below, says what happens to the data.
+
+`scripts/workflow-test.mjs`, in `verify`, says what may be in the workflow: change it together with the workflow, with a security look. It holds a fingerprint of every step: after a change that was read, it prints the new one to write there. To update an action, take the commit from `git ls-remote --tags https://github.com/actions/<name>`. `check-program.mjs` uses the default data folder, so it runs only in GitHub Actions, and refuses when that folder exists or a `BANK_CLASSIFIER_*` setting is set. Runs and their logs are public: no real file and no token may ever be in them.
+
+**Settings on GitHub that only the owner can change, needed before the first push of the workflow:** Settings → Actions → General: approval for **all external contributors**, and read-only workflow permissions. The owner says that both are saved (2026-12-27); the team cannot read them.
+
+**A run of a stranger's pull request.** GitHub asks for approval before it starts. Nobody approves it before the team has read all its changes, `.github/` first: it can bring its own workflow.
+
 ## Before every commit and every push
 
 The GitHub remote is public. After staging, and again before a push:
@@ -54,4 +71,4 @@ An earlier version refuses a store that a later one has updated (`store_newer_th
 
 ## Logs and health
 
-JSON lines on standard output — in the terminal, or in `pipeline.log` of the data folder (replaced at each start). `GET /api/health` answers `{"status":"ok"}`. No metrics: nothing would read them.
+JSON lines: on standard output when it is captured (`pipeline.log` of the data folder, replaced at each start); in `bank-classifier.log` of the data folder when the program runs in a window. `GET /api/health` answers `{"status":"ok"}`. No metrics: nothing would read them.

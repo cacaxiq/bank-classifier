@@ -4,7 +4,7 @@ title: Build and test on Windows and Mac
 spec: SP-017
 story:
 owner: infra
-status: pending         # pending | in-progress | in-review | in-qa | done | blocked
+status: in-review       # pending | in-progress | in-review | in-qa | done | blocked
 depends_on: [T-066, T-067]
 date: 2026-12-27
 ---
@@ -38,3 +38,33 @@ SP-017/TC-3 and TC-4 (Windows), TC-7 to TC-11.
 
 ## Delivery notes
 <!-- filled in by the dev: what was done, files, how to run the tests, open items -->
+
+**2026-12-27, infra.** Built, not pushed. Nothing has run on GitHub yet.
+
+- `.github/workflows/program.yml`: build (Windows, Mac) → test on three machines → offer. `scripts/workflow-test.mjs` (TC-7) is in `verify.secret_scan`: 2 checks of the real file and 48 changes, each refused. `scripts/check-program.mjs`: TC-3, TC-4, TC-8 to TC-10. `web/package.json`: the hash of pnpm. `infra.md`, `config.yml`.
+- The three commits were read again with `git ls-remote`: they are v7.0.1, v7.0.2 and v8.0.2, as in the spec.
+- **Tests changed to run elsewhere, none weakened.** `settings.rs`: complete paths of the system. `logging.rs`: the log of the earlier start is closed before the next, as it is when a process ends. `process.rs`, `sp015_store.rs`, `sp016_private.rs`: `ulimit -f` counts in 512 or 1024 bytes depending on the `sh`; the unit is measured. `sp017_window.rs`: leaves out the `^D` that `script` of macOS prints.
+
+**Run here**
+- actionlint 1.7.12 with shellcheck 0.10.0: clean. The workflow read by the test is the same as read by PyYAML. The script steps that do not depend on the system were run on Linux, taken from the file, with wrong and missing hashes too.
+- Linux: Rust 94 + 260 + 91 passed, 1 ignored; interface 453; end to end 75, Chromium only, by the step of the workflow; clippy and format clean; secret scan passed. The full `verify` with coverage was not run.
+- **The Windows program, built with the GNU tools and run under Wine**: Rust 94 + 186 + 91 passed, 1 ignored. `check-program.mjs` under Wine: 11 of 13 passed, among them the page opened by `explorer.exe` from a folder with a space and accents, and the texts of the window. The 2 that failed are the closing of the window: Wine ends the process at once, also a small program of ours that only listens. PowerShell does not run there, so its part was replaced by an equivalent one in C; the real one was compiled, not run.
+- `check-program.mjs` for the Mac on Linux, with stand-ins for the commands of macOS and a private copy of the program: 11 of 11, and it fails with a wrong version. This tests the script, not macOS. Both Mac targets pass clippy; nothing was linked for them.
+
+**Not verified**
+- TC-8, TC-9 and TC-11, and TC-3 and TC-4 on Windows, until the first run. Firefox and WebKit: their download is blocked here.
+- TC-10 with an earlier commit: the data is made by the test build of the same commit, which has another version.
+- Windows Terminal as the window: the check sets the classic console, the one it can read and close. On the Mac the window is closed by ending the Terminal, because closing only the window needs a permission given on the screen.
+- That the owner's two settings on GitHub are made.
+
+**Skipped or deviated**
+- Two names for what is not tested, `por-testar-windows` and `por-testar-mac`: a name can be used once in a run.
+- The page that opens by itself is "NOT VERIFIED", and does not stop the delivery, only when the machine does not open a page of the check either.
+- `web/package.json`, `sp015_store.rs`, `sp016_private.rs` were also changed.
+
+**Only the user can do**
+- Before the first push, on GitHub: Settings → Actions → General → approval of workflows from forks for all external contributors; workflow permissions, read only.
+
+**2026-12-27, infra, after the security look and the review of the workflow.**
+- **C20, review 6.** `workflow-test.mjs` has the exact machines and a fingerprint of every step and job, and refuses characters that are not seen. **C21.** `check-program.mjs` runs only with `GITHUB_ACTIONS=true` and no `BANK_CLASSIFIER_*` setting. 24 of the 25 new cases were seen to fail before the change; the other is the one that has to go on. Now 75 passed.
+- `infra.md`: nobody approves a run of a stranger's pull request before the team has read it. The owner says that the two settings are saved; the team cannot read them.

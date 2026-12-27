@@ -137,10 +137,12 @@ impl Desktop {
 }
 
 /// What the product wrote, with plain line ends and without what the test
-/// runner prints around it.
+/// runner prints around it, nor what `script` of macOS shows when its own
+/// input ends: `^D` and two steps back.
 fn shown(output: &Output) -> String {
     let text = String::from_utf8(output.stdout.clone())
         .unwrap()
+        .replace("^D\u{8}\u{8}", "")
         .replace("\r\n", "\n");
     match text.split_once("running 1 test\n") {
         Some((_, text)) => text

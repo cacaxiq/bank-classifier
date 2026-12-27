@@ -548,6 +548,9 @@ mod tests {
         log.write(&format!("{refusal}\n"));
         assert_eq!(lines(&file).last(), Some(&refusal));
 
+        // The start before has ended, and its file is closed: some systems
+        // keep the name of a file that is still open.
+        drop(log);
         let mut log = LogFile::replace(&file, 1_000).unwrap();
         assert!(lines(&file).is_empty(), "each start has its own log");
         assert_eq!(lines(&earlier_log(&file)).last(), Some(&refusal));
@@ -560,6 +563,7 @@ mod tests {
         assert!(fs::metadata(&file).unwrap().len() <= 1_000);
 
         // The one after a start that was not refused has nothing to keep.
+        drop(log);
         let mut log = LogFile::replace(&file, 1_000).unwrap();
         for _ in 0..200 {
             log.write("{\"event\":\"request\"}\n");

@@ -1,0 +1,316 @@
+# Builds the program the owner downloads and tests that very file on Windows
+# and on both kinds of Mac (SP-017, ADR 0018). It publishes nowhere: the gate
+# of a commit is still scripts/pipeline.
+#
+# scripts/workflow-test.mjs says what may be in this file and is part of
+# `verify`. In short: runs for `main` and by hand only, can only read, uses
+# three actions of GitHub by commit, has no secret, and no value of GitHub goes
+# into a script except through `env`. No cache: nothing of another run is used.
+name: program
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - backend/**
+      - web/**
+      - contracts/**
+      - scripts/check-program.mjs
+      - .github/workflows/program.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: program-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # ---- the two files, with a name that says that they are not tested ----------
+  build:
+    name: Build for ${{ matrix.system }}
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: windows
+            machine: windows-2025
+          - system: mac
+            machine: macos-15
+    # Each machine sets only its own, so neither takes the place of the other.
+    outputs:
+      windows_version: ${{ steps.result.outputs.windows_version }}
+      windows_sha256: ${{ steps.result.outputs.windows_sha256 }}
+      mac_version: ${{ steps.result.outputs.mac_version }}
+      mac_sha256: ${{ steps.result.outputs.mac_sha256 }}
+    steps:
+      - name: Keep the line endings of the repository
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm, with the hash of web/package.json
+        run: |
+          IFS='@+.' read -r name major minor patch kind hash <<<"$(node -p 'require("./web/package.json").packageManager')"
+          version=$major.$minor.$patch
+          test "$name $kind ${#hash}" = "pnpm sha512 128" || { echo "::error::packageManager of web/package.json has no hash of pnpm"; exit 1; }
+          cd "$RUNNER_TEMP"
+          npm pack --silent "pnpm@$version"
+          found=$(node -p 'require("crypto").createHash("sha512").update(require("fs").readFileSync(process.argv[1])).digest("hex")' "pnpm-$version.tgz")
+          test "$found" = "$hash" || { echo "::error::pnpm $version is not the one of web/package.json"; exit 1; }
+          npm install --silent --global --ignore-scripts --prefix "$RUNNER_TEMP/pnpm" "./pnpm-$version.tgz"
+          printf '%s\n' "$RUNNER_TEMP/pnpm" "$RUNNER_TEMP/pnpm/bin" >>"$GITHUB_PATH"
+
+      - name: Version and tools
+        id: version
+        run: |
+          version=$(git show -s --format=%cs HEAD)-$(git rev-parse HEAD | cut -c1-7)
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+          { echo "### Build for $SYSTEM: $version"
+            echo
+            echo "$(rustc --version), Node.js $(node --version), pnpm $(pnpm --version)"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+        env:
+          SYSTEM: ${{ matrix.system }}
+
+      - name: Build the interface
+        run: |
+          pnpm --dir web install --frozen-lockfile
+          pnpm --dir web build
+
+      - name: Build the program for Windows
+        if: matrix.system == 'windows'
+        run: |
+          cargo build --manifest-path backend/Cargo.toml --release --locked --target x86_64-pc-windows-msvc
+          mkdir por-testar
+          cp backend/target/x86_64-pc-windows-msvc/release/bank-classifier.exe por-testar/por-testar.exe
+        env:
+          BANK_CLASSIFIER_BUILD: ${{ steps.version.outputs.version }}
+          # The C runtime inside: nothing has to be installed to run it.
+          CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS: -C target-feature=+crt-static
+
+      - name: Build the program for the Mac, for both processors
+        if: matrix.system == 'mac'
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          for target in aarch64-apple-darwin x86_64-apple-darwin; do
+            cargo build --manifest-path backend/Cargo.toml --release --locked --target "$target"
+          done
+          mkdir por-testar
+          cd por-testar
+          lipo -create -output Classificador-Bancario \
+            ../backend/target/aarch64-apple-darwin/release/bank-classifier \
+            ../backend/target/x86_64-apple-darwin/release/bank-classifier
+          # Without a signature an Apple processor refuses to run it.
+          codesign --force --sign - Classificador-Bancario
+          chmod 755 Classificador-Bancario
+          zip -q -X por-testar.zip Classificador-Bancario
+          rm Classificador-Bancario
+        env:
+          BANK_CLASSIFIER_BUILD: ${{ steps.version.outputs.version }}
+          MACOSX_DEPLOYMENT_TARGET: '11.0'
+
+      - name: SHA-256 of the file
+        id: result
+        run: |
+          sha256=$(node -p 'require("crypto").createHash("sha256").update(require("fs").readFileSync(process.argv[1])).digest("hex")' por-testar/por-testar.*)
+          { echo "${SYSTEM}_version=$VERSION"
+            echo "${SYSTEM}_sha256=$sha256"
+          } >>"$GITHUB_OUTPUT"
+          echo "$SYSTEM: $sha256"
+        env:
+          SYSTEM: ${{ matrix.system }}
+          VERSION: ${{ steps.version.outputs.version }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: por-testar-${{ matrix.system }}
+          path: por-testar/por-testar.*
+          retention-days: 1
+          if-no-files-found: error
+          overwrite: true
+
+  # ---- the suites and the file itself, on each machine ------------------------
+  test:
+    name: Test on ${{ matrix.machine }}
+    needs: build
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - machine: windows-2025
+            system: windows
+          - machine: macos-15
+            system: mac
+          - machine: macos-15-intel
+            system: mac
+    steps:
+      - name: Keep the line endings of the repository
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm, with the hash of web/package.json
+        run: |
+          IFS='@+.' read -r name major minor patch kind hash <<<"$(node -p 'require("./web/package.json").packageManager')"
+          version=$major.$minor.$patch
+          test "$name $kind ${#hash}" = "pnpm sha512 128" || { echo "::error::packageManager of web/package.json has no hash of pnpm"; exit 1; }
+          cd "$RUNNER_TEMP"
+          npm pack --silent "pnpm@$version"
+          found=$(node -p 'require("crypto").createHash("sha512").update(require("fs").readFileSync(process.argv[1])).digest("hex")' "pnpm-$version.tgz")
+          test "$found" = "$hash" || { echo "::error::pnpm $version is not the one of web/package.json"; exit 1; }
+          npm install --silent --global --ignore-scripts --prefix "$RUNNER_TEMP/pnpm" "./pnpm-$version.tgz"
+          printf '%s\n' "$RUNNER_TEMP/pnpm" "$RUNNER_TEMP/pnpm/bin" >>"$GITHUB_PATH"
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: por-testar-${{ matrix.system }}
+          path: por-testar
+
+      - name: Check that it is the file that was built, and unpack it
+        run: |
+          case $SYSTEM in windows) expected=$WINDOWS_SHA256 ;; *) expected=$MAC_SHA256 ;; esac
+          found=$(node -p 'require("crypto").createHash("sha256").update(require("fs").readFileSync(process.argv[1])).digest("hex")' por-testar/por-testar.*)
+          [[ -n $expected && $found = "$expected" ]] || { echo "::error::this is not the file that was built"; exit 1; }
+          mkdir "$RUNNER_TEMP/program"
+          case $SYSTEM in
+            windows) cp por-testar/por-testar.exe "$RUNNER_TEMP/program/Classificador-Bancario.exe" ;;
+            *) ditto -x -k por-testar/por-testar.zip "$RUNNER_TEMP/program" ;;
+          esac
+        env:
+          SYSTEM: ${{ matrix.system }}
+          WINDOWS_SHA256: ${{ needs.build.outputs.windows_sha256 }}
+          MAC_SHA256: ${{ needs.build.outputs.mac_sha256 }}
+
+      - name: Build the interface
+        id: ready
+        run: |
+          pnpm --dir web install --frozen-lockfile
+          pnpm --dir web build
+
+      # From here on each suite runs even when an earlier one failed, so that
+      # one run shows everything that is wrong. A failed one still fails the job.
+      # The output is public: a start-up token in it is hidden by `sed`.
+      - name: Rust suite
+        id: rust
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: cargo test --manifest-path backend/Cargo.toml --workspace --locked --no-fail-fast 2>&1 | sed -E 's/[0-9a-f]{64}/***/g'
+
+      - name: Interface suite
+        id: interface
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: pnpm --dir web test 2>&1 | sed -E 's/[0-9a-f]{64}/***/g'
+
+      - name: Install the three browser engines
+        id: engines
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: pnpm --dir web exec playwright install --with-deps chromium firefox webkit
+
+      - name: End-to-end suite on the file, in the three engines
+        id: e2e
+        if: ${{ !cancelled() && steps.engines.outcome == 'success' }}
+        run: |
+          case $SYSTEM in windows) end=.exe ;; *) end= ;; esac
+          export BANK_CLASSIFIER_E2E_PROGRAM="$RUNNER_TEMP/program/Classificador-Bancario$end"
+          # Each test has a browser and often a program of its own: two at a
+          # time, so that a slow machine does not pass for a fault.
+          pnpm --dir web e2e --workers=2 2>&1 | sed -E 's/[0-9a-f]{64}/***/g'
+        env:
+          SYSTEM: ${{ matrix.system }}
+
+      - name: The file opened as a person opens it
+        id: opened
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: |
+          case $SYSTEM in
+            windows) node scripts/check-program.mjs por-testar/por-testar.exe "$WINDOWS_VERSION" backend/target/debug/bank-classifier.exe ;;
+            *) node scripts/check-program.mjs por-testar/por-testar.zip "$MAC_VERSION" backend/target/debug/bank-classifier ;;
+          esac
+        env:
+          SYSTEM: ${{ matrix.system }}
+          MACHINE: ${{ matrix.machine }}
+          WINDOWS_VERSION: ${{ needs.build.outputs.windows_version }}
+          MAC_VERSION: ${{ needs.build.outputs.mac_version }}
+
+      - name: What passed on this machine
+        if: ${{ !cancelled() }}
+        run: |
+          { echo "### Suites on $MACHINE"
+            echo
+            echo "| Suite | Result |"
+            echo "|---|---|"
+            echo "| Rust | $RUST |"
+            echo "| Interface | $INTERFACE |"
+            echo "| End to end, three engines | $E2E |"
+            echo "| The file opened as a person opens it | $OPENED |"
+          } >>"$GITHUB_STEP_SUMMARY"
+        env:
+          MACHINE: ${{ matrix.machine }}
+          RUST: ${{ steps.rust.outcome }}
+          INTERFACE: ${{ steps.interface.outcome }}
+          E2E: ${{ steps.e2e.outcome }}
+          OPENED: ${{ steps.opened.outcome }}
+
+  # ---- only now the names of the program ---------------------------------------
+  deliver:
+    name: Offer the two files
+    needs: [build, test]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: por-testar-windows
+          path: windows
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: por-testar-mac
+          path: mac
+
+      - name: Compare with the build, and give the names
+        run: |
+          printf '%s  %s\n' "$WINDOWS_SHA256" windows/por-testar.exe "$MAC_SHA256" mac/por-testar.zip | sha256sum --check --strict
+          [[ -n $VERSION && $VERSION = "$MAC_VERSION" ]] || { echo "::error::the two files are of different versions"; exit 1; }
+          mv windows/por-testar.exe Classificador-Bancario.exe
+          mv mac/por-testar.zip Classificador-Bancario-Mac.zip
+          { echo "## Versão $VERSION"
+            echo
+            echo "A janela do programa tem de mostrar esta mesma versão. Os ficheiros estão nesta página, em \"Artifacts\"."
+            echo
+            echo "| Ficheiro | SHA-256 |"
+            echo "|---|---|"
+            echo "| Classificador-Bancario.exe (Windows) | $WINDOWS_SHA256 |"
+            echo "| Classificador-Bancario-Mac.zip (Mac) | $MAC_SHA256 |"
+          } >>"$GITHUB_STEP_SUMMARY"
+        env:
+          VERSION: ${{ needs.build.outputs.windows_version }}
+          MAC_VERSION: ${{ needs.build.outputs.mac_version }}
+          WINDOWS_SHA256: ${{ needs.build.outputs.windows_sha256 }}
+          MAC_SHA256: ${{ needs.build.outputs.mac_sha256 }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: Classificador-Bancario.exe
+          archive: false
+          retention-days: 90
+          if-no-files-found: error
+          overwrite: true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: Classificador-Bancario-Mac.zip
+          archive: false
+          retention-days: 90
+          if-no-files-found: error
+          overwrite: true
