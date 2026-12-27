@@ -65,3 +65,13 @@
 65|closed|reviewer|dev-frontend|medium|SP-013|Months after the last card statement look complete and cheaper
 66|closed|reviewer|dev-frontend|low|SP-013|With a gap of over 60 months the first month shown can be wrong
 67|closed|qa|dev-frontend|low|SP-019|With exactly half the rows in another account the message suggests coincidence
+68|closed|reviewer|dev-database|high|SP-014|A backup put back can be mixed with what an old journal holds
+69|closed|reviewer|dev-database|medium|SP-014|A journal without a store refuses every start
+70|closed|security|dev-database|low|SP-014|Permissions are changed through a link left in the folder
+71|closed|qa|dev-backend|medium|SP-020|An account can be told as missing when nothing is
+72|closed|qa|dev-backend|medium|SP-020|A replaced card leaves earlier months marked for ever
+73|closed|qa|dev-backend|medium|SP-008|Joining two categories deletes the rules of one
+74|closed|qa|dev-frontend|medium|SP-008|Deleting the card-payment category does not say that the card counts twice
+75|open|reviewer|dev-backend|low|SP-008|Joining card payments into own transfers makes a false note of bills
+76|open|security|dev-database|low|SP-014|When the store file is itself a link, its journal is looked for in the wrong folder
+77|open|qa|dev-backend|medium|SP-020|A card file that ends weeks before is not told when an unmatched bill shows it

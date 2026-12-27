@@ -10,7 +10,7 @@ import { formatCount, formatMoney, formatMonth } from '../src/format';
 import { EvolutionScreen } from '../src/screens/EvolutionScreen';
 import { ReportScreen } from '../src/screens/ReportScreen';
 import { answerWith, type FakeData } from './fake-api';
-import { CARD, CHECKING, firstDayOf, idOf, REPORT_CATEGORIES, reportsOver, rowsOf, type Row } from './report-data';
+import { CARD, CHECKING, daysOf, idOf, REPORT_CATEGORIES, reportsOver, rowsOf, stoppedAt, type Row } from './report-data';
 import { wholeNavigation } from './samples';
 
 const valueOf = (cents: number) => ({ cents, text: formatMoney(cents) });
@@ -142,16 +142,19 @@ const REPORT_ACCOUNTS = [
   { id: 'vazia', name: 'Cartão da casa', type: 'credit_card' as const },
 ].map((one) => ({ ...one, has_mapping: true, transaction_count: 100 }));
 
-function Over({ rows = [], mode, children }: { rows?: Row[]; mode?: FakeData['mode']; children: ReactNode }) {
+type Over = { rows?: Row[]; behind?: Parameters<typeof reportsOver>[1]; doubt?: Parameters<typeof reportsOver>[2]; mode?: FakeData['mode'] };
+function Over({ rows = [], behind, doubt, mode, children }: Over & { children: ReactNode }) {
   // Before the screen asks for anything, and only once.
   useState(() =>
     answerWith({
-      accounts: REPORT_ACCOUNTS.map((one) => ({ ...one, first_movement_date: firstDayOf(rows, one.id) })),
-      categories: REPORT_CATEGORIES, reports: reportsOver(rows), mode }),
+      accounts: REPORT_ACCOUNTS.map((one) => ({ ...one, ...daysOf(rows, one.id) })),
+      categories: REPORT_CATEGORIES,
+      reports: reportsOver(rows, behind, doubt),
+      mode,
+    }),
   );
   return <Shell navigation={wholeNavigation}>{children}</Shell>;
 }
-type Over = { rows?: Row[]; mode?: FakeData['mode'] };
 const report = (data: Over, query = '') => ({
   path: `/relatorio${query}`,
   view: (
@@ -176,8 +179,25 @@ const unfinished = rowsOf(12, { until: 14 });
 const twoCards = rowsOf(12, { cardFrom: 5 }).flatMap((row) =>
   row.account === CARD && row.month >= '2026-01' && row.day > 10 ? [row, { ...row, account: 'vazia' }] : [row],
 );
+/** One card until September, and another from October on. */
+const replacedCard = rowsOf(12).map((row) =>
+  row.account === CARD && row.month >= '2025-10' ? { ...row, account: 'vazia' } : row,
+);
 /** A year of the checking account and four months of the card: before them, only its bills are there. */
 const halfway = rowsOf(12, { cardFrom: 3 });
+/** The card stopped on 24 January. */
+const stopped = { rows: rowsOf(12, { cardUntil: 2 }), behind: [stoppedAt('credit_card', '2026-01-24', '2026-01')] };
+/** The checking account stopped too, on 14 February; only a second card goes on. */
+const bothStopped = {
+  rows: rowsOf(12).flatMap((row) =>
+    row.account === CARD
+      ? [...(row.month < '2026-02' ? [row] : []), { ...row, account: 'vazia' }]
+      : row.month < '2026-02' || (row.month === '2026-02' && row.day <= 14)
+        ? [row]
+        : [],
+  ),
+  behind: [...stopped.behind, stoppedAt('checking', '2026-02-14', '2026-02')],
+};
 /** One category that leaves the others behind, and months with nothing that comes in. */
 const dwarfed = rowsOf(12).flatMap((row) =>
   row.kind === 'income' ? [] : [{ ...row, cents: row.category === 'Habitação' ? row.cents * 40 : row.cents }],
@@ -201,7 +221,12 @@ export const reportViews = {
   'evolution-unfinished-category': evolution({ rows: unfinished }, followed),
   'evolution-halfway-category': evolution({ rows: halfway }, followed),
   'evolution-halfway-income': evolution({ rows: halfway }, `?category_id=${idOf('Salário')}`),
-  'evolution-two-cards': evolution({ rows: twoCards }),
+  'evolution-two-cards': evolution({ rows: twoCards, doubt: (month) => month <= '2026-01' }),
+  'evolution-replaced-card': evolution({ rows: replacedCard }),
+  'report-card-stopped': report(stopped, '?month=2026-02'),
+  'evolution-card-stopped': evolution(stopped),
+  'evolution-card-stopped-category': evolution(stopped, followed),
+  'evolution-both-stopped': evolution(bothStopped),
   'evolution-dwarfed': evolution({ rows: dwarfed }),
   'evolution-one-month': evolution({ rows: rowsOf(1) }, followed),
   'evolution-two-months': evolution({ rows: rowsOf(2) }),

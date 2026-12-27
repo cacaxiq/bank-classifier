@@ -151,6 +151,18 @@ fn isolated(mut command: Command, data_dir: &Path) -> Command {
     command
 }
 
+/// The same command on the default data folder of a home folder of its own,
+/// which must be temporary: the real one is never opened.
+#[cfg(unix)]
+pub fn in_home(mut command: Command, home: &Path) -> Command {
+    assert_temporary(home);
+    command
+        .env("HOME", home)
+        .env_remove("XDG_DATA_HOME")
+        .env_remove("BANK_CLASSIFIER_DATA_DIR");
+    command
+}
+
 /// Waits for a process that must end by itself. One that keeps running is
 /// stopped and fails the test, instead of holding the suite for ever.
 pub fn output_within(mut child: Child, limit: Duration) -> Output {
@@ -239,7 +251,12 @@ impl RunningProcess {
     /// limit: how long a large file takes depends on what else the computer is
     /// doing, and a client that gives up cancels its own import.
     pub fn connect(&self) -> TcpStream {
-        TcpStream::connect((Ipv4Addr::LOCALHOST, self.port)).unwrap()
+        self.try_connect().unwrap()
+    }
+
+    /// Nothing when the process ended.
+    pub fn try_connect(&self) -> Option<TcpStream> {
+        TcpStream::connect((Ipv4Addr::LOCALHOST, self.port)).ok()
     }
 
     /// Sends raw bytes, so a test controls exactly what is on the wire.
@@ -284,7 +301,7 @@ impl RunningProcess {
         body.extend(format!("--{EDGE}--\r\n").bytes());
 
         let (port, token) = (self.port, self.token());
-        let mut stream = self.connect();
+        let mut stream = self.try_connect()?;
         let head = format!(
             "POST {route} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\
              Origin: http://127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\n\

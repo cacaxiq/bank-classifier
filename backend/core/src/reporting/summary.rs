@@ -3,7 +3,8 @@
 
 use time::Date;
 
-use super::card_payments::{older_card_payments, OlderCardPayments};
+use super::accounts_behind::{what_may_be_missing, AccountBehind};
+use super::card_payments::OlderCardPayments;
 use super::groups::{top_groups, Group};
 use super::{CategorizedTransactionReader, CountedAs, TransactionFilter};
 use crate::categorization::{CardPaymentCategories, CategoryKind};
@@ -79,6 +80,7 @@ pub struct Summary {
     pub fixed_commitments_share_of_income_basis_points: Option<i64>,
     pub internal_transfers: MovementTotals,
     pub older_card_payments: Option<OlderCardPayments>,
+    pub accounts_behind: Vec<AccountBehind>,
     pub uncategorized: MovementTotals,
     /// Where most money went out to: 10 at most, the largest total first.
     pub top_spending_groups: Vec<Group>,
@@ -96,8 +98,9 @@ impl GetSummary<'_> {
         let owner = self.current_owner.current_owner();
         let mut summary = Summary::of(&self.transactions.amounts(&owner, filter)?);
         let categories = self.card_payment_categories;
-        summary.older_card_payments =
-            older_card_payments(self.transactions, categories, &owner, filter)?;
+        let missing = what_may_be_missing(self.transactions, categories, &owner, filter)?;
+        summary.older_card_payments = missing.older_card_payments;
+        summary.accounts_behind = missing.accounts_behind;
         // The list behind the figure of a group.
         let spent = TransactionFilter {
             account_id: filter.account_id.clone(),
@@ -114,7 +117,8 @@ impl GetSummary<'_> {
 
 impl Summary {
     /// `amounts` has what moved in each category, in each direction. The older
-    /// payments of a card and the groups are not told by them.
+    /// payments of a card, the accounts behind and the groups are not told by
+    /// them.
     pub fn of(amounts: &[CategoryAmount]) -> Self {
         let income_by_category = side(amounts, CountedAs::Income, 1);
         let spending_by_category = side(amounts, CountedAs::Spending, -1);
@@ -136,6 +140,7 @@ impl Summary {
             fixed_commitments_share_of_income_basis_points: share(fixed_commitments, income),
             internal_transfers: MovementTotals::of(amounts, CategoryKind::InternalTransfer),
             older_card_payments: None,
+            accounts_behind: Vec::new(),
             uncategorized: MovementTotals::of(amounts, CategoryKind::Uncategorized),
             top_spending_groups: Vec::new(),
             income_by_category,

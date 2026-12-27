@@ -6,6 +6,7 @@ use utoipa::{Modify, OpenApi, ToResponse};
 
 use super::http::{self, Health, HealthStatus, Problem, ProblemCode};
 use crate::categorization::{http as categorization, rules_http as rules};
+use crate::datacontrol::http as datacontrol;
 use crate::importing::{history_http as history, http as importing, imports_http as imports};
 use crate::reporting::http as reporting;
 
@@ -50,11 +51,15 @@ impl Modify for StartupTokenScheme {
         http::session,
         importing::list_accounts,
         importing::create_account,
+        importing::delete_account,
         imports::preview_statement_file,
         imports::import_statement_file,
         history::list_imports,
         history::delete_import,
         categorization::list_categories,
+        categorization::create_category,
+        categorization::change_category,
+        categorization::delete_category,
         rules::correct_category,
         rules::preview_rule,
         rules::list_rules,
@@ -64,7 +69,9 @@ impl Modify for StartupTokenScheme {
         reporting::list_transactions,
         reporting::list_months_with_data,
         reporting::get_summary,
-        reporting::get_evolution
+        reporting::get_evolution,
+        datacontrol::get_storage_location,
+        datacontrol::delete_all_data
     ),
     components(
         schemas(
@@ -92,6 +99,11 @@ impl Modify for StartupTokenScheme {
             history::RemovedCount,
             categorization::Category,
             categorization::CategoryKind,
+            categorization::ChosenCategoryKind,
+            categorization::CategoryInput,
+            categorization::CategoryChange,
+            categorization::CategoryDeletion,
+            categorization::RulesOfDeleted,
             rules::CorrectionInput,
             rules::Correction,
             rules::RuleProposal,
@@ -107,6 +119,7 @@ impl Modify for StartupTokenScheme {
             rules::RulePage,
             rules::RuleChange,
             rules::RuleDeletion,
+            rules::LeftByHand,
             reporting::Month,
             reporting::CountedAs,
             reporting::TransactionOrder,
@@ -117,10 +130,14 @@ impl Modify for StartupTokenScheme {
             reporting::MovementTotals,
             reporting::OlderCardPayments,
             reporting::Group,
+            reporting::AccountBehind,
             reporting::Summary,
             reporting::MonthsWithData,
             reporting::Evolution,
-            reporting::EvolutionPoint
+            reporting::EvolutionPoint,
+            datacontrol::StorageLocation,
+            datacontrol::DataDeletion,
+            datacontrol::Confirmation
         ),
         responses(ProblemResponse)
     ),

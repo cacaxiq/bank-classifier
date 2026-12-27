@@ -525,12 +525,117 @@ fn check_the_reports(checking: &[(usize, Vec<u8>)], cards: &[(usize, Vec<u8>)]) 
             let holds = names.iter().all(|name| point[name] == summary[name]);
             assert!(holds, "scope {position}, point {index}: not its month");
         }
+        let behind = evolution["accounts_behind"].as_array().cloned();
+        say_who_is_behind(position, &behind.unwrap_or_default(), &points, &movements);
+        say_what_is_before_a_card(position, &evolution, &points, &movements);
         let account = ["all accounts", "checking", "card"][position];
         println!(
             "reports of {account}: {} months with data, each equal to its movements ({counted}); \
              {} points equal to their month; groups for each month: {groups:?}",
             months.len(),
             points.len()
+        );
+    }
+}
+
+/// How many months are marked because the only card begins later: those before
+/// it, and the one where it begins when a week of it is missing. Only counts.
+fn say_what_is_before_a_card(
+    position: usize,
+    evolution: &Value,
+    points: &[Value],
+    movements: &[Value],
+) {
+    let marked = evolution["months_before_card"]
+        .as_array()
+        .map_or(0, Vec::len);
+    let of_card = movements
+        .iter()
+        .filter(|one| one["account_name"] == "credit_card");
+    let first = of_card
+        .filter_map(|one| one["movement_date"].as_str())
+        .min();
+    let expected = match first {
+        Some(first) if position == 0 => points
+            .iter()
+            .filter_map(|point| point["month"].as_str())
+            .filter(|month| *month < &first[..7] || (*month == &first[..7] && &first[8..] >= "08"))
+            .count(),
+        _ => 0,
+    };
+    assert!(marked == expected, "scope {position}: months before a card");
+    println!("SP-020: {marked} of {} months before a card", points.len());
+}
+
+/// How many months are in doubt and by which case of SP-020, Behavior 1 and 2.
+/// Only counts: neither the account nor a date.
+fn say_who_is_behind(position: usize, behind: &[Value], points: &[Value], movements: &[Value]) {
+    assert!(position == 0 || behind.is_empty(), "one account is behind");
+    if position > 0 {
+        return;
+    }
+    // Without the days themselves: in which case of the spec each account is.
+    let date = |one: &Value| {
+        one["movement_date"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string()
+    };
+    let days_of = |date: String| -> i64 {
+        let connection = Connection::open_in_memory().unwrap();
+        connection
+            .query_row("SELECT unixepoch(?1) / 86400", [date], |row| row.get(0))
+            .unwrap_or_default()
+    };
+    let newest = |of: &dyn Fn(&Value) -> bool| {
+        let dates = movements.iter().filter(|one| of(one)).map(date);
+        dates.max().map(days_of)
+    };
+    let mut accounts: Vec<_> = movements.iter().map(|one| &one["account_name"]).collect();
+    accounts.sort_by_key(|name| name.as_str());
+    accounts.dedup();
+    for name in accounts {
+        let its_own = newest(&|one| one["account_name"] == *name);
+        let of_others = newest(&|one| one["account_name"] != *name);
+        let case = match its_own.zip(of_others).map(|(last, others)| others - last) {
+            None => "alone",
+            Some(..=-1) => "ends after the others",
+            Some(0..=6) => "stops less than 7 days before",
+            Some(7..=89) => "stops 7 to 89 days before",
+            Some(90..) => "stops 90 days or more before",
+        };
+        // The name is the type, given by this test.
+        println!(
+            "SP-020: the {} account: {case}",
+            name.as_str().unwrap_or_default()
+        );
+    }
+    println!("SP-020: {} accounts behind", behind.len());
+    for account in behind {
+        let text = |name: &str| account[name].as_str().unwrap_or_default();
+        let (from, last) = (text("in_doubt_from"), text("last_movement_date"));
+        let marked = points
+            .iter()
+            .filter(|point| point["month"].as_str().is_some_and(|month| month >= from))
+            .count();
+        // Days with movements of the other accounts after it stopped, and none
+        // of its own: what the product says is checked apart from it.
+        let is_its_own = |one: &&Value| one["account_id"] == account["account_id"];
+        let holds = movements
+            .iter()
+            .filter(is_its_own)
+            .all(|one| date(one).as_str() <= last)
+            && movements.iter().any(|one| date(one).as_str() > last);
+        assert!(holds, "an account behind did not stop before the others");
+        println!(
+            "SP-020: a {} is behind: {marked} of {} months in doubt, the month where it stops {}",
+            text("account_type"),
+            points.len(),
+            if last.starts_with(from) {
+                "included"
+            } else {
+                "not included"
+            }
         );
     }
 }

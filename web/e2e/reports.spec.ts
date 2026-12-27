@@ -229,7 +229,7 @@ test('S-007/AC-9 to AC-12, SP-013/TC-2: the months compared, a category followed
     ['novembro de 2025 desde 03/11 · sem compras do cartão', '1 400,00 €', '50,00 €', '1 350,00 €'],
   ]);
   // TC-2.
-  await expect(page.getByText('Os movimentos começam em 03/11/2025: o primeiro mês pode não estar completo.')).toBeVisible();
+  await expect(page.getByText(evolution.partial.mark)).toBeVisible();
   await expect(page.getByText(/^1 pagamento do cartão/)).toBeVisible();
   await expect(chart.getByText('Cartão desde 20/02/2026')).toBeVisible();
 

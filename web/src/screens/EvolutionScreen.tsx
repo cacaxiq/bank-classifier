@@ -105,7 +105,7 @@ export function EvolutionScreen() {
       value={chosen?.[end] ?? ''}
       onChange={({ target }) => chooseEnd(end, target.value)}
     >
-      {monthsToChoose(shown?.months ?? []).map((month) => (
+      {monthsToChoose(shown?.months ?? [], chosen).map((month) => (
         <option key={month} value={month}>
           {formatMonth(month)}
         </option>
@@ -197,9 +197,7 @@ export function EvolutionScreen() {
               uncategorized={shown.uncategorized}
               accountId={shown.accountId}
               withData={shown.months}
-              cardsFrom={shown.accounts
-                .filter(({ id, type }) => type === 'credit_card' && (shown.accountId ?? id) === id)
-                .map(({ first_movement_date }) => first_movement_date)}
+              accounts={shown.accounts}
             />
           )}
         </div>

@@ -26,6 +26,8 @@ export type Group = Schemas['Group'];
 export type Evolution = Schemas['Evolution'];
 export type EvolutionPoint = Schemas['EvolutionPoint'];
 export type Category = Schemas['Category'];
+export type CategoryInput = Schemas['CategoryInput'];
+export type CategoryChange = Schemas['CategoryChange'];
 export type CategoryTotal = Schemas['CategoryTotal'];
 export type Correction = Schemas['Correction'];
 export type Rule = Schemas['Rule'];
@@ -38,6 +40,7 @@ export type RuleChange = Schemas['RuleChange'];
 export type RuleOutcome = Schemas['RuleOutcome'];
 export type RuleDirection = Schemas['RuleDirection'];
 export type HeldBack = Schemas['HeldBack'];
+export type LeftByHand = Schemas['LeftByHand'];
 /** A statement file and the account it belongs to. */
 export type Statement = { accountId: string; file: File };
 
@@ -82,7 +85,8 @@ const post = (path: PathWith<'post'>, body: unknown) => sendJson('POST', path, b
 const withId = (path: string, id: string) => path.replace(/\{\w+\}/, encodeURIComponent(id));
 const put = (path: PathWith<'put'>, id: string, body: unknown) => sendJson('PUT', withId(path, id), body);
 const patch = (path: PathWith<'patch'>, id: string, body: unknown) => sendJson('PATCH', withId(path, id), body);
-const remove = (path: PathWith<'delete'>, id: string) => send(withId(path, id), { method: 'DELETE' });
+const remove = (path: PathWith<'delete'>, id: string, query = '') =>
+  send(`${withId(path, id)}${query}`, { method: 'DELETE' });
 /** The browser writes the content type, with the boundary of the parts. */
 const upload = (
   path: PathWith<'post'>,
@@ -154,7 +158,8 @@ async function result<Body>(answer: Promise<Response>): Promise<Body> {
   let body: unknown;
   try {
     response = await answer;
-    body = await response.json();
+    // Done, and nothing to say.
+    body = response.status === 204 ? undefined : await response.json();
   } catch {
     // No answer, or one that is not of the API.
     await askAfterFailure();
@@ -166,15 +171,72 @@ async function result<Body>(answer: Promise<Response>): Promise<Body> {
       await askAfterFailure();
       throw new ApiFailure('unexpected_error');
     }
+    if (code === 'not_found') {
+      void askIfEmptied();
+    }
     throw new ApiFailure(code);
   }
   return body as Body;
 }
 
+const emptiedListeners = new Set<() => void>();
+/** An account was seen in this page, and none was deleted here since. */
+let hadAccounts = false;
+
+/**
+ * Tells when there is no account any more and it was not this page that
+ * deleted it: what it shows is of before. Returns the function that stops
+ * listening.
+ */
+export function onEmptied(listener: () => void): () => void {
+  emptiedListeners.add(listener);
+  return () => emptiedListeners.delete(listener);
+}
+/** After an answer that can mean it: something is not there, or nothing is. */
+async function askIfEmptied(): Promise<void> {
+  if (hadAccounts) {
+    await listAccounts().catch(() => undefined);
+  }
+}
+/** The same page of a list; an empty one can be of a program that was emptied. */
+async function listed<Listed extends { total_count: number }>(answer: Promise<Listed>): Promise<Listed> {
+  const page = await answer;
+  if (page.total_count === 0) {
+    void askIfEmptied();
+  }
+  return page;
+}
+
 /** The person's accounts, by name. */
-export const listAccounts = () => result<Account[]>(get('/accounts'));
+export async function listAccounts(): Promise<Account[]> {
+  const accounts = await result<Account[]>(get('/accounts'));
+  const emptied = hadAccounts && accounts.length === 0;
+  hadAccounts = accounts.length > 0;
+  if (emptied) {
+    emptiedListeners.forEach((tell) => tell());
+  }
+  return accounts;
+}
 
 export const createAccount = (input: AccountInput) => result<Account>(post('/accounts', input));
+
+/** Removes the account with its mapping, its imports and their movements. Answers with how many movements went. */
+export async function deleteAccount(accountId: string): Promise<Schemas['RemovedCount']> {
+  const removed = await result<Schemas['RemovedCount']>(remove('/accounts/{accountId}', accountId));
+  // If it was the last one, the screen that deleted it says so.
+  hadAccounts = false;
+  return removed;
+}
+
+export type StorageLocation = Schemas['StorageLocation'];
+/** The folder of the data, and whether other accounts of the computer can read it. */
+export const getStorageLocation = () => result<StorageLocation>(get('/settings/storage'));
+
+/** Removes everything and brings the starting categories and rules back. */
+export async function deleteAllData(): Promise<void> {
+  await result<void>(post('/data/deletion', { confirmed: true }));
+  hadAccounts = false;
+}
 
 /** How the file is read, with this mapping or the one proposed. Stores nothing. */
 export const previewStatement = (statement: Statement, mapping?: ColumnMapping) =>
@@ -216,7 +278,7 @@ export async function importStatement(
 }
 
 /** One page of the files imported, the newest first. */
-export const listImports = (page: { limit: number; offset: number }) => result<ImportPage>(get('/imports', page));
+export const listImports = (page: { limit: number; offset: number }) => listed(result<ImportPage>(get('/imports', page)));
 
 /** Removes the import and its movements. Answers with how many went. */
 export const deleteImport = (importId: string) =>
@@ -224,6 +286,20 @@ export const deleteImport = (importId: string) =>
 
 /** The categories, with the kind of each one. */
 export const listCategories = () => result<Category[]>(get('/categories'));
+
+/** A new category, without movements or rules. */
+export const createCategory = (input: CategoryInput) => result<Category>(post('/categories', input));
+
+/** Its movements and its rules stay with it. */
+export const changeCategory = (categoryId: string, change: CategoryChange) =>
+  result<Category>(patch('/categories/{categoryId}', categoryId, change));
+
+export type RulesOfDeleted = Schemas['RulesOfDeleted'];
+/** Removes the category; its movements go to the category `moveTo`, and its rules too or away. */
+export const deleteCategory = (categoryId: string, moveTo: string, rules: RulesOfDeleted) =>
+  result<Schemas['CategoryDeletion']>(
+    remove('/categories/{categoryId}', categoryId, `?move_to=${encodeURIComponent(moveTo)}&rules=${rules}`),
+  );
 
 /** `most_repeated`: first the movements whose place appears most often. */
 export type TransactionOrder = Schemas['TransactionOrder'];
@@ -244,7 +320,7 @@ export const listTransactions = (
     group_id?: string;
     order?: TransactionOrder;
   },
-) => result<TransactionPage>(get('/transactions', page));
+) => listed(result<TransactionPage>(get('/transactions', page)));
 
 /** The category chosen by hand. Answers with the rule to offer. */
 export const correctCategory = (transactionId: string, categoryId: string) =>
@@ -256,11 +332,11 @@ export const previewRule = (input: RulePreviewInput) => result<RulePreview>(post
 /** The most the application gives at once. */
 const RULES_AT_ONCE = 200;
 
-/** Every rule, from the oldest to the newest: the order in which they win. */
-export async function listRules(): Promise<Rule[]> {
+/** Every rule, or those of a category, from the oldest to the newest: the order in which they win. */
+export async function listRules(categoryId?: string): Promise<Rule[]> {
   const rules = new Map<string, Rule>();
   for (let offset = 0; ; offset += RULES_AT_ONCE) {
-    const { items, total_count } = await result<RulePage>(get('/rules', { limit: RULES_AT_ONCE, offset }));
+    const { items, total_count } = await result<RulePage>(get('/rules', { limit: RULES_AT_ONCE, offset, category_id: categoryId }));
     items.forEach((rule) => rules.set(rule.id, rule));
     if (items.length === 0 || offset + items.length >= total_count) {
       return [...rules.values()];

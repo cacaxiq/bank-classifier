@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::ops::RangeInclusive;
 
 use bank_classifier_core::categorization::{TransactionLookup, TransactionText};
+use bank_classifier_core::datacontrol::PurgeAccounts;
 use bank_classifier_core::importing::{
     Account, AccountName, AccountReading, AccountRepository, AccountSummary, AccountType,
     ColumnMapping, HeldByImport, Import, ImportPage, ImportRepository, MovementKey, StoredImport,
@@ -162,6 +163,28 @@ impl AccountRepository for UnitOfWork<'_> {
             )
             .map(|_| ())
             .map_err(failure)
+    }
+
+    fn delete(&self, owner: &OwnerId, id: &str) -> Result<Option<u32>, StoreFailure> {
+        if AccountRepository::find_name(self, owner, id)?.is_none() {
+            return Ok(None);
+        }
+        self.remove_copy_before_migration()?;
+        let delete = || -> rusqlite::Result<u32> {
+            let count = self.connection().query_row(
+                "SELECT count(*) FROM transactions WHERE account_id = ?1",
+                [id],
+                |row| row.get(0),
+            )?;
+            // The rest follows by its foreign keys, and what is freed is
+            // overwritten (`secure_delete`).
+            self.connection().execute(
+                "DELETE FROM accounts WHERE id = ?1 AND owner_id = ?2",
+                [id, owner.as_str()],
+            )?;
+            Ok(count)
+        };
+        delete().map(Some).map_err(failure)
     }
 
     fn forget_unused_mappings(&self, owner: &OwnerId) -> Result<(), StoreFailure> {
@@ -421,6 +444,24 @@ impl ImportRepository for UnitOfWork<'_> {
             Ok(count)
         };
         delete().map(Some).map_err(failure)
+    }
+}
+
+impl PurgeAccounts for UnitOfWork<'_> {
+    fn purge(&self, owner: &OwnerId) -> Result<u32, StoreFailure> {
+        self.remove_copy_before_migration()?;
+        let purge = || -> rusqlite::Result<u32> {
+            let count = self.connection().query_row(
+                "SELECT count(*) FROM transactions WHERE owner_id = ?1",
+                [owner.as_str()],
+                |row| row.get(0),
+            )?;
+            // The rest follows by its foreign keys.
+            self.connection()
+                .execute("DELETE FROM accounts WHERE owner_id = ?1", [owner.as_str()])?;
+            Ok(count)
+        };
+        purge().map_err(failure)
     }
 }
 

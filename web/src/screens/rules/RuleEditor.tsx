@@ -29,7 +29,6 @@ export function RuleEditor({
       category={rule && { id: rule.category_id, name: rule.category_name }}
       categories={categories}
       ruleId={rule?.id}
-      decidedCount={rule?.decided_count}
       onSave={(input: RuleInput) => (rule ? changeRule(rule.id, input) : createRule(input))}
       onSaved={onSaved}
       onCancel={onCancel}

@@ -69,6 +69,8 @@ It looks at staged content, changed tracked files, untracked files that are not 
 
 An earlier version refuses a store that a later one has updated (`store_newer_than_program`) and does not touch it. To go back: stop the product, then put `bank-classifier.sqlite.before-migration` in the place of `bank-classifier.sqlite`, both in the data folder. Everything entered since the update is lost, so keep a copy of the newer file first.
 
+**The one time an earlier version is opened on purpose:** `journal_uncertain` right after an update. A version up to 2026-12-27-120b005 that was killed in the middle of a write leaves a journal that a later one cannot tell to be of this store; it refuses and changes nothing. Open the earlier version once, close it, and go on with the new one. So whoever updates keeps the old program until the new one has opened once (guide, section 6). Otherwise, or with `store_damaged`, put back a copy of the **whole** data folder, never one file.
+
 ## Logs and health
 
 JSON lines: on standard output when it is captured (`pipeline.log` of the data folder, replaced at each start); in `bank-classifier.log` of the data folder when the program runs in a window. `GET /api/health` answers `{"status":"ok"}`. No metrics: nothing would read them.

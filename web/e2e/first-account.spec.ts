@@ -38,7 +38,7 @@ test('S-001/AC-1: the first start invites her to create an account, and then lis
   await expect(page).toHaveTitle('Contas · Classificador Bancário');
   const row = page.getByRole('table', { name: 'Contas' }).getByRole('row').nth(1);
   await expect(row.getByRole('rowheader')).toHaveText('Conta à ordem CGD');
-  await expect(row.getByRole('cell')).toHaveText(['Conta à ordem', '0', 'Não']);
+  await expect(row.getByRole('cell')).toHaveText(['Conta à ordem', '0', 'Não', messages.accounts.delete]);
   await expect(page.getByRole('main')).toBeFocused();
   await expectAccessible(page);
 
@@ -62,9 +62,11 @@ test('the first account with the keyboard only, errors included @a11y', async ({
     page.getByRole('link', { name: messages.navigation.entries.import }),
     page.getByRole('link', { name: messages.navigation.entries.report }),
     page.getByRole('link', { name: messages.navigation.entries.evolution }),
+    page.getByRole('link', { name: messages.navigation.entries.categories }),
     page.getByRole('link', { name: messages.navigation.entries.rules }),
     page.getByRole('link', { name: messages.navigation.entries.accounts }),
     page.getByRole('link', { name: messages.navigation.entries.history }),
+    page.getByRole('link', { name: messages.navigation.entries.settings }),
     nameField(page),
     page.getByRole('radio', { name: 'Conta à ordem' }),
     page.getByRole('button', { name: copy.submit }),
@@ -142,7 +144,7 @@ test('both screens, light and dark, 1280 and 320 px @a11y', async ({ page, appli
   expect(created.status()).toBe(201);
   await page.reload();
   await everyLook(messages.accounts.title);
-  await expect(page.getByRole('cell')).toHaveText([messages.accounts.types.credit_card, '0', 'Não']);
+  await expect(page.getByRole('cell')).toHaveText([messages.accounts.types.credit_card, '0', 'Não', messages.accounts.delete]);
 });
 
 test('SP-015/TC-9: the start offers the import once, until there is a movement @a11y', async ({

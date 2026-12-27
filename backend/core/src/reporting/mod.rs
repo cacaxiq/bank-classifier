@@ -1,6 +1,8 @@
 //! Reporting: the list of transactions and the figures calculated from it.
 //! It reads one row per transaction, with its category, and writes nothing.
 
+mod accounts_behind;
+mod before_card;
 mod card_payments;
 mod evolution;
 mod groups;
@@ -9,7 +11,8 @@ mod order;
 mod summary;
 mod transactions;
 
-pub use card_payments::{Card, CardPayment, NamedCard, OlderCardPayments};
+pub use accounts_behind::{Account, AccountBehind};
+pub use card_payments::{CardPayment, NamedCard, OlderCardPayments};
 pub use evolution::{Evolution, EvolutionError, EvolutionPoint, GetEvolution};
 pub use groups::Group;
 pub use months::ListMonthsWithData;
@@ -78,8 +81,8 @@ pub trait CategorizedTransactionReader {
         category_id: &str,
     ) -> Result<Option<CategoryKind>, StoreFailure>;
 
-    /// The credit card accounts, those without movements too.
-    fn cards(&self, owner: &OwnerId) -> Result<Vec<Card>, StoreFailure>;
+    /// Every account, those without movements too.
+    fn accounts(&self, owner: &OwnerId) -> Result<Vec<Account>, StoreFailure>;
 
     /// Every movement in these categories, those of internal transfers only.
     fn card_payments(

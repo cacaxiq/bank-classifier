@@ -4,7 +4,7 @@ See where your money goes. Load the statement you export from your bank; the app
 
 It runs on your own computer. There is no account to create, and your data does not leave the machine.
 
-> **Status: usable, and still growing.** Works today: CSV statements of a checking account and of a credit card, categories with rules that learn from your corrections, the monthly report and its evolution, and undoing a rule or an import. Still to come: your own categories, groups by merchant, deleting everything, and Excel files. Progress is in [`.develop/specs/plan.md`](.develop/specs/plan.md).
+> **Status: usable, and still growing.** Works today: CSV statements of a checking account and of a credit card, categories with rules that learn from your corrections, your own categories, the monthly report and its evolution, undoing a rule or an import, and deleting an account or everything. Still to come: groups by merchant and Excel files. Progress is in [`.develop/specs/plan.md`](.develop/specs/plan.md).
 
 **To use it on Windows or on a Mac, follow the [guide in Portuguese](docs/guia-de-utilizacao.md).** It says where to download the program, how to open it the first time and how to copy your data. It needs a GitHub account.
 

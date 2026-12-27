@@ -9,6 +9,8 @@ import { messages } from '../../messages';
 
 /** Where an import is deleted. */
 const HISTORY_PATH = '/historico';
+/** More equal rows than these are no coincidence. */
+const MOST_BY_CHANCE = 2;
 const { moneyIn, otherAccount, notRemembered } = messages.import;
 
 type Answer = {
@@ -78,7 +80,7 @@ export function useOneAtATime(first: FoundInOtherAccount | undefined, confirmed:
  * Rows of the file are in another account. Nobody knows which of the two is
  * wrong, so the way out of both is given. A warning with its box when the
  * application asks for a confirmation; otherwise she is only told, and that
- * a few equal rows can be a coincidence.
+ * one or two equal rows can be a coincidence.
  */
 export function OtherAccountNote({
   found,
@@ -111,7 +113,7 @@ export function OtherAccountNote({
         <p>
           <FilledText text={found.file_row_count === 1 ? otherAccount.few.only : rows} values={values} />
         </p>
-        <p>{otherAccount.few.chance}</p>
+        {found.row_count <= MOST_BY_CHANCE && <p>{otherAccount.few.chance}</p>}
         <p>
           {otherAccount.few.wrong} {toHistory}
         </p>

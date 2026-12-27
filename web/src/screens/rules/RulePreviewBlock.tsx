@@ -23,7 +23,6 @@ export function RulePreviewBlock({
   categoryName,
   state,
   wording = 'offered',
-  leaving,
   onRetry,
 }: {
   /** The last one read; undefined while the first is on its way. */
@@ -33,8 +32,6 @@ export function RulePreviewBlock({
   /** `asking`: a newer one is on its way. */
   state: 'ready' | 'asking' | 'too-short' | 'no-letters' | 'failed';
   wording?: PreviewWording;
-  /** How many movements stop being decided by the rule that changes, when it is known. */
-  leaving?: number;
   onRetry: () => void;
 }) {
   return (
@@ -56,7 +53,7 @@ export function RulePreviewBlock({
       )}
       {state === 'asking' && !preview && <p className="note">{messages.loading}</p>}
       {(state === 'ready' || state === 'asking') && preview && (
-        <Numbers preview={preview} categoryName={categoryName} wording={wording} leaving={leaving} />
+        <Numbers preview={preview} categoryName={categoryName} wording={wording} />
       )}
     </div>
   );
@@ -66,14 +63,14 @@ function Numbers({
   preview,
   categoryName,
   wording,
-  leaving = 0,
 }: {
   preview: RulePreview;
   categoryName: string | undefined;
   wording: PreviewWording;
-  leaving: number | undefined;
 }) {
   const examples = useId();
+  /** Only of a rule that changes: what it decides now and would not any more. */
+  const leaving = preview.released_count ?? 0;
   const heldBack = heldBackCount(preview.held_back);
   const more = preview.applies_count - preview.examples.reduce((sum, { count }) => sum + count, 0);
   const changed = wording === 'changed';

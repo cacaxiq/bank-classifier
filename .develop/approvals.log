@@ -8,3 +8,5 @@
 2026-12-27T01:19:11Z|foundation|approved|project owner|under the autonomy grant of 2026-12-27: review, security and QA approved
 2026-12-27T10:47:37Z|github-actions|approved|project owner|OQ-3 and ADR 0018 points 1 and 2: build and test for Windows and Mac on GitHub Actions, with actions/checkout, upload-artifact and download-artifact
 2026-12-27T10:51:47Z|github-actions-settings|approved|project owner|The owner says both settings are saved: approval for all external contributors, read-only workflow permissions. Not verifiable from here
+2026-12-27T15:42:22Z|sp-017-tc-12|approved|project owner|The owner downloaded version 2026-12-27-120b005 and ran it on their own computer without problems (their words; system not said)
+2026-12-27T15:45:17Z|autonomy|approved|project owner|the owner, 2026-12-27: go on until the product is ready

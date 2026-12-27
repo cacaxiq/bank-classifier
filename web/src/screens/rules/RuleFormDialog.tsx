@@ -43,27 +43,6 @@ const isGone = (failure: unknown) => failure instanceof ApiFailure && failure.co
 /** How the form starts. `preview` is absent when there are no numbers yet, or they are too old to be shown. */
 export type RuleDraft = { text: string; direction: RuleDirection; preview?: RulePreview };
 
-/** For comparing two texts as the application does: without case, accents, repeated spaces or invisible characters. */
-const plain = (text: string) =>
-  text.normalize('NFD').replace(/[\p{M}\p{Cf}]/gu, '').toUpperCase().replace(/\s+/g, ' ').trim();
-
-/**
- * How many movements leave a rule that changes, when the numbers tell: the
- * preview counts those the changed rule would decide, also the ones it does
- * not decide today. Undefined when some of them can be new to it.
- */
-function leavingCount(
-  before: RulePreview | undefined,
-  now: RulePreview | undefined,
-  decided: number | undefined,
-  narrower: boolean,
-) {
-  if (!before || !now || decided === undefined) {
-    return undefined;
-  }
-  return now.applies_count === 0 ? decided : narrower && before.applies_count === decided ? decided - now.applies_count : undefined;
-}
-
 /** The numbers of the rule as it is written, asked for once typing stops. */
 function usePreview(
   draft: RuleDraft,
@@ -79,8 +58,6 @@ function usePreview(
     failed: false,
   });
   const first = answer.preview === undefined;
-  /** The numbers of the rule as it is. */
-  const [original, setOriginal] = useState(draft.preview);
   const problem = problemOf(text);
   const answered = answer.text === text && answer.direction === direction;
   const gone = useRef(onGone);
@@ -101,9 +78,6 @@ function usePreview(
             return;
           }
           setAnswer({ text, direction, preview, failed: false });
-          if (text === draft.text && direction === draft.direction) {
-            setOriginal(preview);
-          }
         },
         (failure: unknown) => {
           if (!current) {
@@ -121,16 +95,11 @@ function usePreview(
       current = false;
       clearTimeout(timer);
     };
-  }, [text, direction, problem, answered, first, draft.text, draft.direction, ruleId]);
+  }, [text, direction, problem, answered, first, draft.text, ruleId]);
 
   const state = problem ?? (!answered ? 'asking' : answer.failed ? 'failed' : 'ready');
   return {
     preview: answer.preview,
-    original,
-    /** Every movement the text of the numbers matches, the rule as it is matches too. */
-    narrower:
-      plain(answer.text).includes(plain(draft.text)) &&
-      (draft.direction === 'both' || draft.direction === answer.direction),
     state,
     again: () => setAnswer((last) => ({ ...last, text: '', failed: false })),
   } as const;
@@ -158,7 +127,6 @@ export function RuleFormDialog({
   category,
   categories,
   ruleId,
-  decidedCount,
   above,
   onSave,
   onSaved,
@@ -174,8 +142,6 @@ export function RuleFormDialog({
   categories?: readonly Category[];
   /** Of the rule that changes: its numbers are counted at its own age. */
   ruleId?: string;
-  /** How many movements that rule decides today. */
-  decidedCount?: number;
   above?: ReactNode;
   onSave: (rule: RuleInput) => Promise<RuleOutcome>;
   onSaved: (outcome: RuleOutcome) => void;
@@ -193,7 +159,7 @@ export function RuleFormDialog({
   const [categoryError, setCategoryError] = useState<string>();
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
-  const { preview, original, narrower, state, again } = usePreview(draft, text, direction, ruleId, onGone);
+  const { preview, state, again } = usePreview(draft, text, direction, ruleId, onGone);
 
   // Shortening starts at the end of the text.
   useLayoutEffect(() => {
@@ -305,7 +271,6 @@ export function RuleFormDialog({
         categoryName={chosen?.name}
         state={state}
         wording={previewWording}
-        leaving={leavingCount(original, preview, decidedCount, narrower)}
         onRetry={again}
       />
       {failed && (

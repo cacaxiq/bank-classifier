@@ -3,15 +3,16 @@
 
 use std::collections::HashSet;
 
-use super::assignment::{AssignedTransaction, AssignmentRepository, TransactionLookup};
-use super::correction::{category_of_rule, held_back, matched, RuleOutcome, RuleRefused};
+use super::assignment::{AssignmentRepository, TransactionLookup};
+use super::correction::{
+    category_of_rule, decided_by, held_back, matched, RuleOutcome, RuleRefused,
+};
 use super::matching::RuleMatcher;
-use super::reevaluation::{Breakdown, Reevaluation};
+use super::reevaluation::{Breakdown, LeftByHand, Reevaluation};
 use super::rule::{RuleDirection, RuleSummary};
 use super::rule_text::RuleText;
 use super::use_cases::{CategoryRepository, RuleRepository};
 use crate::ports::{CurrentOwner, StoreFailure};
-use crate::shared::OwnerId;
 
 /// Changes a rule, which keeps its age, and evaluates again what it decided
 /// before and what it matches now. Runs in one unit of work.
@@ -70,6 +71,9 @@ impl ChangeRule<'_> {
                 .into_iter()
                 .filter(|transaction| !matched_ids.contains(&transaction.text.transaction_id)),
         );
+        let before = &rules[position];
+        let matched_before = matched(self.transactions, self.assignments, &owner, before)?;
+        let left_by_hand = LeftByHand::of(&matched_before, before, Some(&rule));
         rules[position] = rule.clone();
         let after = Reevaluation::of(&affected, &RuleMatcher::new(rules), &uncategorized);
         self.assignments.replace(&after.assignments)?;
@@ -81,6 +85,7 @@ impl ChangeRule<'_> {
             },
             changed_count: after.changed_count,
             held_back: held_back(&breakdown, &names)?,
+            left_by_hand,
         })
     }
 }
@@ -95,35 +100,36 @@ pub struct DeleteRule<'a> {
     pub current_owner: &'a dyn CurrentOwner,
 }
 
+/// What the deletion of a rule did.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuleDeletion {
+    /// The transactions that are of another category than before.
+    pub changed_count: u32,
+    /// Nothing when there are none.
+    pub left_by_hand: Option<LeftByHand>,
+}
+
 impl DeleteRule<'_> {
-    /// How many transactions are of another category than before; nothing
-    /// when the owner has no such rule.
-    pub fn run(&self, rule_id: &str) -> Result<Option<u32>, StoreFailure> {
+    /// Nothing when the owner has no such rule.
+    pub fn run(&self, rule_id: &str) -> Result<Option<RuleDeletion>, StoreFailure> {
         let owner = self.current_owner.current_owner();
         let mut rules = self.rules.list(&owner)?;
         let Some(position) = rules.iter().position(|rule| rule.id == rule_id) else {
             return Ok(None);
         };
-        rules.remove(position);
+        let deleted = rules.remove(position);
+        let matched = matched(self.transactions, self.assignments, &owner, &deleted)?;
         let uncategorized = self.categories.uncategorized_id(&owner)?;
         let decided = decided_by(self.transactions, self.assignments, &owner, rule_id)?;
         let after = Reevaluation::of(&decided, &RuleMatcher::new(rules), &uncategorized);
         // First: the store keeps no assignment that names a rule it has not.
         self.assignments.replace(&after.assignments)?;
         self.rules.delete(&owner, rule_id)?;
-        Ok(Some(after.changed_count))
+        Ok(Some(RuleDeletion {
+            changed_count: after.changed_count,
+            left_by_hand: LeftByHand::of(&matched, &deleted, None),
+        }))
     }
-}
-
-/// The transactions whose category comes from a rule.
-fn decided_by(
-    transactions: &dyn TransactionLookup,
-    assignments: &dyn AssignmentRepository,
-    owner: &OwnerId,
-    rule_id: &str,
-) -> Result<Vec<AssignedTransaction>, StoreFailure> {
-    let ids = assignments.decided_by(rule_id)?;
-    assignments.current(transactions.find(owner, &ids)?)
 }
 
 #[cfg(test)]
@@ -133,13 +139,15 @@ mod tests {
 
     use time::OffsetDateTime;
 
-    use super::super::assignment::{AssignmentSource, CategoryAssignment, TransactionText};
+    use super::super::assignment::{
+        AssignedTransaction, AssignmentSource, CategoryAssignment, KeptSources, TransactionText,
+    };
     use super::super::category::{Category, CategorySummary};
     use super::super::correction::PreviewRule;
     use super::super::rule::{Rule, RuleOrigin, RulePage};
     use super::super::rule_text::RuleTextInvalid;
     use super::*;
-    use crate::shared::{normalize, Direction, Page};
+    use crate::shared::{normalize, Direction, OwnerId, Page};
 
     const NONE: &str = "none";
 
@@ -199,6 +207,7 @@ mod tests {
             }
             .run(id)
             .unwrap()
+            .map(|deletion| deletion.changed_count)
         }
 
         /// What applies, and what each older rule holds back.
@@ -255,6 +264,18 @@ mod tests {
         fn insert(&self, _: &Category) -> Result<(), StoreFailure> {
             unreachable!()
         }
+        fn update(&self, _: &Category) -> Result<(), StoreFailure> {
+            unreachable!()
+        }
+        fn delete(&self, _: &OwnerId, _: &str) -> Result<(), StoreFailure> {
+            unreachable!()
+        }
+        fn find(&self, _: &OwnerId, _: &str) -> Result<Option<CategorySummary>, StoreFailure> {
+            unreachable!()
+        }
+        fn id_of_name(&self, _: &OwnerId, _: &str) -> Result<Option<String>, StoreFailure> {
+            unreachable!()
+        }
         fn uncategorized_id(&self, _: &OwnerId) -> Result<String, StoreFailure> {
             Ok(NONE.into())
         }
@@ -284,6 +305,9 @@ mod tests {
             assert!(self.decided_by(id).unwrap().is_empty());
             self.rules.borrow_mut().retain(|rule| rule.id != id);
             Ok(())
+        }
+        fn move_all(&self, _: &OwnerId, _: &str, _: &str) -> Result<u32, StoreFailure> {
+            unreachable!()
         }
         fn page(&self, _: &OwnerId, _: Option<&str>, _: Page) -> Result<RulePage, StoreFailure> {
             unreachable!()
@@ -347,6 +371,9 @@ mod tests {
             let assigned = self.assigned.borrow();
             let found = assigned.values().filter(|one| names(one));
             Ok(found.map(|one| one.transaction_id.clone()).collect())
+        }
+        fn move_all(&self, _: &str, _: &str, _: KeptSources) -> Result<u32, StoreFailure> {
+            unreachable!()
         }
     }
 
@@ -453,6 +480,30 @@ mod tests {
             assert_eq!(memory.category(description), category, "{description}");
         }
         assert_eq!(memory.rules.borrow().len(), 2);
+    }
+
+    // SP-008, Behavior 5: a text that an earlier version kept matches nothing.
+    #[test]
+    fn a_rule_of_invisible_characters_leaves_nothing_behind() {
+        for (text, left) in [("\u{3164}\u{3164}\u{3164}", None), ("loja", Some(1))] {
+            let memory = Memory::new(&[(text, "a", Both)], &["LOJA"]);
+            let by_hand = CategoryAssignment {
+                transaction_id: "LOJA".into(),
+                category_id: "a".into(),
+                source: AssignmentSource::Manual,
+            };
+            memory.replace(&[by_hand]).unwrap();
+            let delete = DeleteRule {
+                categories: &memory,
+                rules: &memory,
+                transactions: &memory,
+                assignments: &memory,
+                current_owner: &memory,
+            };
+            let deletion = delete.run("rule 1").unwrap().unwrap();
+            let told = deletion.left_by_hand.map(|left| left.transaction_count);
+            assert_eq!(told, left, "{text:?}");
+        }
     }
 
     // SP-010, Behavior 2

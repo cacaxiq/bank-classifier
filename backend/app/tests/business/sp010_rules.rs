@@ -11,12 +11,12 @@ use crate::sp006_contract::{RULES, RULE_PREVIEW};
 use crate::sp006_rules::{state, Teaching, FUEL, LEISURE, UNCATEGORIZED};
 use crate::sp010_contract::{rule_address, NOBODY};
 
-const GROCERIES: &str = "Supermercado";
-const HEALTH: &str = "Saúde";
+pub const GROCERIES: &str = "Supermercado";
+pub const HEALTH: &str = "Saúde";
 
 impl Teaching {
     /// Every rule, page after page.
-    async fn rules(&self) -> Vec<Value> {
+    pub async fn rules(&self) -> Vec<Value> {
         let mut rules = Vec::new();
         loop {
             let address = format!("{RULES}?limit=20&offset={}", rules.len());
@@ -30,24 +30,24 @@ impl Teaching {
         }
     }
 
-    async fn rule(&self, id: &str) -> Value {
+    pub async fn rule(&self, id: &str) -> Value {
         let mut rules = self.rules().await.into_iter();
         rules.find(|rule| rule["id"] == id).unwrap()
     }
 
-    async fn change(&self, id: &str, change: &Value) -> Value {
+    pub async fn change(&self, id: &str, change: &Value) -> Value {
         let answer = self.app.running.patch(&rule_address(id), change).await;
         answer.assert_status_ok();
         body(&answer)
     }
 
-    async fn delete_rule(&self, id: &str) -> Value {
+    pub async fn delete_rule(&self, id: &str) -> Value {
         let answer = self.app.running.delete(&rule_address(id)).await;
         answer.assert_status_ok();
         body(&answer)
     }
 
-    async fn preview_change(&self, id: &str, text: &str, direction: &str) -> Value {
+    pub async fn preview_change(&self, id: &str, text: &str, direction: &str) -> Value {
         let input = json!({ "text": text, "direction": direction, "rule_id": id });
         let answer = self.app.running.post(RULE_PREVIEW, &input).await;
         answer.assert_status_ok();
@@ -55,12 +55,12 @@ impl Teaching {
     }
 
     /// Teaches a rule for both directions; its id.
-    async fn taught(&self, text: &str, category: &str) -> String {
+    pub async fn taught(&self, text: &str, category: &str) -> String {
         let outcome = self.teach(text, "both", category).await;
         outcome["rule"]["id"].as_str().unwrap().to_string()
     }
 
-    async fn assert_states(&self, expected: &[(&str, &str, &str)]) {
+    pub async fn assert_states(&self, expected: &[(&str, &str, &str)]) {
         for (description, category, source) in expected {
             let found = self.state(description).await;
             assert_eq!(found, state(category, source), "{description}");
@@ -68,7 +68,7 @@ impl Teaching {
     }
 
     /// What the interface can see, but for the order.
-    async fn seen(&self) -> (Vec<Value>, Value) {
+    pub async fn seen(&self) -> (Vec<Value>, Value) {
         let page = self.get(&format!("{TRANSACTIONS}?limit=200")).await;
         (self.rules().await, page)
     }

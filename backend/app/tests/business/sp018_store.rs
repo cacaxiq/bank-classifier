@@ -9,9 +9,9 @@ use std::path::Path;
 use rusqlite::Connection;
 use serde_json::Value;
 
-use crate::process::{data_folder, logged, RunningProcess};
+use crate::process::{command, data_folder, logged, output_within, RunningProcess};
 use crate::sp010_contract::import_address;
-use crate::sp015_store::{COPY, STORE};
+use crate::sp015_store::{is_same_data, COPY, LIMIT, STORE};
 use crate::sp016_private::{file, found};
 
 const PARTIAL_COPY: &str = "bank-classifier.sqlite.before-migration.partial";
@@ -74,7 +74,7 @@ fn sp018_tc6_deleted_movements_after_the_end_are_gone_after_a_start() {
         let kept = rows(folder.path());
         assert_eq!((kept.0.len(), kept.1.as_str()), (700, "ok"));
         assert_eq!(start_and_stop(folder.path()), [Value::Null; 0]);
-        assert!(fs::read(&store).unwrap() == whole, "a whole store changed");
+        assert!(is_same_data(&store, &whole), "a whole store changed");
 
         let mut longer = whole.clone();
         longer.extend(&before[whole.len()..]);
@@ -84,24 +84,24 @@ fn sp018_tc6_deleted_movements_after_the_end_are_gone_after_a_start() {
         assert!(found(folder.path(), "MARCADOR") > 0);
         assert_eq!(start_and_stop(folder.path()), [Value::Null; 0]);
         assert_eq!(found(folder.path(), "MARCADOR"), 0);
-        assert!(fs::read(&store).unwrap() == whole);
+        assert!(is_same_data(&store, &whole));
         assert_eq!(rows(folder.path()), kept);
     }
 }
 
 // SP-018, Behavior 4: a store that says it is smaller than it is keeps every
-// byte, the log says that something is wrong and the product starts.
+// byte. Since SP-014 (Behavior 6) it is not opened either: it is damaged.
 #[test]
-fn sp018_a_store_in_doubt_is_not_cut_and_the_start_goes_on() {
+fn sp018_a_store_in_doubt_is_not_cut() {
     let (folder, _) = with_a_deletion(30);
     let store = folder.path().join(STORE);
     let mut damaged = fs::read(&store).unwrap();
     let pages = u32::from_be_bytes(damaged[28..32].try_into().unwrap());
     damaged[28..32].copy_from_slice(&(pages - 1).to_be_bytes());
     fs::write(&store, &damaged).unwrap();
-    let warnings = start_and_stop(folder.path());
-    assert_eq!(warnings.len(), 1);
-    assert_eq!(warnings[0]["cause"], "store_unavailable");
+    let output = output_within(command(folder.path()).spawn().unwrap(), LIMIT);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(logged(&output.stdout)[0]["cause"], "store_damaged");
     assert!(fs::read(&store).unwrap() == damaged);
 }
 

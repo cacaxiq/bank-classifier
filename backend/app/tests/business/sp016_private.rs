@@ -25,7 +25,7 @@ use crate::sp002_store::allow_writing_before_the_commit;
 use crate::sp003_import::mapping_shown;
 use crate::sp006_contract::{category_of, RULES};
 use crate::sp010_contract::import_address;
-use crate::sp015_store::{JOURNAL, LIMIT, STORE};
+use crate::sp015_store::{is_same_data, JOURNAL, LIMIT, STORE};
 
 /// The name `RunningProcess` gives every file it sends.
 const FILE_NAME: &str = "segredo-do-nome.csv";
@@ -275,7 +275,7 @@ fn sp016_a_deletion_killed_in_the_middle_is_undone_by_the_next_start() {
         .status
         .success());
     assert!(!journal.exists());
-    assert!(std::fs::read(&store).unwrap() == before, "as it was");
+    assert!(is_same_data(&store, &before), "as it was");
     delete_the_marked(folder.path());
 }
 
@@ -331,7 +331,7 @@ fn sp016_a_large_deletion_killed_half_way_is_undone_by_the_next_start() {
             // Already undone when the process was gone.
             let process = RunningProcess::start(folder.path());
             assert!(process.stop("INT").status.success());
-            assert!(std::fs::read(&store).unwrap() == whole, "as it was");
+            assert!(is_same_data(&store, &whole), "as it was");
         }
         is_half
     });
@@ -344,6 +344,6 @@ fn sp016_a_large_deletion_killed_half_way_is_undone_by_the_next_start() {
     assert_eq!(history["total_count"], 2);
     assert_eq!(page["total_count"], KEPT + DELETED);
     assert!(!journal.exists());
-    assert!(std::fs::read(&store).unwrap() == whole, "as it was");
+    assert!(is_same_data(&store, &whole), "as it was");
     delete_the_marked(folder.path());
 }

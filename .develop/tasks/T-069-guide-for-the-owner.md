@@ -4,7 +4,7 @@ title: Guide for the owner
 spec: SP-017
 story:
 owner: infra
-status: in-review       # pending | in-progress | in-review | in-qa | done | blocked
+status: done
 depends_on: [T-068]
 date: 2026-12-27
 ---

@@ -135,6 +135,24 @@ export const undoViews = {
   'rules-many': { path: '/regras', view: <Rules rules={MANY} /> },
   'rules-none': { path: '/regras', view: <Rules rules={[]} /> },
   'rules-held-back': { path: '/regras', view: <Rules rules={RULES} heldBack={HELD} /> },
+  'rules-left': {
+    path: '/regras',
+    view: (
+      <Rules
+        rules={RULES}
+        left={{
+          transaction_count: 14,
+          examples: [
+            { description: 'COMPRA 4821 GINASIO INVENTADO', count: 4 },
+            { description: `COMPRA 1234 GINASIO INVENTADO COM UM NOME MUITO COMPRIDO ${'E_SEM_QUEBRAS_'.repeat(6)}`, count: 2 },
+            { description: 'DD GINASIO INVENTADO MENSALIDADE', count: 1 },
+            { description: 'PAG 9876 GINASIO INVENTADO LOJA', count: 1 },
+            { description: 'REEMBOLSO GINASIO INVENTADO', count: 1 },
+          ],
+        }}
+      />
+    ),
+  },
   'rules-refused': { path: '/regras', view: <Rules rules={RULES} mode="failing" /> },
   'rules-loading': { path: '/regras', view: <Rules mode="loading" /> },
   'rules-failed': { path: '/regras', view: <Rules mode="failed" /> },

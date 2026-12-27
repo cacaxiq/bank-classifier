@@ -8,6 +8,7 @@ use serde_json::{json, Value};
 use crate::sp003_import::{body, mapping_shown, Importing};
 use crate::sp003_upload::new_account_of;
 use crate::sp004_contract::SUMMARY;
+use crate::sp020_contract::{category_address, CATEGORIES};
 
 const BILL: &str = "VIS PAGAMENTO CARTAO DE CREDITO";
 const RECEIVED: &str = "PAGAMENTO CARTAO DE CREDITO";
@@ -205,4 +206,33 @@ async fn sp019_a_rule_of_her_own_does_not_make_a_category_of_card_payments() {
         )
         .unwrap();
     assert_eq!(all.told("").await, Value::Null);
+}
+
+// SP-008/TC-3 and Behavior 6: a new name changes nothing; another kind does
+// what its confirmation says.
+#[tokio::test]
+async fn sp008_tc3_a_renamed_category_of_card_payments_keeps_the_note() {
+    let all = Accounts::start(&[("15-12-2025", 20_000), ("15-11-2025", 10_000)], &[]).await;
+    let running = &all.app.running;
+    let before = all.told("").await;
+    assert_eq!(before["transaction_count"], 2);
+    assert_eq!(before["total_cents"], 30_000);
+    let categories = body(&running.get(CATEGORIES).await);
+    let mut categories = categories.as_array().unwrap().iter();
+    let name = "Pagamento do cartão de crédito";
+    let category = categories.find(|one| one["name"] == name).unwrap();
+    let address = category_address(category["id"].as_str().unwrap());
+    let change = async |change: Value| {
+        let changed = running.patch(&address, &change).await;
+        changed.assert_status_ok();
+    };
+    change(json!({ "name": "Fatura" })).await;
+    assert_eq!(all.told("").await, before);
+    change(json!({ "kind": "spending" })).await;
+    assert_eq!(all.told("").await, Value::Null);
+    let summary = body(&running.get(SUMMARY).await);
+    // The bills count now, beside the two purchases.
+    assert_eq!(summary["spending_cents"], 32_000);
+    change(json!({ "kind": "internal_transfer" })).await;
+    assert_eq!(all.told("").await, before);
 }

@@ -72,6 +72,28 @@ fn sp015_tc7_a_damaged_store_is_explained_and_left_as_it_is() {
     assert!(fs::read(&store).unwrap() == damaged);
 }
 
+// SP-014/TC-3
+#[test]
+fn sp014_tc3_a_store_damaged_in_the_middle_is_explained() {
+    let folder = used_folder(ACCOUNT);
+    let store = folder.path().join(STORE);
+    let mut damaged = fs::read(&store).unwrap();
+    let length = damaged.len();
+    damaged[length * 4 / 10..length * 8 / 10].fill(b'x');
+    fs::write(&store, &damaged).unwrap();
+    assert_eq!(
+        explained(folder.path(), "store_damaged", |_| {}),
+        format!(
+            "Os seus dados estão danificados e a aplicação não os abriu. Nada foi alterado. \
+             Mude o nome da pasta indicada em baixo, para a guardar, e ponha no lugar dela a sua \
+             cópia de segurança da pasta, com o nome que ela tinha. Se não tem uma cópia, mude o \
+             nome da pasta na mesma: a aplicação volta a abrir, sem dados.{}",
+            folder_line(folder.path())
+        )
+    );
+    assert!(fs::read(&store).unwrap() == damaged);
+}
+
 // SP-015/TC-7
 #[test]
 fn sp015_tc7_a_store_that_cannot_be_updated_is_explained() {

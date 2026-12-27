@@ -403,6 +403,45 @@ test('after the undo the movement corrected can go back too; it can fail, and it
   expect(other.onGone).toHaveBeenCalledTimes(1);
 });
 
+const LEFT_OF = 'COMPRA 4821 GINASIO FITUP PORTO';
+test.each([
+  ['only the movement corrected', { transaction_count: 1, examples: [{ description: LEFT_OF, count: 1 }] }, undefined, undefined],
+  [
+    'the movement corrected and one more like it',
+    { transaction_count: 2, examples: [{ description: LEFT_OF, count: 2 }] },
+    'Mais 1 movimento que escolheu à mão continua em «Lazer e cultura».',
+    [LEFT_OF],
+  ],
+  [
+    'others, and the movement corrected among those not named',
+    { transaction_count: 9, examples: ['A', 'B', 'C', 'D', 'E'].map((description) => ({ description, count: 1 })) },
+    'Mais 8 movimentos que escolheu à mão continuam em «Lazer e cultura».',
+    ['A', 'B', 'C', 'D', 'E', 'E mais 3.'],
+  ],
+])('SP-008/TC-2: undoing at once does not say the same movement twice: %s', async (_what, left_by_hand, said, listed) => {
+  const { text } = undoable(() => json(200, { changed_count: 3, left_by_hand }));
+  await userEvent.click(named('Anular regra'));
+  const about = () => text().filter((one) => one!.includes('que escolheu à mão'));
+  const items = () => screen.queryAllByRole('listitem').map(({ textContent }) => textContent);
+  const expected = said === undefined ? [] : [`${said} Ver os movimentos de «Lazer e cultura»`];
+  expect(text()[1]).toContain('O movimento que corrigiu, «COMPRA 4821 GINASIO FITUP PORTO», mantém');
+  expect(about()).toEqual(expected);
+  expect(items()).toEqual(listed ?? []);
+  // Giving that one back does not take the others out of sight.
+  await userEvent.click(named('Devolver o movimento'));
+  expect(text()[0]).toBe('O movimento «COMPRA 4821 GINASIO FITUP PORTO» voltou a «Por categorizar».');
+  expect(about()).toEqual(expected);
+});
+
+test('SP-008/TC-2: the movement corrected has another category by now: those that stay are all said', async () => {
+  const { text } = undoable(
+    () => json(200, { changed_count: 0, left_by_hand: { transaction_count: 1, examples: [{ description: 'OUTRO GINASIO', count: 1 }] } }),
+    { corrected: { description: LEFT_OF, category_name: 'Saúde', category_kind: 'spending' } },
+  );
+  await userEvent.click(named('Anular regra'));
+  expect(text().at(-1)).toContain('1 movimento que escolheu à mão continua em «Lazer e cultura».');
+});
+
 test('once she has corrected another movement, the message only says which rule it is about', () => {
   const { text } = undoable(() => json(200, { changed_count: 1 }), { earlier: true });
   expect(text()).toEqual(['Regra criada antes: «GINASIO» → Lazer e cultura.']);

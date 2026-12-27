@@ -5,6 +5,9 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 
+#[cfg(unix)]
+const OWNER_ONLY_FOLDER: u32 = 0o700;
+
 /// Creates the folder for the owner only. An existing folder is left as it
 /// is: it may be one the person chose.
 pub fn create_owner_only_folder(folder: &Path) -> io::Result<()> {
@@ -19,9 +22,24 @@ pub fn create_owner_only_folder(folder: &Path) -> io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::DirBuilderExt;
-        builder.mode(0o700);
+        builder.mode(OWNER_ONLY_FOLDER);
     }
     builder.create(folder)
+}
+
+/// Gives the folder back the permissions it is created with, when other
+/// accounts can read or write in it. A link is left as it is: what it leads to
+/// is not the folder of the product. Nothing is done on a system without such
+/// permissions.
+pub fn take_back_folder(folder: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    if fs::symlink_metadata(folder)?.is_dir() && open_to_others(folder)? {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(folder, fs::Permissions::from_mode(OWNER_ONLY_FOLDER))?;
+    }
+    #[cfg(not(unix))]
+    let _ = folder;
+    Ok(())
 }
 
 /// Whether other accounts can read **or** write in the folder. Always `false`
@@ -42,13 +60,15 @@ pub fn open_to_others(folder: &Path) -> io::Result<bool> {
 }
 
 /// Takes an existing file back from other accounts. Nothing is done when there
-/// is no such file, or on a system without such permissions.
+/// is no such file, or on a system without such permissions. Nor through a
+/// link, which another account can have left while the folder was open: what it
+/// leads to is not a file of the product (C25).
 pub fn make_owner_only(file: &Path) -> io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         const OWNER_ONLY: u32 = 0o600;
-        let metadata = match fs::metadata(file) {
+        let metadata = match fs::symlink_metadata(file) {
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
             metadata => metadata?,
         };

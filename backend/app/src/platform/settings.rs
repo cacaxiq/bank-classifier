@@ -52,6 +52,9 @@ pub struct Settings {
     /// chooses one at random.
     pub port: Option<u16>,
     pub data_dir: PathBuf,
+    /// Nobody chose the data folder: it is the one of the operating system,
+    /// which the product keeps for its owner (SP-014, Behavior 7).
+    pub is_default_folder: bool,
     pub statement_limits: StatementLimits,
 }
 
@@ -114,7 +117,9 @@ impl Settings {
         let port = lookup(PORT_VARIABLE)
             .map(|text| parse_port(&text))
             .transpose()?;
-        let data_dir = match lookup(DATA_DIR_VARIABLE) {
+        let chosen = lookup(DATA_DIR_VARIABLE);
+        let is_default_folder = chosen.is_none();
+        let data_dir = match chosen {
             Some(text) if text.trim().is_empty() => return Err(SettingsError::SettingInvalid),
             Some(text) => PathBuf::from(text),
             None => default_data_dir(platform, &lookup).ok_or(SettingsError::SettingInvalid)?,
@@ -125,6 +130,7 @@ impl Settings {
         Ok(Settings {
             port,
             data_dir,
+            is_default_folder,
             statement_limits: StatementLimits::default(),
         })
     }

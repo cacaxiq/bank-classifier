@@ -77,7 +77,7 @@ const cardPurchasesOf = (accounts: readonly Account[]) =>
   accounts.some(({ type, transaction_count }) => type === 'credit_card' && transaction_count > 0) ? 'there' : 'missing';
 
 /** Something she did in a row that was not done. */
-type Refusal = 'notSaved' | 'notOffered' | 'gone';
+type Refusal = 'notSaved' | 'notOffered' | 'gone' | 'categoryGone';
 /** The rule just created, and the movement it began with. */
 type Created = {
   outcome: RuleOutcome;
@@ -227,8 +227,15 @@ export function TransactionsScreen() {
       }
     } catch (failure) {
       if (failure instanceof ApiFailure && failure.code === 'not_found') {
-        setRefused('gone');
-        readAgain();
+        // The movement or the category: only the categories can tell.
+        const known = await listCategories().catch(() => undefined);
+        if (known && !known.some((category) => category.id === chosen)) {
+          categories.update(() => known);
+          setRefused('categoryGone');
+        } else {
+          setRefused('gone');
+          readAgain();
+        }
       } else {
         setRefused(chosen === before ? 'notOffered' : 'notSaved');
       }
@@ -320,7 +327,7 @@ export function TransactionsScreen() {
             (refused || created || takenBack) && (
               <>
                 {refused && (
-                  <Message kind={refused === 'gone' ? 'warning' : 'danger'} onClose={() => setRefused(undefined)}>
+                  <Message kind={refused === 'gone' || refused === 'categoryGone' ? 'warning' : 'danger'} onClose={() => setRefused(undefined)}>
                     <p>{copy.category[refused]}</p>
                   </Message>
                 )}

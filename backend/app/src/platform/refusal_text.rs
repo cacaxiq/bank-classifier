@@ -51,8 +51,23 @@ pub fn refusal_text(cause: Cause, settings: Option<&Settings>) -> String {
             "O Classificador Bancário não conseguiu abrir os seus dados. O ficheiro pode estar \
              danificado ou a ser usado por outro programa, ou o disco pode estar cheio. O \
              ficheiro não foi apagado. Feche os outros programas, confirme que há espaço no \
-             disco e tente de novo. Se continuar, guarde uma cópia do ficheiro \
-             bank-classifier.sqlite e substitua-o por uma cópia de segurança sua.",
+             disco e tente de novo. Se continuar, mude o nome da pasta indicada em baixo, para a \
+             guardar, e ponha no lugar dela a sua cópia de segurança da pasta, com o nome que ela \
+             tinha.",
+        ),
+        Cause::StoreDamaged => with_folder(
+            "Os seus dados estão danificados e a aplicação não os abriu. Nada foi alterado. \
+             Mude o nome da pasta indicada em baixo, para a guardar, e ponha no lugar dela a sua \
+             cópia de segurança da pasta, com o nome que ela tinha. Se não tem uma cópia, mude o \
+             nome da pasta na mesma: a aplicação volta a abrir, sem dados.",
+        ),
+        Cause::JournalUncertain => with_folder(
+            "A aplicação fechou a meio de uma gravação e não consegue saber se o que ficou por \
+             acabar é destes dados. Não os abriu e nada foi alterado. Se acabou de instalar esta \
+             versão e não mexeu na pasta, abra uma vez a versão anterior, que acaba a gravação, e \
+             depois esta. Se não, mude o nome da pasta indicada em baixo, para a guardar, e ponha \
+             no lugar dela a sua cópia de segurança da pasta, com o nome que ela tinha. Se não tem \
+             uma cópia, não apague nada e peça ajuda, com o código abaixo.",
         ),
         Cause::MigrationFailed => alone(
             "Não foi possível atualizar os seus dados para esta versão. Ficaram como estavam \
@@ -102,6 +117,7 @@ pub fn refusal_text(cause: Cause, settings: Option<&Settings>) -> String {
         | Cause::NotFound
         | Cause::DataFolderReadableByOthers
         | Cause::StoreReadableByOthers
+        | Cause::JournalNotNeeded
         | Cause::StopDeadlineReached
         | Cause::HandlerPanicked
         | Cause::BodyUnreadable
@@ -109,6 +125,7 @@ pub fn refusal_text(cause: Cause, settings: Option<&Settings>) -> String {
         | Cause::ValidationFailed
         | Cause::RuleTextTooShort
         | Cause::CategoryUnknown
+        | Cause::CategoryProtected
         | Cause::FileTooLarge
         | Cause::ContentTypeNotMultipart
         | Cause::PartMissing
@@ -161,6 +178,7 @@ mod tests {
         Settings {
             port,
             data_dir: data_dir.to_path_buf(),
+            is_default_folder: false,
             statement_limits: StatementLimits::default(),
         }
     }
@@ -176,6 +194,17 @@ mod tests {
             (Cause::StoreUnavailable, OPEN, true),
             (Cause::StoreFailed, OPEN, true),
             (Cause::StoreConstraintFailed, OPEN, true),
+            (
+                Cause::StoreDamaged,
+                "Os seus dados estão danificados e a aplicação não os abriu. Nada foi alterado.",
+                true,
+            ),
+            (
+                Cause::JournalUncertain,
+                "A aplicação fechou a meio de uma gravação e não consegue saber se o que ficou \
+                 por acabar é destes dados. Não os abriu e nada foi alterado.",
+                true,
+            ),
             (
                 Cause::MigrationFailed,
                 "Não foi possível atualizar os seus dados para esta versão. Ficaram como \

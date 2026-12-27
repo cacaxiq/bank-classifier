@@ -4,23 +4,13 @@
 
 use time::{Date, Duration};
 
-use super::{CategorizedTransactionReader, SummaryFilter};
-use crate::categorization::CardPaymentCategories;
-use crate::ports::StoreFailure;
-use crate::shared::{Money, Month, OwnerId};
+use super::accounts_behind::Account;
+use super::SummaryFilter;
+use crate::shared::{Money, Month};
 
 /// The two sides of a payment are booked on different days: up to 13 apart in
 /// the files seen (SP-011, Behavior 4).
 const DAYS_APART: i64 = 15;
-
-/// A credit card account.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Card {
-    pub account_id: String,
-    pub account_name: String,
-    /// Of the first and of the last movement; nothing when it has none.
-    pub movement_dates: Option<(Date, Date)>,
-}
 
 /// A movement in a category of the payments of a card.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,39 +38,23 @@ pub struct OlderCardPayments {
     pub total: Money,
 }
 
-/// Those of the current period and account (SP-019, Behavior 6). The
-/// categories are told by Categorization: Reporting knows no rule.
-pub(super) fn older_card_payments(
-    transactions: &dyn CategorizedTransactionReader,
-    categories: &dyn CardPaymentCategories,
-    owner: &OwnerId,
-    filter: &SummaryFilter,
-) -> Result<Option<OlderCardPayments>, StoreFailure> {
-    let cards = transactions.cards(owner)?;
-    if cards.iter().all(|card| card.movement_dates.is_none()) {
-        return Ok(None);
-    }
-    let payments =
-        transactions.card_payments(owner, &categories.card_payment_categories(owner)?)?;
-    Ok(OlderCardPayments::of(&cards, &payments, filter))
-}
-
 impl OlderCardPayments {
-    /// Of `payments`, all of them whatever the filter, those that left a
-    /// checking account, have no other side on any card and are old enough not
-    /// to have it in a statement still to come. Nothing when there are none in
-    /// the filter, or no card has movements.
-    fn of(cards: &[Card], payments: &[CardPayment], filter: &SummaryFilter) -> Option<Self> {
+    /// Those of the current period and account (SP-019, Behavior 6). `unpaired`
+    /// has the payments `without_other_side`, all of them whatever the filter;
+    /// told are the ones old enough not to have it in a statement still to
+    /// come. Nothing when there are none in the filter, or no card has
+    /// movements.
+    pub(super) fn of(
+        cards: &[&Account],
+        unpaired: &[&CardPayment],
+        filter: &SummaryFilter,
+    ) -> Option<Self> {
         let dates = || cards.iter().filter_map(|card| card.movement_dates);
         let latest_first = dates().map(|(first, _)| first).max()?;
-        let latest_last = dates().map(|(_, last)| last).max()?;
-        let is_due = |payment: &&CardPayment| {
-            let date = payment.movement_date;
-            date < latest_first || latest_last - date >= Duration::days(DAYS_APART)
-        };
-        let missing: Vec<_> = without_other_side(payments)
-            .into_iter()
-            .filter(is_due)
+        let is_due = is_due(cards);
+        let missing: Vec<_> = unpaired
+            .iter()
+            .filter(|payment| is_due(&payment.movement_date))
             .collect();
         // One card, with movements, and nothing that it should have answered.
         let card = match cards {
@@ -98,7 +72,7 @@ impl OlderCardPayments {
             _ => None,
         };
 
-        let is_asked = |payment: &&CardPayment| {
+        let is_asked = |payment: &&&CardPayment| {
             let month = Month::of(payment.movement_date);
             let is_of = |id: &str| {
                 id == payment.account_id || cards.iter().any(|card| card.account_id == id)
@@ -120,10 +94,22 @@ impl OlderCardPayments {
     }
 }
 
+/// Whether the other side of a payment of this day should already be here, and
+/// is not in a statement still to come.
+pub(super) fn is_due(cards: &[&Account]) -> impl Fn(&Date) -> bool {
+    let dates = || cards.iter().filter_map(|card| card.movement_dates);
+    let latest_first = dates().map(|(first, _)| first).max();
+    let latest_last = dates().map(|(_, last)| last).max();
+    move |date| {
+        latest_first.is_some_and(|first| *date < first)
+            || latest_last.is_some_and(|last| last - *date >= Duration::days(DAYS_APART))
+    }
+}
+
 /// The payments made from checking accounts that no movement of a card
 /// answers. Each one there answers a single payment: the first one after it,
 /// as the files seen have them, or else the last one before it.
-fn without_other_side(payments: &[CardPayment]) -> Vec<&CardPayment> {
+pub(super) fn without_other_side(payments: &[CardPayment]) -> Vec<&CardPayment> {
     let mut made: Vec<_> = payments
         .iter()
         .filter(|payment| !payment.is_on_card && payment.amount.cents() < 0)
@@ -168,6 +154,7 @@ mod tests {
     use time::Month as CalendarMonth;
 
     use super::*;
+    use crate::importing::AccountType;
 
     fn march(day: u8) -> Date {
         Date::from_calendar_date(2026, CalendarMonth::March, day).unwrap()
@@ -213,13 +200,24 @@ mod tests {
     }
 
     /// The days of March of the first and the last movement of each card.
-    fn cards(days: &[Option<(u8, u8)>]) -> Vec<Card> {
-        let card = |(position, days): (usize, &Option<(u8, u8)>)| Card {
+    fn cards(days: &[Option<(u8, u8)>]) -> Vec<Account> {
+        let card = |(position, days): (usize, &Option<(u8, u8)>)| Account {
             account_id: format!("card {position}"),
             account_name: format!("Card {position}"),
+            account_type: AccountType::CreditCard,
             movement_dates: days.map(|(first, last)| (march(first), march(last))),
+            last_imported_on: None,
         };
         days.iter().enumerate().map(card).collect()
+    }
+
+    fn told(
+        cards: &[Account],
+        payments: &[CardPayment],
+        filter: &SummaryFilter,
+    ) -> Option<OlderCardPayments> {
+        let cards: Vec<_> = cards.iter().collect();
+        OlderCardPayments::of(&cards, &without_other_side(payments), filter)
     }
 
     // SP-019, Behavior 6
@@ -253,17 +251,17 @@ mod tests {
         for (days, made, expected) in cases {
             let payments: Vec<_> = made.iter().map(|day| paid(*day)).collect();
             let everything = SummaryFilter::default();
-            let told = OlderCardPayments::of(&cards(days), &payments, &everything);
-            if let Some(told) = &told {
-                assert_eq!(told.total.cents(), 5 * i64::from(told.transaction_count));
+            let found = told(&cards(days), &payments, &everything);
+            if let Some(found) = &found {
+                assert_eq!(found.total.cents(), 5 * i64::from(found.transaction_count));
             }
-            let told = told.map(|told| (told.transaction_count, told.card.is_some()));
-            assert_eq!(told, expected, "{days:?} {made:?}");
+            let found = found.map(|found| (found.transaction_count, found.card.is_some()));
+            assert_eq!(found, expected, "{days:?} {made:?}");
         }
         // The card ends before the first movement of the other one.
         let apart = cards(&[Some((1, 2)), Some((20, 21))]);
-        let told = OlderCardPayments::of(&apart, &[paid(19)], &SummaryFilter::default());
-        assert_eq!(told.unwrap().transaction_count, 1);
+        let found = told(&apart, &[paid(19)], &SummaryFilter::default());
+        assert_eq!(found.unwrap().transaction_count, 1);
     }
 
     #[test]
@@ -275,8 +273,8 @@ mod tests {
         };
         let cards = cards(&[Some((10, 31))]);
         let count = |account: &str| {
-            let told = OlderCardPayments::of(&cards, &payments, &filter(account))?;
-            Some((told.transaction_count, told.card.is_some()))
+            let found = told(&cards, &payments, &filter(account))?;
+            Some((found.transaction_count, found.card.is_some()))
         };
         assert_eq!(count("checking"), Some((2, false)));
         assert_eq!(count("card 0"), Some((2, false)));

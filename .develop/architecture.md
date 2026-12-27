@@ -4,7 +4,7 @@ title: Architecture — Bank Classifier
 status: approved
 date: 2026-12-26
 author: architect
-version: 17
+version: 18
 backend_variant: rust   # decided by the user on 2026-12-26 (OQ-1); section 10.1
 ---
 
@@ -43,6 +43,8 @@ Design for the MVP in [[prd]] (stories S-001 to S-008). Sections 1–7 name no t
 **Revision 16 (2026-12-27).** Answers the reports of cycle 07 and prepares the reports. What changed: a file found in another account is told with the import that brought it, and stops the person only from three rows and more than half (SP-019); card payments without purchases are told without a card when it is not sure which one, and their category is found through the starting rules, not only by its name (5.2); the groups are calculated by the summary first and by their own screen later; the evolution says which dates it covers and what is missing from it (3.2, 5.2); charts are plain SVG ([[0019-charts-are-plain-svg-beside-their-table]]). Contexts, data model, stack and delivery did not change; no migration. Built by SP-019, SP-012, SP-013 and SP-008. Section 3.2 is the design; the contract in force is `contracts/openapi.yaml`.
 
 **Revision 17 (2026-12-27).** Answers the reports of cycle 08 and prepares the last two cycles. What changed: an account that stops before the others is told by the summary and by the evolution ([[0020-an-account-that-stops-is-told-from-its-own-movements]] — sections 1.1, 3.2, 5.2); the key of a group keeps a number when it is all that says who was paid (1.1, 5.2); the default data folder is taken back from other accounts at each start (4.2); how `.xls` is kept within limits (5.1). Contexts, data model, stack, dependencies and delivery did not change; no migration. Built by SP-020, SP-009, SP-014 and SP-005.
+
+**Revision 18 (2026-12-27).** §4.2: each start writes a random run number in the header of the store, and a journal is undone only when its first page carries that number (SP-014, last version). A store therefore differs in a few header bytes after every start.
 
 **The three questions this document answers**
 

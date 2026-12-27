@@ -134,6 +134,7 @@ function summaryOf(items: readonly Transaction[]): Summary {
   return {
     first_movement_date: dates[0],
     last_movement_date: dates.at(-1),
+    accounts_behind: [],
     income_cents: sum(income),
     spending_cents: -sum(spending),
     balance_cents: sum(income) + sum(spending),

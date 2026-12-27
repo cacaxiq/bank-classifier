@@ -74,3 +74,14 @@ SP-017/TC-3 and TC-4 (Windows), TC-7 to TC-11.
 - What was given up was looked at first. Of the six failures of WebKit on Windows, five are Tab, or Option+Tab, not reaching a link; the same journeys pass in WebKit on both Macs. The sixth (`reports.spec.ts:207`) was not about Windows: Chromium on a Mac had it too, and it is corrected.
 - The workflow installs and names the engines of each machine, and its summary says which ran. `scripts/workflow-test.mjs` has the three new fingerprints and refuses an engine less, on the Macs and on Windows. **A security look at both is still to be done.**
 
+### The runs
+
+| Run | Result |
+|---|---|
+| 52103993084 | red: keyboard in WebKit, Firefox, slow machines; one kill test |
+| 52109798328, 52111750335 | red: 3 to 7 journeys for each machine, one kill test |
+| 52116582149 | red: one test, on the three machines |
+| 52121218065 | red: the same test in another place, and one of WebKit |
+| **52125056224** | **green**: Windows, Apple Mac and Intel Mac; `check-program` 13, 11 and 11, nothing left "not verified"; version 2026-12-27-120b005 |
+
+The runs found four faults of the product that no Linux run had shown: a second click after a deletion, the place lost after a dialog in Safari, a false "deixou de responder" when leaving a page in Safari, and a chart wider than a window made narrower.

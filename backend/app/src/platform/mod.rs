@@ -3,9 +3,10 @@
 pub(crate) mod application;
 #[cfg(feature = "test-support")]
 pub mod contract;
-mod files;
+pub(crate) mod files;
 pub(crate) mod http;
 mod interface;
+mod journal;
 pub mod logging;
 mod migrations;
 mod protection;

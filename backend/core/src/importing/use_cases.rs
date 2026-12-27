@@ -32,6 +32,10 @@ pub trait AccountRepository {
     /// Forgets the mappings that no import left was read with: those of an
     /// account without an import since they are remembered.
     fn forget_unused_mappings(&self, owner: &OwnerId) -> Result<(), StoreFailure>;
+    /// Removes an account with its mapping, its imports, their transactions and
+    /// the assignments of these, for good. How many transactions it had;
+    /// nothing when the owner has no such account.
+    fn delete(&self, owner: &OwnerId, id: &str) -> Result<Option<u32>, StoreFailure>;
     /// By name.
     fn list(&self, owner: &OwnerId) -> Result<Vec<AccountSummary>, StoreFailure>;
 }
@@ -93,6 +97,22 @@ pub struct ListAccounts<'a> {
 impl ListAccounts<'_> {
     pub fn run(&self) -> Result<Vec<AccountSummary>, StoreFailure> {
         self.accounts.list(&self.current_owner.current_owner())
+    }
+}
+
+/// Removes an account of the current owner and everything in it. Runs in one
+/// unit of work.
+pub struct DeleteAccount<'a> {
+    pub accounts: &'a dyn AccountRepository,
+    pub current_owner: &'a dyn CurrentOwner,
+}
+
+impl DeleteAccount<'_> {
+    /// How many transactions were removed; nothing when there is no such
+    /// account.
+    pub fn run(&self, account_id: &str) -> Result<Option<u32>, StoreFailure> {
+        let owner = self.current_owner.current_owner();
+        self.accounts.delete(&owner, account_id)
     }
 }
 

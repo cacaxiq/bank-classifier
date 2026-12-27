@@ -55,17 +55,23 @@ const LATEST = at('2026-03');
 
 /**
  * This many months until March 2026; `without`: those with no movement;
- * `cardFrom`: when the card starts, both counted back; `until`: the last day.
+ * `cardFrom`, `cardUntil`: when the card starts and its last month, all counted
+ * back; `until`: the last day.
  */
 export function rowsOf(
   months: number,
-  { without = [], cardFrom = Infinity, until = 31 }: { without?: number[]; cardFrom?: number; until?: number } = {},
+  {
+    without = [],
+    cardFrom = Infinity,
+    cardUntil = 0,
+    until = 31,
+  }: { without?: number[]; cardFrom?: number; cardUntil?: number; until?: number } = {},
 ): Row[] {
   return Array.from({ length: months }, (_, back) => back)
     .filter((back) => !without.includes(back))
     .flatMap((back) =>
       [...MONTH, ...(APART[back] ?? [])]
-        .filter(([, , , , account = CHECKING]) => account === CHECKING || back <= cardFrom)
+        .filter(([, , , , account = CHECKING]) => account === CHECKING || (back <= cardFrom && back >= cardUntil))
         .filter(([day]) => back > 0 || day <= until)
         .map(([day, place, euros, category, account = CHECKING], index) => {
           const moves = euros < 0 && !FIXED.has(category) ? 1 + ((back * 7 + index * 5) % 9) / 10 : 1;
@@ -148,12 +154,13 @@ function olderPayments(all: readonly Row[], rows: readonly Row[]): Summary['olde
       };
 }
 
-function summaryOf(all: readonly Row[], rows: readonly Row[]): Summary {
+function summaryOf(all: readonly Row[], rows: readonly Row[], accounts_behind: Behind): Summary {
   const spending = sideOf(rows, 'out');
   const fixed = -sum(spending.filter(({ category }) => FIXED.has(category)));
   const { income_cents, spending_cents, balance_cents } = figures(rows);
   return {
     ...datesOf(rows),
+    accounts_behind,
     income_cents,
     spending_cents,
     balance_cents,
@@ -177,10 +184,20 @@ function summaryOf(all: readonly Row[], rows: readonly Row[]): Summary {
   };
 }
 
-function evolutionOf(all: readonly Row[], rows: readonly Row[], query: URLSearchParams): Evolution {
+type Behind = Summary['accounts_behind'];
+/** Those that leave a month of the period in doubt. */
+const behindUntil = (behind: Behind, to: string) => behind.filter(({ in_doubt_from }) => in_doubt_from <= to);
+
+/** Before the first card, or in its month when it begins late. Another card that begins later took its place. */
+function beforeCard(all: readonly Row[], month: string): boolean {
+  const first = datesOf(all.filter(({ account }) => account !== CHECKING)).first_movement_date;
+  return first !== undefined && (month < first.slice(0, 7) || (first.startsWith(month) && Number(first.slice(8)) >= 8));
+}
+
+function evolutionOf(all: readonly Row[], rows: readonly Row[], behind: Behind, doubt: (month: string) => boolean, query: URLSearchParams): Evolution {
   const months = [...new Set(rows.map(({ month }) => month))].sort();
   if (months.length === 0) {
-    return { points: [] };
+    return { accounts_behind: [], months_before_card: [], points: [] };
   }
   const to = query.get('to') ?? months.at(-1)!;
   const from = query.get('from') ?? monthAt(Math.max(at(to) - 11, at(months[0]!)));
@@ -204,21 +221,29 @@ function evolutionOf(all: readonly Row[], rows: readonly Row[], query: URLSearch
     points.push(point);
   }
   const inRange = rows.filter(({ month }) => month >= from && month <= to);
-  return { ...datesOf(inRange), older_card_payments: olderPayments(all, inRange), points };
+  return {
+    ...datesOf(inRange),
+    accounts_behind: behindUntil(behind, to),
+    months_before_card: query.get('account_id') === null ? points.map(({ month }) => month).filter(doubt) : [],
+    older_card_payments: olderPayments(all, inRange),
+    points,
+  };
 }
 
-/** What the reports answer over these rows. */
-export const reportsOver = (all: readonly Row[]) => (report: string, query: URLSearchParams) => {
+/** What the reports answer over these rows. Which accounts are behind is given: the rule is of the application. */
+export const reportsOver = (all: readonly Row[], accountsBehind: Behind = [], doubt: (month: string) => boolean = (month) => beforeCard(all, month)) => (report: string, query: URLSearchParams) => {
+  const behind = query.get('account_id') === null ? accountsBehind : [];
   const rows = all.filter(({ account }) => query.get('account_id') === null || account === query.get('account_id'));
   switch (report) {
     case 'months':
       return { months: [...new Set(rows.map(({ month }) => month))].sort().reverse() };
     case 'evolution':
-      return evolutionOf(all, rows, query);
+      return evolutionOf(all, rows, behind, doubt, query);
     default:
       return summaryOf(
         all,
         rows.filter(({ month }) => month >= (query.get('from') ?? '') && month <= (query.get('to') ?? '9')),
+        behindUntil(behind, query.get('to') ?? '9'),
       );
   }
 };
@@ -237,6 +262,18 @@ export const REPORT_CATEGORIES: Category[] = [
     rule_count: 0,
   }));
 
-/** The first day with a movement of this account. */
-export const firstDayOf = (rows: readonly Row[], account: string) =>
-  datesOf(rows.filter((row) => row.account === account)).first_movement_date;
+/** The first and the last day with a movement of this account. */
+export const daysOf = (rows: readonly Row[], account: string) => datesOf(rows.filter((row) => row.account === account));
+
+/** The card, or the checking account, when it stops before the other. */
+export const stoppedAt = (
+  account_type: 'credit_card' | 'checking',
+  last_movement_date: string,
+  in_doubt_from: string,
+): Behind[number] => ({
+  account_id: account_type === 'credit_card' ? CARD : CHECKING,
+  account_name: account_type === 'credit_card' ? 'Cartão' : 'Conta à ordem',
+  account_type,
+  last_movement_date,
+  in_doubt_from,
+});

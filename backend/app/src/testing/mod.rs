@@ -67,6 +67,7 @@ fn start(
     let settings = Settings {
         port: None,
         data_dir: temporary_folder.to_path_buf(),
+        is_default_folder: false,
         statement_limits,
     };
     let prepared = crate::platform::prepare(&settings, false, extra)
@@ -87,9 +88,19 @@ pub fn run_process_with(extra: impl FnOnce(&Store) -> Router) -> ExitCode {
     crate::platform::run_with(Window::of_this_system(), extra)
 }
 
+/// The folder the test set, or the default one of a home folder that is itself
+/// temporary (SP-014/TC-4).
 fn assert_temporary_data_folder() {
-    let folder = std::env::var_os(DATA_DIR_VARIABLE).expect("a test sets the data folder");
-    assert_temporary(Path::new(&folder));
+    match std::env::var_os(DATA_DIR_VARIABLE) {
+        Some(folder) => assert_temporary(Path::new(&folder)),
+        None => {
+            let default = default_data_dir(Platform::current(), |name| std::env::var(name).ok());
+            assert!(
+                default.is_some_and(|folder| folder.starts_with(std::env::temp_dir())),
+                "a test sets the data folder or a temporary home folder"
+            );
+        }
+    }
 }
 
 /// The same, as if the process ran on `platform`. `run` gets the command that

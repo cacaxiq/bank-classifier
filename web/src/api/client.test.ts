@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { checkSession, getEvolution, importStatement, listAccounts, listMonths, listTransactions, onImportStored, onSessionLost } from './client';
+import { checkSession, deleteAccount, deleteAllData, getEvolution, importStatement, listAccounts, listMonths, listTransactions, onImportStored, onSessionLost } from './client';
 
 const TOKEN = 'a1'.repeat(32);
 const fetchMock = vi.fn<typeof fetch>();
@@ -121,6 +121,19 @@ test('SP-012 Behavior 7: the limits of a list travel by name; one that is not gi
     '/api/reports/evolution?category_id=c',
     '/api/reports/months',
   ]);
+});
+
+test('SP-014: what deletes says so in the request, and an answer without a body is a success', async () => {
+  fetchMock.mockImplementationOnce(async () => new Response(null, { status: 204 }));
+  await expect(deleteAllData()).resolves.toBeUndefined();
+  fetchMock.mockImplementationOnce(async () => new Response('{"removed_transactions":3}'));
+  await expect(deleteAccount('a/b')).resolves.toEqual({ removed_transactions: 3 });
+  expect(fetchMock.mock.calls.map(([address, options]) => [options!.method, address, options!.body])).toEqual([
+    ['POST', '/api/data/deletion', '{"confirmed":true}'],
+    ['DELETE', '/api/accounts/a%2Fb', undefined],
+  ]);
+  fetchMock.mockImplementationOnce(async () => problem(422, 'validation_failed'));
+  await expect(deleteAllData()).rejects.toMatchObject({ code: 'validation_failed' });
 });
 
 test('SP-004 Behavior 10: an import that ends tells whoever listens; one refused does not', async () => {

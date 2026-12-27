@@ -23,6 +23,16 @@ pub enum AssignmentSource {
     Default,
 }
 
+/// Which transactions still have what decided them, when all those of a
+/// category are given to another.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeptSources {
+    /// Their rules go with them.
+    All,
+    ByHand,
+    None,
+}
+
 /// The assignments kept in the store, one per transaction.
 pub trait AssignmentRepository {
     /// Gives a category to transactions that have none; one that has a
@@ -38,6 +48,14 @@ pub trait AssignmentRepository {
     ) -> Result<Vec<AssignedTransaction>, StoreFailure>;
     /// The ids of the transactions whose category comes from this rule.
     fn decided_by(&self, rule_id: &str) -> Result<Vec<String>, StoreFailure>;
+    /// Gives all that is of one category to another; how many. Those whose
+    /// source is not kept are `Default`.
+    fn move_all(
+        &self,
+        from_category: &str,
+        to_category: &str,
+        kept: KeptSources,
+    ) -> Result<u32, StoreFailure>;
 }
 
 /// What a rule looks at in a transaction.

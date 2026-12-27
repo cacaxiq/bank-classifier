@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { answerWith } from '../../gallery/fake-api';
-import { CARD, CHECKING, idOf, reportsOver, rowsOf, type Row } from '../../gallery/report-data';
+import { CARD, CHECKING, idOf, reportsOver, rowsOf, stoppedAt, type Row } from '../../gallery/report-data';
 import { messages } from '../messages';
 import { ReportScreen } from './ReportScreen';
 
@@ -24,8 +24,9 @@ const original = window.fetch;
 /** October has no movement; the card starts in January. */
 const ROWS = rowsOf(8, { without: [5], cardFrom: 2 });
 
-function answers(rows: Row[]) {
-  answerWith({ accounts: ACCOUNTS, reports: reportsOver(rows) });
+type Behind = Parameters<typeof reportsOver>[1];
+function answers(rows: Row[], behind?: Behind) {
+  answerWith({ accounts: ACCOUNTS, reports: reportsOver(rows, behind) });
   const answer = window.fetch;
   window.fetch = async (address, options) => {
     asked.push(String(address));
@@ -50,8 +51,8 @@ function Address() {
   goBack = () => void navigate(-1);
   return <p data-testid="address">{pathname + search}</p>;
 }
-function open(address = '/relatorio', rows = ROWS) {
-  answers(rows);
+function open(address = '/relatorio', rows = ROWS, behind?: Behind) {
+  answers(rows, behind);
   render(
     <MemoryRouter initialEntries={[address]}>
       <ReportScreen />
@@ -259,4 +260,26 @@ test('spending above income is negative; without income there is no percentage o
   expect(text(screen.getByText(copy.fixed.share).parentElement)).toContain('—sem valor');
   expect(screen.getByText(copy.noIncome)).toBeDefined();
   expect(screen.queryByRole('region', { name: copy.toKnow })).toBeNull();
+});
+
+test('SP-020/TC-5: a month that an account left in doubt says so, with its import; the others do not', async () => {
+  const rows = rowsOf(6, { cardUntil: 2 }).filter(({ kind }) => kind !== 'uncategorized');
+  const behind = [stoppedAt('credit_card', '2026-01-24', '2026-01')];
+  open('/relatorio?month=2026-02', rows, behind);
+  await showing('fevereiro de 2026');
+  const toKnow = within(screen.getByRole('region', { name: copy.toKnow }));
+  expect(toKnow.getByText(/^O cartão/).textContent).toBe(
+    'O cartão «Cartão» só tem movimentos até 24/01/2026: podem faltar compras deste mês.',
+  );
+  expect(toKnow.getByRole('link', { name: 'Importar ficheiro para «Cartão»' }).getAttribute('href')).toBe(
+    `/importar?account_id=${CARD}`,
+  );
+  expect(toKnow.getByText('E se não faltar nada?')).toBeDefined();
+  await userEvent.selectOptions(await month(), 'dezembro de 2025');
+  await showing('dezembro de 2025');
+  expect(screen.queryByRole('region', { name: copy.toKnow })).toBeNull();
+  cleanup();
+  open(`/relatorio?month=2026-01&account_id=${CARD}`, rows, behind);
+  await showing('janeiro de 2026');
+  expect(screen.queryByText(/só tem movimentos/)).toBeNull();
 });
