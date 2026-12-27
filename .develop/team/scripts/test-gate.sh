@@ -57,6 +57,7 @@ sh "$here/check-commit.sh" HEAD~1..HEAD >/dev/null && fail "commit check missed 
 root=$(cd "$here/.." && pwd); proj=$(mktemp -d)
 sh "$here/install.sh" all "$proj" >/dev/null || fail "install failed"
 [ -f "$proj/.develop/team/skills/dev-backend/SKILL.md" ] || fail "install left the specialties out"
+[ -f "$proj/.develop/team/board/index.html" ] && [ ! -e "$proj/.develop/team/board/src" ] || fail "install must copy the board and not its sources"
 [ -f "$proj/AGENTS.md" ] && [ -f "$proj/.github/copilot-instructions.md" ] && [ -f "$proj/.opencode/agent/develop-qa.md" ] || fail "install did not write the entry points"
 grep -rl 'CLAUDE_PLUGIN_ROOT\|`develop:' "$proj/.develop/team" --include='*.md' >/dev/null && fail "installed team still has plugin references"
 grep -q '^model_tier: strong' "$proj/.develop/team/agents/architect.md" || fail "model tier was not rewritten"
@@ -89,5 +90,11 @@ hook() { printf '%s' "$1" | sh "$here/skill-used.sh"; }
 hook '{"agent_id":"a1","agent_type":"develop:dev","tool_input":{"skill":"develop:dev-backend"}}'
 hook '{"agent_id":"a1","agent_type":"develop:dev","tool_input":{"skill":"develop:stack-notes"}}'
 grep -q '"agent":"dev-backend","skill":"stack-notes","uses":1,"last":true' .develop/board/state.js || fail "the skill in use was not recorded for the specialty"
+
+git reset -q; echo z > z.txt; git add z.txt
+printf 'verify:\n  secret_scan: sh -c "echo found; exit 1"   # custom\n' > .develop/config.yml
+printf '%s' "$commit" | sh "$here/guard-commit.sh" 2>/dev/null && fail "guard ignored the project's failing secret scan"
+printf 'verify:\n  secret_scan: true\n' > .develop/config.yml
+printf '%s' "$commit" | sh "$here/guard-commit.sh" 2>/dev/null || fail "guard blocked although the project's scan passed"
 
 echo "OK  gate, guard, board, ledger, install, audit, impact and report behave as expected"

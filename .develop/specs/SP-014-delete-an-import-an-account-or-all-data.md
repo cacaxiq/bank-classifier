@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 3
 estimate: M
 change:
-version: 3
+version: 4
 external:
 date: 2026-12-26
 ---
@@ -32,7 +32,7 @@ Not included: undo; backup and restore; export before deleting; deleting single 
 
 Read [[architecture]] sections 1.2 (data control), 4.2, 7.4 (SR-3, SR-10, F8) and ADR [[0003-embedded-relational-store-money-in-cents]].
 
-**1. Delete an import** — `DELETE /api/imports/{id}`: in one unit of work the import record, its transactions and their category assignments are removed for real (rows deleted and overwritten — `secure_delete`). Answer: `removed_transactions`. The import disappears from the history and nothing about it is kept — no "deleted" line. Rules are kept, including those created from corrections on its transactions. Since duplicates are counted against the transactions the account holds now (SP-007 Behavior 4), uploading the same file again imports its rows as new. Unknown import: `404`.
+**1. Delete an import** — `DELETE /api/imports/{id}`: in one unit of work the import record, its transactions and their category assignments are removed for real (rows deleted and overwritten — `secure_delete`). Answer: `removed_transactions`. The import disappears from the history and nothing about it is kept — no "deleted" line. Rules are kept, including those created from corrections on its transactions. Since duplicates are counted against the transactions the account holds now (SP-004 Behavior 8), uploading the same file again imports its rows as new. Unknown import: `404`.
 
 **2. Delete an account** — `DELETE /api/accounts/{id}`: removes the account, its remembered mapping, its imports and their transactions and assignments. Answer: `removed_transactions`.
 
@@ -46,6 +46,7 @@ Read [[architecture]] sections 1.2 (data control), 4.2, 7.4 (SR-3, SR-10, F8) an
 - New screen "Definições" (navigation entry):
   - "Onde estão os seus dados": the path, with "Os seus dados ficam apenas neste computador, nesta pasta. Para fazer uma cópia de segurança, copie esta pasta com a aplicação fechada." and "Não guarde esta pasta num serviço de sincronização (por exemplo, uma pasta partilhada na nuvem)." When `folder_readable_by_others` is true, a warning: "Esta pasta pode ser lida por outras contas deste computador."
   - "Eliminar todos os dados": the list of what is removed — contas, movimentos, histórico de importações, mapeamentos guardados, e as categorias e regras que criou ou alterou — and what remains (as categorias e regras iniciais). A text field "Para confirmar, escreva ELIMINAR"; the button "Eliminar todos os dados" is enabled only when the field holds exactly `ELIMINAR`. Afterwards the first-run screen of SP-002 is shown with the message "Todos os dados foram eliminados."
+- The confirmation of a file that is mostly money in (SP-004 Behavior 9) loses its sentence "Uma importação não pode ser anulada."
 - After any deletion the lists, groups and reports are fetched again; nothing is cached in the interface.
 
 ## Acceptance criteria
@@ -79,7 +80,7 @@ Read [[architecture]] sections 1.2 (data control), 4.2, 7.4 (SR-3, SR-10, F8) an
 
 ## Depends on
 
-- SP-007: the import history where an import is deleted, and the duplicate rule that AC-2 relies on.
+- SP-007: the import history where an import is deleted. The duplicate rule that AC-2 relies on is in SP-004, which SP-007 depends on.
 - SP-011: the "Contas" screen where an account is deleted.
 - SP-012: groups and reports must exist for AC-1 ("disappears from lists, groups and reports") to be checked.
 
@@ -89,3 +90,5 @@ Read [[architecture]] sections 1.2 (data control), 4.2, 7.4 (SR-3, SR-10, F8) an
 - **Version 2 — 2026-12-27.** What changed: S-008/AC-1 and AC-5 copied again as clarified — nothing about a deleted import is kept in the history; only "delete all data" brings a newer starting list to an existing store. Behavior 1 and 3 say so explicitly and the business tests prove both. The behaviour is the one of version 1; no contract or schema change. Why: the PO confirmed readings R3 and R4. Task updated: T-035. Record: [[discovery]] "Requirement points resolved (2026-12-27)" and [[prd]] change history, version 2. Change record: to be opened by the orchestrator (type `change-request`). No spec other than SP-001 had started, so nothing built is affected.
 
 - **Version 3 — 2026-12-27.** What changed: only the place in the sequence, from 14 to 15, because [[SP-015-safe-updates-explained-refusals-and-home-screen]] comes after SP-004. Wave, dependencies and content are the same.
+
+- **Version 4 — 2026-12-27.** What changed: references only — duplicates are now in SP-004 — and one sentence of the import screen that stops being true. Task updated: T-036.

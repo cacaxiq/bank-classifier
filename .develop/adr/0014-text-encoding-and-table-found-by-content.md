@@ -30,3 +30,7 @@ Real exports are UTF-16 little endian **without** a byte-order mark, start with 
 - UTF-16 text whose characters are mostly outside the Latin range would be refused without a mark; no Portuguese statement is like that.
 - A bank with other header names needs three clicks once per account; adding its names is a change of data.
 - The finding and proposing functions work on rows of cells, so the spreadsheet reader reuses them (SP-005).
+
+## Amendments
+
+**2026-12-27, from cycle 03 (built by SP-005).** The header without known names was the first line of three filled fields followed by one as long. That took the first movement of a file without a header, and could take a line with the account number. It becomes the line right above the first line that looks like a movement (a readable date and a readable amount), and never a line with four or more digits in a field; without one the file is refused with `header_missing`. Alternative: accept a file without a header, with columns named by position; rejected because the remembered mapping finds its columns by name (SP-007). Two columns that match the same name, and a date whose parentheses say "valor", are no longer proposed.

@@ -4,7 +4,7 @@ title: Architecture — Bank Classifier
 status: approved
 date: 2026-12-26
 author: architect
-version: 7
+version: 8
 backend_variant: rust   # decided by the user on 2026-12-26 (OQ-1); section 10.1
 ---
 
@@ -23,6 +23,8 @@ Design for the MVP in [[prd]] (stories S-001 to S-008). Sections 1–7 name no t
 **Revision 6 (2026-12-27).** Answers the review and the security audit of cycle 01. What changed: a free port at each start instead of 8765, `session.address`, one instance per data folder, `127.0.0.1` as the only address ([[0015-free-port-at-each-start-and-one-instance-per-data-folder]] — sections 7.1, 7.2, 7.4, 8); nothing in the interface relies on browser storage between runs (7.3); the stop has a deadline and a panic in a handler gives an answer (section 5); the secret scan reads UTF-16 and untracked files (section 6); the repository has a remote (section 8). Contexts, contracts and stack did not change, except for the problem code `unexpected_error`. Built by SP-002.
 
 **Revision 7 (2026-12-27).** Answers the reports of cycle 02 and prepares SP-003. What changed: rules for migrations and for the permissions of the store (section 4.2, [[0003-embedded-relational-store-money-in-cents]]); a page that outlived its program and the explained refusals (section 5); `font-src 'self'` in the policy (section 7.4); `404` on the two upload routes (3.2); `chrono` stays in the lock file through a test library only ([[0013-date-library-time-instead-of-chrono]]). Contexts, stack and delivery did not change. Built by SP-003 and SP-015.
+
+**Revision 8 (2026-12-27).** Answers the reports of cycle 03 and prepares SP-004. What changed: a file that is mostly money in is confirmed before it is imported ([[0016-a-file-that-is-mostly-money-in-is-confirmed]] — sections 1.1, 1.3, 3.2, 5.1, 12); duplicates are skipped from SP-004 on instead of SP-007; the header without known names, ambiguous names and rows whose columns moved ([[0014-text-encoding-and-table-found-by-content]], "Amendments" — sections 3.2, 5.1). Contexts, data model, stack and delivery did not change; no migration. Built by SP-004 and SP-005.
 
 **The three questions this document answers**
 
@@ -45,6 +47,7 @@ One concept, one name. The English name is used in code, contracts and tables; t
 | Statement file | Ficheiro de extrato | The CSV or Excel file downloaded from the bank. Read, never kept. |
 | Column mapping | Mapeamento | How to read an account's statement files: header row, date column, description column, amount (one signed column, or debit and credit columns), and whether positive amounts are spending. One per account, replaced as a whole. |
 | Proposed mapping | Colunas reconhecidas | The mapping the product suggests from the header names and, for a card, from the signs of the amounts. Never applied without being shown. |
+| Mostly money in | — | More than half of the readable, non-zero amounts of a whole file, as they would be stored, are money in: usually a card file or a debit column read the wrong way. Imported only after the person confirms it. |
 | Outside the table | Linhas fora da tabela | Lines of a statement file above the header or after the last row: account data, footer. Only counted. |
 | Import | Importação | One upload of one statement file into one account: when, file name, how many transactions were added, skipped and rejected. |
 | Rejected row | Linha rejeitada | A row of the file that could not be read, with the reason. Shown once, not stored. |
@@ -106,6 +109,7 @@ Importing ──(event: TransactionsImported)──▶ Categorization
   - Every transaction belongs to exactly one import and one account. Deleting an import removes exactly its transactions, for real.
   - A transaction's date, description and amount are never edited. The description is kept as it came in the file, without surrounding spaces and with repeated spaces reduced to one. Nothing else of the file is kept: not the columns outside the mapping (the row balance included), not the lines outside the table.
   - Duplicates are judged only against transactions of earlier imports of the same account, by count: of *m* equal rows in the file, min(*m*, *n*) are skipped and the rest added, where *n* is how many equal transactions the account holds. On a first import, equal rows inside one file are therefore all kept. The row balance takes no part ([[0012-duplicates-by-count-without-the-row-balance]]).
+  - A file that is mostly money in is imported only with the confirmation of the person ([[0016-a-file-that-is-mostly-money-in-is-confirmed]]).
   - An import is all-or-nothing: either every readable row and its category assignment is stored, or nothing is.
 
 **Categorization**
@@ -358,7 +362,7 @@ components:
         type: { type: string }
         title: { type: string }
         status: { type: integer }
-        code: { type: string, description: 'Stable code the interface translates: session_required, request_refused, file_too_large, file_not_readable, file_type_not_accepted, layout_changed, mapping_required, mapping_invalid, no_readable_rows, name_taken, rule_text_too_short, category_protected, not_found, validation_failed, unexpected_error' }
+        code: { type: string, description: 'Stable code the interface translates: session_required, request_refused, file_too_large, file_not_readable, file_type_not_accepted, layout_changed, mapping_required, mapping_invalid, header_missing, debit_credit_columns, no_readable_rows, money_in_unconfirmed, name_taken, rule_text_too_short, category_protected, not_found, validation_failed, unexpected_error' }
         details: { type: object }
     RemovedCount: { type: object, required: [removed_transactions], properties: { removed_transactions: { type: integer } } }
     AccountInput: { type: object, required: [name, type], properties: { name: { type: string, minLength: 1, maxLength: 80 }, type: { $ref: '#/components/schemas/AccountType' } } }
@@ -386,6 +390,7 @@ components:
         file: { type: string, format: binary, description: 'CSV, .xlsx or .xls, at most the configured size limit' }
         mapping: { type: string, maxLength: 4096, description: JSON text of a ColumnMapping; omitted to use the remembered mapping }
         header_row: { type: integer, description: 'Preview only: the row the person indicated as the header' }
+        money_in_confirmed: { type: boolean, description: 'Import only: the person confirmed a file that is mostly money in; without it such a file is refused with money_in_unconfirmed' }
     ImportPreview:
       type: object
       required: [file_kind, header_row, columns, sample_rows, ignored_line_count, layout_changed]
@@ -399,6 +404,8 @@ components:
         header_candidates: { type: array, maxItems: 20, description: 'Rows that could be the header; every digit replaced by a bullet', items: { type: object, required: [row_number, cells], properties: { row_number: { type: integer }, cells: { type: array, items: { type: string } } } } }
         remembered_mapping: { $ref: '#/components/schemas/ColumnMapping' }
         layout_changed: { type: boolean, description: A remembered mapping exists and a mapped column is missing }
+        mostly_money_in: { type: boolean, description: 'Of the whole file, with the mapping that applies; present with interpreted_rows' }
+        readable_row_count: { type: integer, description: 'Of the whole file; present with interpreted_rows' }
         interpreted_rows:
           description: Present when a mapping applies (sent, remembered or proposed); how the first rows will be read
           type: array
@@ -584,8 +591,10 @@ Transaction 1─1 CategoryAssignment *─1 Category   ├ owned by Categorizatio
 
 - Accepted: CSV (separator `;`, `,` or tab — detected), `.xlsx`, `.xls`. The type is decided from the content, not only the extension.
 - Text encoding, decided from the bytes ([[0014-text-encoding-and-table-found-by-content]]): a byte-order mark decides; without one and without zero bytes, UTF-8 when valid, otherwise Windows-1252; with zero bytes, UTF-16 little or big endian by the side the zeros are on, or refused.
-- Table: the header row is found below any account data and the lines outside the table are dropped by the reader. They hold the account number and balances and never reach an answer, the store or the log.
-- Mapping: proposed from the header names, for a card also from the majority of the signs; always shown applied to the first rows before importing.
+- Table: the header row is found by its names below any account data; without known names it is the line right above the first movement, never a line with four or more digits in a field, and a file without a header is refused. The lines outside the table are dropped by the reader. They hold the account number and balances and never reach an answer, the store or the log.
+- Mapping: proposed from the header names, for a card also from the majority of the signs; always shown applied to the first rows before importing. Nothing is proposed when two columns match the same name.
+- Rows: one with more fields than is usual in its table, empty ones included, had its columns moved by an unquoted separator and is rejected.
+- Sign: a file that is mostly money in needs a confirmation, checked by the server.
 - Dates: `dd-mm-aaaa`, `dd/mm/aaaa`, `aaaa-mm-dd`, or a date cell in a spreadsheet.
 - Amounts: the decimal convention is decided **per file** from the whole amount column — if any value has a comma the file uses a decimal comma and points are thousands separators; otherwise the point is the decimal separator. The preview shows how the first rows will be read, so a wrong reading is visible before importing. Confirmed on real files with a decimal point.
 - Limits (settings, not code): file size 10 MB; 50 000 rows; 100 columns; 2 000 characters in one cell; for a spreadsheet also 100 MB uncompressed, 1 000 archive entries and 20 seconds per parse. Only the first worksheet is read. A file over any limit is refused with `file_too_large` (`file_not_readable` for the time limit) and nothing is imported.
@@ -1021,7 +1030,7 @@ Decided by the user on 2026-12-26: **Rust** (variant `rust`). The evaluation bel
 | Real export files differ from what PRD A1/A2 assume (title rows, footers, card files only as PDF, odd number formats) | Import specs are wrong | Reading is isolated behind `StatementReader` and one parsing module; the preview shows the reading before anything is stored. Real CSV exports of one bank, checking account and card, arrived on 2026-12-27 and SP-003, SP-007 and SP-011 were revised to match; an optional test runs on the person's own files. Excel files and other banks have not been seen: SP-005 says which parts depend on them. |
 | Amount convention guessed wrong for a file | Wrong totals — the worst failure for trust | Decided per file, shown in the preview; totals are checkable against the list to the cent. |
 | A web page attacks the local address | Data read or deleted without the person knowing | Host and origin checks, no cross-origin headers, tested in the foundation. |
-| The sign of a card file read the wrong way round | Purchases counted as income | Proposed from the majority of the amounts, shown as Saída/Entrada on the first rows before importing (SP-011). |
+| The sign of a card file read the wrong way round | Purchases counted as income | From SP-004 a file that is mostly money in is refused until confirmed ([[0016-a-file-that-is-mostly-money-in-is-confirmed]]). From SP-011 the sign is proposed from the majority of the amounts and shown as Saída/Entrada on the first rows before importing. |
 | Another account or program on the same computer calls the API | Data read or deleted | Start-up token (section 7.2), tested in the foundation and in the pipeline's smoke check; a free port at each start, tested end to end with a planted worker (SP-002). |
 | The person opens the product from a bookmark or after a restart and has no token | Sees the "open from the start-up address" screen instead of the data | Accepted cost of F1; `scripts/start` prints the address every time. A friendlier hand-over (the process opening the browser itself) needs a dependency outside the approved list and is not designed. |
 | Calculating on read becomes slow | Reports over 2 s | Measured in the foundation with 20 000 transactions. The fallback — stored monthly totals — is an internal change of Reporting behind its port. |

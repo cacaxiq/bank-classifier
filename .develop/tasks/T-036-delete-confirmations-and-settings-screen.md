@@ -17,6 +17,8 @@ Spec: [[SP-014-delete-an-import-an-account-or-all-data]] · Story: [[S-008-delet
 
 As SP-014 Behavior 5: "Eliminar" with its confirmation in "Histórico de importações" and in "Contas"; the screen "Definições" with the storage location, the advice and warning, and "Eliminar todos os dados" guarded by typing `ELIMINAR`; the first-run screen afterwards. Everything is fetched again after a deletion.
 
+Remove "Uma importação não pode ser anulada." from the import screen (Behavior 5).
+
 ## Contracts and boundaries
 
 - Consumes: the four operations of T-035.

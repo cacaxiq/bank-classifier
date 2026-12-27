@@ -22,6 +22,8 @@
 | When the program stops, the whole page says so and that it can be closed | the address changes at each start, so the page cannot recover | a message beside the step |
 | SP-015 (data safety and clearer start-up errors) comes after SP-004 | the import is what the owner is waiting for; no migration exists before it | do it first |
 | Protect against a card export with reversed signs and the same file imported twice before anything else | neither can be undone yet, and the owner is about to load real statements | only tell the owner to be careful |
+| Safe import is part of SP-004: rows already imported are skipped by count, and a file that is mostly money in must be confirmed | it prevents both mistakes instead of undoing them | bring "delete an import" forward |
+| A file without a header row is refused with an explanation (SP-005) | its first row was being lost | name the columns by position |
 | No catch-all rule for transfers | it would be the oldest rule and block every transfer rule the person creates | categorize 66% of the account instead of 49%, with that cost |
 
 ## Queued requests

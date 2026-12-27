@@ -5,7 +5,7 @@ reviewer|idle|
 security|idle|
 qa|idle|
 infra|idle|
-dev-backend|idle|
-dev-frontend|idle|
-deploy|done|
-architect|working|SP-004 and safe import
+deploy|idle|
+architect|done|
+dev-backend|working|T-047 contract
+dev-frontend|working|T-014 movements screen

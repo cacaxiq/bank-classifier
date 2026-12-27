@@ -14,9 +14,9 @@
 14|open|qa|po|medium|SP-002|After the program stops, the page repeats an error that restarting does not solve
 15|open|qa|architect|medium|SP-002|A damaged data file shows a code instead of an explanation
 16|open|reviewer|architect|SP-003|medium|An unquoted separator in a description plus an empty last cell reads a wrong amount
-17|open|reviewer|architect|SP-003|medium|A card statement imported before SP-011 enters with the signs reversed and cannot be deleted
+17|closed|reviewer|architect|SP-003|medium|A card statement imported before SP-011 enters with the signs reversed and cannot be deleted
 18|open|reviewer|architect|SP-003|low|A file without a header loses its first row; ambiguous column names
 19|closed|security|infra|SP-003|low|The scan's exception for the board page is wider than needed
 20|open|security|architect|SP-003|low|With unknown headers the account line can appear in the preview
-21|open|qa|architect|SP-003|medium|Importing the same file twice doubles everything without a warning
+21|closed|qa|architect|SP-003|medium|Importing the same file twice doubles everything without a warning
 22|open|qa|architect|SP-003|medium|Without a header the first row is lost; a Débito column alone reads as money in

@@ -15,3 +15,5 @@
 2026-12-27T02:40:28Z|reviewer|engineering
 2026-12-27T02:40:29Z|security|design-baseline
 2026-12-27T02:40:29Z|qa|testing
+2026-12-27T03:05:06Z|dev-backend|dev-backend
+2026-12-27T03:05:07Z|dev-frontend|dev-frontend

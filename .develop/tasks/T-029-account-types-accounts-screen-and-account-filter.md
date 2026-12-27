@@ -15,7 +15,7 @@ Spec: [[SP-011-credit-card-accounts-and-internal-transfers]] · Story: [[S-005-c
 
 ## What to do
 
-As SP-011 Behavior 1, 2 and 5: account type in the account form; screen "Contas"; the checkbox "Neste ficheiro, os valores positivos são despesas", already checked when proposed, with its sentence, with "Saída"/"Entrada" in the preview and in the remembered-mapping summary; in "Movimentos" the account filter, the column "Conta", the label "Não contabilizado" and the block "Transferências internas (não contabilizadas)".
+As SP-011 Behavior 1, 2 and 5: account type in the account form; screen "Contas"; the checkbox "Neste ficheiro, os valores positivos são despesas", already checked when proposed, with its sentence, with "Saída"/"Entrada" in the preview and in the remembered-mapping summary; the new text of the money-in confirmation (Behavior 2a); in "Movimentos" the account filter, the column "Conta", the label "Não contabilizado" and the block "Transferências internas (não contabilizadas)".
 
 ## Contracts and boundaries
 

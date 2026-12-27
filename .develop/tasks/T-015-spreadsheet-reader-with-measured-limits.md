@@ -16,7 +16,7 @@ Spec: [[SP-005-excel-files-header-row-and-more-formats]] · Story: [[S-002-excel
 ## What to do
 
 - Content sniffing for `xlsx`, `xls`, `csv` (SP-005 Behavior 1).
-- Spreadsheet adapter of `StatementReader` with calamine, values only: the archive walk with the byte counter and entry cap, first worksheet only, row/column/cell limits enforced while reading, the 20-second limit, panic containment, cell conversion rules (Behavior 2 and 3). Read the installed calamine and zip sources first; calamine without the `dates` feature ([[0013-date-library-time-instead-of-chrono]]); if calamine cannot be driven cell by cell, stop and report a blocker.
+- Spreadsheet adapter of `StatementReader` with calamine, values only: the archive walk with the byte counter and entry cap, first worksheet only, row/column/cell limits enforced while reading, the 20-second limit, panic containment, cell conversion rules (Behavior 2 and 3). Read the installed calamine and zip sources first; calamine without the `dates` feature ([[0013-date-library-time-instead-of-chrono]]); if calamine cannot be driven cell by cell, stop and report a blocker. Lines come without the empty cells at their end. Report the peak memory of files at the limits (Behavior 2).
 - Hostile fixtures built in code where possible (lying archive, far cell, nested XML, panic trigger); `.xls` fixtures hand-made with document properties removed, and the test that proves it.
 - Formula cells: the stored value, or empty when there is none; never the formula text (Behavior 3; open point 6 resolved by the PO). A row left without date or amount is rejected with its reason.
 

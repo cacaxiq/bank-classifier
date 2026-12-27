@@ -61,12 +61,14 @@ SP-003 Behavior 9. One screen, heading "Importar", three numbered steps one unde
 
 - **File field** (new component, `FileField`): the browser's own file input, with the label above, the hint "Exporte os movimentos no site do seu banco, em formato CSV." and the error below, like every field; after choosing, the name of the file and its size. No drag and drop. It suggests `.csv` files and does not refuse the others: the server decides by the content.
 - **Step 1** with one account: the select has it chosen. The button is the main action until step 2 appears; then "Importar" is.
-- **Step 2**: the sentences, the three selects, the raw table (`narrow="scroll"`, caption "Primeiras linhas do ficheiro"), then "Como vai ser lido" (`Table` with `Amount`; a row that will be left out shows its reason in place of the three values, with the icon of a warning). While a new reading is on its way the old one is marked as loading.
-- **Step 3** takes the place of steps 1 and 2: message *success* with the number, then the rows left out, then the two actions.
+- **Step 2**: the sentences, the three selects, then "Como vai ser lido" (`Table` with `Amount`; a row that will be left out shows its reason in place of the three values, with the icon of a warning), then the raw table (`narrow="scroll"`, caption "Primeiras linhas do ficheiro"). *(From SP-004; before it, the raw table came first and the reading was below the fold.)* While a new reading is on its way the old one is marked as loading.
+- **Mostly money in** (SP-004 Behavior 9): right after "Como vai ser lido", a message *warning* with the checkbox under it, before the raw table. "Importar" is disabled until it is checked; a change of column clears it. The focus does not move: the message is announced.
+- **Step 3** takes the place of steps 1 and 2: message *success* with the number (*info* when nothing was added), the account and the file, how many already existed, then the rows left out, then the two actions.
 
 | Situation | One | More, or zero |
 |---|---|---|
 | Imported | 1 movimento importado. | N movimentos importados. |
+| Already there | 1 movimento já existia nesta conta e não foi importado outra vez. | M movimentos já existiam nesta conta e não foram importados outra vez. |
 | Left out | 1 linha não foi importada: | N linhas não foram importadas: |
 | Lines outside the table | A tabela começa na linha N. 1 linha fora da tabela (dados da conta e rodapé) foi ignorada e não é guardada. | A tabela começa na linha N. M linhas fora da tabela (dados da conta e rodapé) foram ignoradas e não são guardadas. |
 
@@ -74,9 +76,17 @@ SP-003 Behavior 9. One screen, heading "Importar", three numbered steps one unde
 |---|---|
 | Buttons while busy | A ler… (Continuar) · A importar… (Importar) |
 | No file chosen | Escolha um ficheiro. |
-| After the result | Ver contas · Importar outro ficheiro |
+| After the result | Ver movimentos (main action; "Ver contas" before SP-004) · Importar outro ficheiro |
+| Nothing new | Nenhum movimento novo. |
+| Under the number | Conta: «nome» · Ficheiro: «nome» |
+| Mostly money in, title | A maioria destes movimentos vai entrar como dinheiro recebido. |
+| Mostly money in, checkbox | Confirmo que são entradas de dinheiro nesta conta |
 
 The other sentences and the messages by code are in the spec.
+
+## Movimentos
+
+SP-004 Behavior 5, at `/movimentos`; `/` shows it once an account has a movement. In this order: heading "Movimentos" with "Importar ficheiro" as its action; `Panel` "Resumo" with `Figures` (*Saldo* featured, "Total de receitas", "Total de despesas") and the two tables "Despesas por categoria" and "Receitas por categoria", side by side when there is room; `Panel` "Movimentos" with "N movimentos", the table, "Anterior" and "Seguinte". The category is text until SP-006. After a change of page the focus goes to the heading of the list. With no movement: only the empty state. No filters in this spec.
 
 ## The pattern of every later screen
 

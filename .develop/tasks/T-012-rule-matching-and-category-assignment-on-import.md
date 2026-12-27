@@ -5,7 +5,7 @@ spec: SP-004
 story: S-001
 owner: dev-backend
 status: pending         # pending | in-progress | in-review | in-qa | done | blocked
-depends_on: []
+depends_on: [T-047]
 date: 2026-12-26
 ---
 
@@ -22,7 +22,7 @@ Spec: [[SP-004-categorize-on-import-and-totals-by-category]] · Story: [[S-001-i
 ## Contracts and boundaries
 
 - Consumes: `RuleRepository`; writes `AssignmentRepository`. Creates the port `TransactionLookup` (description and direction of transactions), provided by Importing.
-- No endpoint.
+- No endpoint. Works only in `categorization`.
 
 ## Acceptance criteria covered
 

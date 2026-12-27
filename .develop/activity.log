@@ -90,3 +90,8 @@
 2026-12-27T02:50:43Z|qa|architect|medium|Finding 21 (SP-003): Importing the same file twice doubles everything without a warning
 2026-12-27T02:50:43Z|qa|architect|medium|Finding 22 (SP-003): Without a header the first row is lost; a Débito column alone reads as money in
 2026-12-27T02:58:15Z|deploy|user|SP-003|Published: import a CSV statement
+2026-12-27T03:05:05Z|architect|team|SP-004|Plan ready with safe import; every finding placed
+2026-12-27T03:05:05Z|team|||Finding 17 resolved
+2026-12-27T03:05:05Z|team|||Finding 21 resolved
+2026-12-27T03:05:07Z|team|dev-backend|SP-004|T-047, T-012, T-013, T-048 assigned
+2026-12-27T03:05:07Z|team|dev-frontend|SP-004|T-014, T-049, T-050 assigned

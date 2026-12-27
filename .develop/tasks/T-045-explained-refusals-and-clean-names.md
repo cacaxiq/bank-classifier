@@ -25,12 +25,12 @@ Spec: [[SP-015-safe-updates-explained-refusals-and-home-screen]]
 
 ## Acceptance criteria covered
 
-SP-015/TC-7, TC-8.
+SP-015/TC-7, TC-8, TC-11.
 
 ## Required tests
 
 - Unit: every cause that can stop a start has a text; `port_unavailable` with and without the setting; `clean_name` for each group of characters, accents kept.
-- Business: TC-7 in a pseudo-terminal and captured, with a damaged store, a folder that cannot be written and a taken port; TC-8 through the API.
+- Business: TC-7 in a pseudo-terminal and captured, with a damaged store, a folder that cannot be written and a taken port; TC-8 through the API; TC-11 on the real process.
 
 ## Delivery notes
 <!-- filled in by the dev: what was done, files, how to run the tests, open items -->

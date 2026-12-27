@@ -26,3 +26,7 @@ Duplicates are recognised **by count** only (S-002/AC-11): of *m* equal rows in 
 - Checked by script on four overlapping exports: each movement once in all 24 orders of import, both pairs of equal but different movements kept.
 - One case stays undecidable: a file that covers a day already imported and lists only the second of two equal movements. Exports by period list whole days.
 - The balance is used only by an optional test on the person's own files, to prove that no row was lost or misread.
+
+## Amendments
+
+**2026-12-27.** Built by SP-004 instead of SP-007, because real files that overlap are loaded as soon as SP-004 is accepted. The rule is the same.

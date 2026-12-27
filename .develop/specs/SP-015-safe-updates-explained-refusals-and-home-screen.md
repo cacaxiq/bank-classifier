@@ -11,7 +11,7 @@ owners: [dev-database, dev-backend, dev-ux]
 priority: 2
 estimate: M
 change:
-version: 1
+version: 2
 external:
 date: 2026-12-27
 ---
@@ -81,6 +81,7 @@ What is left follows the rules that exist: empty after `normalize` is `422 valid
 - **SP-015/TC-8** — Given the names U+200B alone, "Conta" with U+202E inside, "Conta" followed by a line break and "CGD", and an existing name followed by U+200B, When each is created, Then the answers are `422`, a name without the character, "Conta CGD" and `409 name_taken`.
 - **SP-015/TC-9** — Given accounts without movements, When the home screen opens, Then it says that there are none and offers "Importar ficheiro" once; given an import, Then the block is no longer shown on the home screen.
 - **SP-015/TC-10** — Given widths of 640, 768 and 831 px in both themes, When the first run is shown, Then the tiles follow Behavior 6, and at 639 and 832 px the screen is as before.
+- **SP-015/TC-11** — Given an import of 49 000 rows running in the real process, When the process is killed, Then after the next start nothing of that import is stored and the store passes `PRAGMA integrity_check`; When it is interrupted with Ctrl-C instead, Then it ends with code 0 and the import is there whole or not at all.
 
 ## Contracts and data
 
@@ -95,7 +96,7 @@ What is left follows the rules that exist: empty after `normalize` is `422 valid
 ## Tests
 
 - Unit: runner (TC-1 to TC-5) with migrations of the test; `clean_name`; every cause has a text.
-- Business: TC-4, TC-6, TC-7 (real process in a pseudo-terminal and with captured output), TC-8.
+- Business: TC-4, TC-6, TC-7 (real process in a pseudo-terminal and with captured output), TC-8, TC-11 (the test waits until the store is being written, not for a fixed time).
 - UI: TC-9; TC-10, by measuring the tiles; accessibility of the home screen in both states.
 
 ## Depends on
@@ -106,3 +107,5 @@ What is left follows the rules that exist: empty after `normalize` is `422 valid
 <!-- append-only: version, date, what changed, why, change record -->
 
 - **Version 1 — 2026-12-27.** New, from cycle 02: QA findings 2, 3, 4 (the look) and 5; security C6 and C7; review suggestions 1 to 5. Kept apart from SP-003 so that the import does not wait for it. Change record: to be opened by the orchestrator (type `change-request`).
+
+- **Version 2 — 2026-12-27.** What changed: TC-11 added, a test for behavior that exists and that QA proved by hand in cycle 03. Task updated: T-045. Change record: to be opened by the orchestrator. The spec had not started.
