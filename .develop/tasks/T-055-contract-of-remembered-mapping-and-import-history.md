@@ -1,6 +1,6 @@
 ---
 id: T-055
-title: Contract of the remembered mapping; import history API
+title: Contract of the remembered mapping
 spec: SP-007
 story: S-002
 owner: dev-backend
@@ -9,27 +9,27 @@ depends_on: []
 date: 2026-12-27
 ---
 
-# T-055 Contract of the remembered mapping; import history API
+# T-055 Contract of the remembered mapping
 
 Spec: [[SP-007-remembered-mapping-duplicates-and-import-history]] · Story: [[S-002-excel-import-and-remembered-mapping]]
 
 ## What to do
 
-- `contracts/openapi.yaml`, from the code, for the whole spec: `ImportPreview.remembered_mapping`, `mapping` optional on import, the code `layout_changed` with `409`, `listImports`, `ImportPage`. Then the generated types.
-- Complete here: `ListImports` and `GET /api/imports` (SP-007 Behavior 5).
+- `contracts/openapi.yaml`, from the code, for the whole spec: `ImportPreview.remembered_mapping`, `mapping` optional on import, the code `layout_changed` with `409`. Then the generated types.
+- The history is built by T-059 (SP-016).
 
 ## Contracts and boundaries
 
-- Creates: `GET /api/imports`, `ImportPage`; code `layout_changed`. No migration. The remembered mapping itself is T-020.
+- Creates: code `layout_changed`. No migration. The remembered mapping itself is T-020.
 - `web/src/api/schema.gen.ts` belongs to this task; nothing else in `web/` does.
 
 ## Acceptance criteria covered
 
-S-002/AC-10 (API side).
+None alone: the base of S-002/AC-4 and AC-5.
 
 ## Required tests
 
-- Contract test. Business: AC-10 with added, skipped and rejected rows; order and pages; another owner sees nothing; no request without the token.
+- Contract test; an import without a mapping, for an account that has none, is `422 mapping_required`.
 
 ## Delivery notes
 <!-- filled in by the dev: what was done, files, how to run the tests, open items -->

@@ -29,5 +29,5 @@
 29|closed|reviewer|dev-frontend|low|SP-006|With two corrections waiting, the second dialog keeps an old preview
 30|closed|reviewer|dev-database|low|SP-015|The earlier safety copy is deleted before the new one is whole
 31|closed|security|dev-backend|low|SP-015|Two ranges of invisible characters are still accepted in account names
-32|open|qa|architect|medium|SP-006|A wrong rule cannot be undone, and a message points to a list of rules that does not exist yet
+32|closed|qa|architect|medium|SP-006|A wrong rule cannot be undone, and a message points to a list of rules that does not exist yet
 33|closed|qa|dev-backend|medium|SP-006|Going back to Por categorizar offers a rule that holds back later ones

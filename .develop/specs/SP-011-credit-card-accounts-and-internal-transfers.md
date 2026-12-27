@@ -3,15 +3,15 @@ id: SP-011
 title: Credit card accounts and internal transfers without double counting
 type: feature
 status: pending          # pending | in progress | accepted
-order: 8
-wave: 7
+order: 10
+wave: 8
 depends_on: [SP-004, SP-006, SP-007]
 story: S-005
 owners: [dev-backend, dev-frontend]
 priority: 1
 estimate: M
 change:
-version: 5
+version: 6
 external:
 date: 2026-12-26
 ---
@@ -106,3 +106,5 @@ No contract task: every operation and field exists. T-029 works in "Contas" and 
 - **Version 4 — 2026-12-27.** What changed: the confirmation of a file that is mostly money in, built by SP-004, is judged after the choice of sign and its text now says how to import a card; TC-3 added. Why: QA finding 1 of cycle 03 ([[0016-a-file-that-is-mostly-money-in-is-confirmed]]). Tasks updated: T-028, T-029. Change record: to be opened by the orchestrator. The spec had not started.
 
 - **Version 5 — 2026-12-27.** What changed: comes right after SP-007 (order 8, was 12) and before the Excel work of SP-005; depends on SP-006 too, whose list it extends. The refusal of the sign option with debit and credit columns moves to SP-005, which creates those columns. The texts follow what SP-004 shows since its version 6; the sentence about card purchases goes away once there is a card file (TC-4). No story criterion changed. Why: the owner has a card export and the screen says that card purchases do not appear; the owner's bank exports CSV. QA finding 6 of cycle 04 (accounts not named) is Behavior 5 and S-005/AC-9, as before. Tasks: T-057 new; T-028, T-029 updated. Change record: to be opened by the orchestrator. The spec had not started.
+
+- **Version 6 — 2026-12-27.** What changed: only the place in the sequence (order 10, wave 8). It comes after SP-016 on purpose, so that a card file read the wrong way can be deleted; it does not depend on it. Content is the same.

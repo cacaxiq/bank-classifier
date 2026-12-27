@@ -97,6 +97,13 @@ SP-004 Behavior 5, at `/movimentos`; `/` shows it once an account has a movement
 
 **From SP-011.** The select "Conta" above the summary, the column "Conta", the label "Não contabilizado", and the block "Transferências internas (não contabilizadas)" in place of the note about them.
 
+**From SP-010.**
+- A row set by hand has "Criar regra" beside its mark: the dialog of the rule proposal opens again, with current numbers.
+- Choosing "Por categorizar" takes the category away: no mark, no dialog. A rule made later can give it one.
+- In the list of what has no category, the select "Ordenar por": "Mais repetidos primeiro" (chosen at first) or "Mais recentes primeiro".
+
+**From SP-016.** When another window changed the list, "Seguinte" and "Anterior" go to the first page.
+
 ## Rule proposal
 
 SP-006 Behavior 6. After a change of category that was saved, the dialog "Criar uma regra?".
@@ -109,6 +116,16 @@ SP-006 Behavior 6. After a change of category that was saved, the dialog "Criar 
 | 4 | In the dialog, *danger*: "Não foi possível criar a regra. Tente de novo." What she typed is there | Tries again | 2 or 3 |
 
 The focus starts in the text and goes back to the row, or to the heading of the list when the row is no longer there.
+
+**From SP-010.** The message of step 2 has "Anular regra", without another question: undoing is the way back from Enter, Enter. The message then says "Regra anulada. N movimentos foram alterados. O movimento que corrigiu mantém a categoria que escolheu.", and the focus goes to the heading of the list. The list of older rules ends with a link to "Regras".
+
+## Regras
+
+SP-010 Behavior 6, at `/regras`. In this order: heading "Regras" with "Nova regra" as its action; the sentence about the order; "Procurar" and "Categoria"; the table. "Nova regra" and "Alterar" open the same `Dialog`, with the preview block of the rule proposal; the focus starts in the text and goes back to the button of the row. After "Eliminar" it goes to the heading. The message of what was done is above the table until she closes it.
+
+## Histórico
+
+SP-016 Behavior 4, at `/historico`. The table, newest first, one "Eliminar" in each row. The dialog names the file, the account and the number of movements, says that the rules stay and the categories chosen by hand are lost, and how to get back movements that another file also had. After deleting, the message is above the table and the focus on the heading.
 
 ## The pattern of every later screen
 

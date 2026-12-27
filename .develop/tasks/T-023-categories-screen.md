@@ -28,7 +28,7 @@ S-004/AC-1, AC-2, AC-3, AC-4, AC-5, AC-6, AC-11 (as seen).
 
 ## Required tests
 
-- UI: create, rename, mark, change of kind (confirm and cancel), delete with move (counts; confirm and cancel), protected category — three engines.
+- UI: a new and a renamed category in "Movimentos" and in "Regras"; create, rename, mark, change of kind (confirm and cancel), delete with move (counts; confirm and cancel), protected category — three engines.
 - Accessibility: axe on the screen and both dialogs; keyboard only; errors linked to fields.
 
 ## Delivery notes

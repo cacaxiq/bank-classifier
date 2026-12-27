@@ -142,3 +142,7 @@
 2026-12-27T05:32:25Z|team|||Finding 33 resolved
 2026-12-27T05:43:44Z|reviewer|team|SP-006|Second look approved; one more proposal corrected
 2026-12-27T05:50:52Z|deploy|user|SP-006|Published: teach rules and safe updates
+2026-12-27T05:53:25Z|team|||Finding 32 resolved
+2026-12-27T05:53:25Z|architect|team|SP-010|Two ways to undo come next: a rule and an import
+2026-12-27T05:53:27Z|team|dev-backend|SP-010|T-058, T-059, T-026, T-060 assigned
+2026-12-27T05:53:27Z|team|dev-frontend|SP-010|T-027, T-061, T-056, T-062, T-063 assigned

@@ -27,7 +27,7 @@ S-007/AC-2, AC-3, AC-4, AC-5, AC-6, AC-8 (figures); SP-012/TC-2.
 
 ## Required tests
 
-- Business: AC-2 and AC-5 with the story's figures; shares; top ten against the groups endpoint; AC-8 property; TC-2.
+- Business: AC-2 and AC-5 with the story's figures; shares; top ten against the groups endpoint; AC-8 property; figures and months after an import is deleted; TC-2.
 
 ## Delivery notes
 <!-- filled in by the dev: what was done, files, how to run the tests, open items -->

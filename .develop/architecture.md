@@ -4,7 +4,7 @@ title: Architecture — Bank Classifier
 status: approved
 date: 2026-12-26
 author: architect
-version: 10
+version: 11
 backend_variant: rust   # decided by the user on 2026-12-26 (OQ-1); section 10.1
 ---
 
@@ -29,6 +29,8 @@ Design for the MVP in [[prd]] (stories S-001 to S-008). Sections 1–7 name no t
 **Revision 9 (2026-12-27).** Answers the reports of cycle 04. What changed: the summary gives the kind of each category line and the dates it covers (3.2); the difference between income and spending is called "Receitas menos despesas" everywhere (1.1); an amount has at most 9 digits before the decimals (5.1); the row number joins the read model with the next migration (4.3); a store far above the target is left for publication (7.5); the choice of another date column ([[0012-duplicates-by-count-without-the-row-balance]]). The order of the specs changed ([[plan]]). Contexts, data model, stack and delivery did not change; no migration. Built by SP-006, SP-007 and SP-015.
 
 **Revision 10 (2026-12-27).** §4.2: `cache_spill` off and no transaction statements in a migration file, both found necessary while building T-044. §5: the rule preview carries `examples` and accepts an optional `category_id`; `rule_proposal` is optional.
+
+**Revision 11 (2026-12-27).** Answers the reports of cycle 05 and prepares SP-010 and SP-016. What changed: no assignment to the uncategorized category is protected from rules ([[0017-choosing-por-categorizar-gives-the-movement-back-to-the-rules]] — sections 1.1, 1.3); normalizing ignores invisible characters (1.1); the list of transactions has a second order, most repeated first (3.2, 5.2); a damaged store is refused at the start (5); the number of rules joins the list of section 7.5. Contexts, data model, stack and delivery did not change; no migration. Built by SP-010, SP-016, SP-008 and SP-014.
 
 **The three questions this document answers**
 
@@ -67,11 +69,11 @@ One concept, one name. The English name is used in code, contracts and tables; t
 | Rule | Regra | "Description contains this text" (ignoring case and accents), for money in, money out or both, giving a category. Origin `starting` or `own`. Its `sequence` is its age: the lowest is the oldest. |
 | Held back | — | Said of a rule, for the transactions it matches but an older rule decides. |
 | Category assignment | — | The category a transaction currently has and why: `manual` (chosen by hand), `rule` (a rule decided), or `default` (neither). |
-| Set by hand | Definida manualmente | An assignment with source `manual`. No rule ever changes it. |
+| Set by hand | Definida manualmente | An assignment with source `manual`. No rule ever changes it. Choosing the uncategorized category is not one: it gives the transaction back to the rules. |
 | Rule proposal | Proposta de regra | The rule offered after a correction, pre-filled with the rule text of the description, editable before confirming. |
-| Rule text (of a description) | — | The longest part of a description without digits, after dropping a leading operation and card number: "COMPRA 1234 PINGO DOCE GAIA" gives "PINGO DOCE GAIA". |
+| Rule text (of a description) | — | The part of a description that names the place: the first piece without digits after the operation and its number; the whole description when that piece is too short (SP-006 Behavior 1a). "COMPRA 1234 PINGO DOCE GAIA" gives "PINGO DOCE GAIA". |
 | Starting data | Categorias e regras iniciais | The categories and rules delivered with the product. Data, not code; copied to the owner on first use and after "delete all". |
-| Normalized text | — | Text with case and accents folded and repeated spaces collapsed. Used to compare descriptions, rule texts and category names. |
+| Normalized text | — | Text with case and accents folded, invisible characters dropped and repeated spaces collapsed. Used to compare descriptions, rule texts and category names. |
 | Group | Grupo | Transactions whose descriptions are equal after normalizing and removing sequences of digits. |
 | Month | Mês | The calendar month of a transaction's movement date. |
 | Summary | Resumo / Relatório mensal | Income, spending and balance for a period, by category, with fixed commitments, internal transfers and the uncategorized remainder. |
@@ -124,13 +126,13 @@ Importing ──(event: TransactionsImported)──▶ Categorization
   - `fixed_commitment` can be true only when kind is `spending`.
   - Each owner has exactly one category of kind `uncategorized`; it cannot be deleted and its kind cannot change. It is the only system category: every other one, starting or own, can be renamed, change kind and be deleted.
   - Changing the kind moves nothing: transactions and rules stay, and count by the new kind from the next read. Leaving `spending` clears `fixed_commitment`.
-  - A category that holds transactions or rules is deleted only together with a receiving category: its transactions move there, the rules that pointed to it are deleted. The moved transactions are not evaluated again at that moment: those set by hand stay `manual`, the others become `default` until a rule created or changed later matches them.
+  - A category that holds transactions or rules is deleted only together with a receiving category: its transactions move there, the rules that pointed to it are deleted. The moved transactions are not evaluated again at that moment: those set by hand stay `manual`, the others become `default` until a rule created or changed later matches them; in the uncategorized category all become `default`.
 - **Rule** (root)
   - Normalized text has at least 3 characters. Direction is `in`, `out` or `both`. Refers to an existing category.
   - `sequence` is unique for the owner, given at creation (the highest plus one; starting rules in the order of the starting list) and never changes — editing a rule keeps its age.
 - **Category assignment** (one per transaction; part of the categorization of that transaction)
   - Every transaction has exactly one assignment, from the moment it is imported.
-  - Source `manual` is changed only by the person. Rules never touch it.
+  - Source `manual` is changed only by the person. Rules never touch it. It protects a category, so never the uncategorized one: choosing that stores `default`, evaluates nothing at that moment, and leaves the transaction to the rules created or changed later ([[0017-choosing-por-categorizar-gives-the-movement-back-to-the-rules]]).
   - Source `rule` names the rule that decided, and the category is that rule's category.
 - **Rule matching** (domain service, pure): a rule matches a transaction when the transaction's normalized description contains the rule's normalized text and the direction fits. Among matching rules the **oldest** decides — the lowest `sequence` — whatever the length of the texts ([[0011-rule-precedence-the-oldest-rule-wins]]). No match gives the uncategorized category with source `default`.
 - **Re-evaluation policy**: after a rule is created, changed or deleted, every transaction the rule matches now or decided before, and that is not set by hand, is evaluated again against all current rules. A transaction the rule matches that an older rule decides is *held back*, and is reported as such.
@@ -259,6 +261,7 @@ paths:
         - { name: direction, in: query, schema: { $ref: '#/components/schemas/Direction' } }
         - { name: group_id, in: query, description: 'The id of any transaction of the group (F4): the list is limited to the transactions whose group is the same as that transaction''s', schema: { $ref: '#/components/schemas/Id' } }
         - { name: fixed_commitment, in: query, schema: { type: boolean } }
+        - { name: order, in: query, description: 'most_repeated: the largest sets with the same rule text and direction first', schema: { enum: [newest, most_repeated], default: newest } }
         - { name: counted_as, in: query, description: 'The transactions behind a total: income (income categories and uncategorized money in), spending (spending categories and uncategorized money out), counted (both), internal_transfer', schema: { enum: [income, spending, counted, internal_transfer] } }
         - { $ref: '#/components/parameters/limit' }
         - { $ref: '#/components/parameters/offset' }
@@ -307,10 +310,10 @@ paths:
     patch:
       operationId: changeRule
       requestBody: { content: { application/json: { schema: { $ref: '#/components/schemas/RuleChange' } } } }
-      responses: { '200': { content: { application/json: { schema: { $ref: '#/components/schemas/RuleOutcome' } } } }, '422': { $ref: '#/components/responses/Problem' } }
+      responses: { '200': { content: { application/json: { schema: { $ref: '#/components/schemas/RuleOutcome' } } } }, '404': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
     delete:
       operationId: deleteRule
-      responses: { '200': { content: { application/json: { schema: { type: object, required: [changed_count], properties: { changed_count: { type: integer } } } } } } }
+      responses: { '200': { content: { application/json: { schema: { type: object, required: [changed_count], properties: { changed_count: { type: integer } } } } } }, '404': { $ref: '#/components/responses/Problem' } }
 
   /reports/months:
     get:
@@ -593,7 +596,7 @@ Transaction 1─1 CategoryAssignment *─1 Category   ├ owned by Categorizatio
 | Localisation | pt-PT, `1 234,56 €`, `dd/mm/aaaa` | All text in one message catalogue per language in the interface; formatting of money, dates and months in one module with its own tests. The platform's built-in pt-PT number format does not group four-digit numbers (`1234,56 €`), so the required format is produced by the product's own formatter. |
 | Accessibility | WCAG 2.2 AA | Semantic HTML first; every chart is drawn from the same data as a table shown with it; no information by colour alone; automated and keyboard checks per screen (section 6). |
 | Observability | Errors diagnosable, logs without personal data (SR-8) | Structured logs to standard output: event name, identifiers, counts, duration, cause of failure. A single logging function accepts only whitelisted fields, and the **content** of each is constrained too (F3): identifiers are generated ids, counts and positions are numbers, and the cause is one of a closed set of codes (an enumeration) — never a library's error message, never a file name, a path or a `mapping`. Each adapter maps the errors of its library (calamine, csv, serde_json, rusqlite, time) to a code before anything is logged. A panic hook replaces the default one and records only the source file and line. The log test covers a valid file, a file with rejected rows, an unreadable file, an invalid `mapping`, a provoked panic and a constraint failure in the store, and asserts that no byte sequence from the input, the file name or the account name appears on standard output **or standard error** (S-001 AC-11, S-008 AC-6). `GET /api/health` reports process and store. No metrics service: nothing would read it. |
-| Errors | Message in pt-PT saying what to do | Stable error codes from the API; the interface owns the wording. Unexpected failures, a panic in a handler included, are answered with `500 unexpected_error`, logged with their cause and shown as a generic message with what to do next. A page whose program has stopped can never work again, because the address and the token change: one place in the interface finds out and says so (SP-003 Behavior 10). A refused start is a code in the log and, in a terminal, a text in pt-PT with what to do (SP-015). |
+| Errors | Message in pt-PT saying what to do | Stable error codes from the API; the interface owns the wording. Unexpected failures, a panic in a handler included, are answered with `500 unexpected_error`, logged with their cause and shown as a generic message with what to do next. A page whose program has stopped can never work again, because the address and the token change: one place in the interface finds out and says so (SP-003 Behavior 10). A refused start is a code in the log and, in a terminal, a text in pt-PT with what to do (SP-015). A damaged store is one of these refusals: from SP-014 the whole file is checked at each start, before the pre-migration copy. |
 
 ### 5.1 Reading statement files
 
@@ -621,6 +624,7 @@ For a period and an optional account, over `categorized_transaction`:
 - Shares are in basis points, rounded by largest remainder so each side adds up to exactly 100%.
 - Fixed commitments = total of spending categories marked so; the rest is other spending.
 - Group key = normalized description with sequences of digits removed and spaces collapsed; calculated on read; the normalized description itself when no letter is left. A rule proposed for a group uses the rule text of a description, never the key or the name of the group: with the number removed from the middle, those are not contained in the descriptions.
+- Most repeated first = the transactions of a list in sets with the same normalized rule text and direction, the largest first; calculated on read (SP-010 Behavior 9).
 
 ---
 
@@ -728,7 +732,7 @@ In the `rust` variant unit tests live beside the code they test (the language's 
 
 ### 7.5 Before publication (F12)
 
-Conditions, not MVP work — one list so that nobody reads a shorter one elsewhere. Before the product is reachable from another machine: sign-in with strong authentication and a session lifetime; `CurrentOwner` taken from the session, with the two-owner test extended to every endpoint; the start-up refusal lifted only after that; transport security; the start-up token and the cross-site protection replaced by session protections; rate limits and per-user quotas on uploads and changing endpoints; a list and a summary that do not read every row at each request, with more than one connection to the store (cycle 04: 2 to 3 s for a page with 210 000 transactions, ten times the target, and 0.14 s with 20 000); spreadsheet parsing in a separate process limited in memory and time (which also contains the aborts of section 5.1); a server database with encryption at rest and a tested restore; real erasure in a multi-user store and export for portability; an audit trail with who and when; logs still free of personal data when shipped; the operator duties of [[prd]] §7 (privacy notice, records, breach notice, hosting in the EU); a fresh security audit and a penetration test.
+Conditions, not MVP work — one list so that nobody reads a shorter one elsewhere. Before the product is reachable from another machine: sign-in with strong authentication and a session lifetime; `CurrentOwner` taken from the session, with the two-owner test extended to every endpoint; the start-up refusal lifted only after that; transport security; the start-up token and the cross-site protection replaced by session protections; rate limits and per-user quotas on uploads and changing endpoints; a list and a summary that do not read every row at each request, with more than one connection to the store (cycle 04: 2 to 3 s for a page with 210 000 transactions, ten times the target, and 0.14 s with 20 000); a maximum number of rules, and a re-evaluation that does not hold every other request (cycle 05: 13.5 s to create a rule on a store made to be slow, with 200 rules that almost match; 0.04 s on a usual one); spreadsheet parsing in a separate process limited in memory and time (which also contains the aborts of section 5.1); a server database with encryption at rest and a tested restore; real erasure in a multi-user store and export for portability; an audit trail with who and when; logs still free of personal data when shipped; the operator duties of [[prd]] §7 (privacy notice, records, breach notice, hosting in the EU); a fresh security audit and a penetration test.
 
 ---
 

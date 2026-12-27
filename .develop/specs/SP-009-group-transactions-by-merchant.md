@@ -3,15 +3,15 @@ id: SP-009
 title: Group transactions by merchant or description
 type: feature
 status: pending          # pending | in progress | accepted
-order: 10
-wave: 7
+order: 12
+wave: 8
 depends_on: [SP-006]
 story: S-006
 owners: [dev-backend, dev-frontend]
 priority: 2
 estimate: M
 change:
-version: 4
+version: 5
 external:
 date: 2026-12-26
 ---
@@ -76,7 +76,7 @@ Ordered by total, largest first, then name. A description that occurs once is a 
 ## Tests
 
 - Unit: group key (case, accents, digits, spaces, a description of digits only); totals, average rounding, single or mixed category.
-- Business: AC-1 to AC-6 with synthetic transactions; the sum of a group's list equals its total; TC-1.
+- Business: AC-1 to AC-6 with synthetic transactions; the sum of a group's list equals its total; after an import is deleted (SP-016) its movements are in no group; TC-1.
 - UI: filters, table, detail and AC-7 (dialog pre-filled with "PINGO DOCE GAIA" for the group "COMPRA PINGO DOCE GAIA", rule created, **all** the group's transactions now categorized) — three engines.
 - Accessibility: axe on both screens; filters and table by keyboard.
 
@@ -94,3 +94,5 @@ Ordered by total, largest first, then name. A description that occurs once is a 
 - **Version 3 — 2026-12-27.** What changed: only the place in the sequence, from 9 to 10, because [[SP-015-safe-updates-explained-refusals-and-home-screen]] comes after SP-004. Wave, dependencies and content are the same.
 
 - **Version 4 — 2026-12-27.** What changed: only the place in the sequence (order 10, wave 7): the card comes first, and Excel last ([[plan]]). Dependencies and content are the same.
+
+- **Version 5 — 2026-12-27.** What changed: order 12, wave 8; the groups after an import is deleted are tested here, because deletion now comes first (SP-016). "Most repeated first" for what is uncategorized is in SP-010 Behavior 9; the groups stay ordered by total. Task updated: T-024. Change record: to be opened by the orchestrator. The spec had not started.

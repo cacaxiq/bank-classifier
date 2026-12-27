@@ -15,24 +15,20 @@ Spec: [[SP-014-delete-an-import-an-account-or-all-data]] · Story: [[S-008-delet
 
 ## What to do
 
-As SP-014 Behavior 5: "Eliminar" with its confirmation in "Histórico de importações" and in "Contas"; the screen "Definições" with the storage location, the advice and warning, and "Eliminar todos os dados" guarded by typing `ELIMINAR`; the first-run screen afterwards. Everything is fetched again after a deletion.
-
-Remove "Uma importação não pode ser anulada." from the import screen (Behavior 5).
-
-A list that changed between two pages starts again from the first (Behavior 5).
+As SP-014 Behavior 5: "Eliminar conta" with its confirmation in "Contas"; the screen "Definições" with the storage location, the advice and warning, and "Eliminar todos os dados" guarded by typing `ELIMINAR`; the first-run screen afterwards. Everything is fetched again after a deletion.
 
 ## Contracts and boundaries
 
-- Consumes: the four operations of T-035.
+- Consumes: the operations of T-035.
 - Adds the navigation entry "Definições".
 
 ## Acceptance criteria covered
 
-S-008/AC-3, AC-4, AC-5, AC-7, AC-8 (as seen); SP-014/TC-2.
+S-008/AC-4, AC-5, AC-7, AC-8 (as seen).
 
 ## Required tests
 
-- UI: TC-2; dialog content and cancel; disabled button until the word is typed; first-run afterwards — three engines.
+- UI: dialog content and cancel; disabled button until the word is typed; first-run afterwards — three engines.
 - Accessibility: axe on "Definições" and each dialog; focus returned; button state announced.
 
 ## Delivery notes

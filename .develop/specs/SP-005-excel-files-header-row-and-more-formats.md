@@ -3,15 +3,15 @@ id: SP-005
 title: Excel files, header row, debit and credit columns, more CSV formats
 type: feature
 status: pending          # pending | in progress | accepted
-order: 15
-wave: 9
+order: 16
+wave: 10
 depends_on: [SP-003, SP-004, SP-007, SP-011]
 story: S-002
 owners: [dev-backend, dev-frontend]
 priority: 3
 estimate: L
 change:
-version: 6
+version: 7
 external:
 date: 2026-12-26
 ---
@@ -126,3 +126,5 @@ Read [[architecture]] sections 5.1, 7.4 (SR-5, SR-7), 9.3 (R6, R7, R19), 10.1 an
 - **Version 5 — 2026-12-27.** What changed: four readings that gave wrong or lost data are corrected before the new formats are built on them — moved columns with an empty last cell (4c, TC-3), a file without a header (4a, TC-4), a line of account data taken for the header (4a, TC-5), `Data (valor)` and columns per currency (4b, TC-6); a "Débito" or "Crédito" column alone is refused when both exist (5, TC-7); a file with no readable row says why (7, TC-8). A CSV with `,` or tab, refused today with a message that asks for a CSV, is read by Behavior 6. Now depends on SP-004. Why: review suggestions 1 to 4, security C10 and its observation on memory, QA findings 3, 4, 7 and 8 of cycle 03. None happens with the exports of the owner's bank. Design: [[0014-text-encoding-and-table-found-by-content]], "Amendments". Tasks: T-051 new; T-015, T-016, T-017 updated. Change record: to be opened by the orchestrator. The spec had not started.
 
 - **Version 6 — 2026-12-27.** What changed: comes last (order 15, wave 9), after the card and the reports; depends on SP-007 and SP-011, and proves with its own columns what they built (5a, TC-9). Content otherwise the same; no story criterion changed. Why: nothing here is needed by the files of the owner, whose bank exports CSV; the readings it corrects do not happen with them. Tasks updated: T-016, T-017. Change record: to be opened by the orchestrator. The spec had not started.
+
+- **Version 7 — 2026-12-27.** What changed: only the place in the sequence (order 16, wave 10). It is still the last.

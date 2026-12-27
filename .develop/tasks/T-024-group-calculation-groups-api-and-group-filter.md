@@ -30,7 +30,7 @@ S-006/AC-1 to AC-6 (API side); SP-009/TC-1.
 ## Required tests
 
 - Unit: key, totals, average rounding, single or mixed category.
-- Business: AC-1 to AC-6; a group's list sums to its total; TC-1.
+- Business: AC-1 to AC-6; a group's list sums to its total; no group counts the movements of a deleted import; TC-1.
 
 ## Delivery notes
 <!-- filled in by the dev: what was done, files, how to run the tests, open items -->

@@ -1,38 +1,38 @@
 ---
 id: SP-007
-title: Remembered mapping and import history
+title: Remembered mapping
 type: feature
 status: pending          # pending | in progress | accepted
-order: 7
-wave: 6
+order: 9
+wave: 7
 depends_on: [SP-004]
 story: S-002
 owners: [dev-backend, dev-frontend]
 priority: 2
 estimate: M
 change:
-version: 6
+version: 7
 external:
 date: 2026-12-26
 ---
 
-# SP-007 Remembered mapping and import history
+# SP-007 Remembered mapping
 
 ## Goal
 
-The monthly import takes a minute: the account remembers how its files are read, a file whose layout changed is noticed, and Marta can see the history of what she imported.
+The monthly import takes a minute: the account remembers how its files are read, and a file whose layout changed is noticed.
 
 ## Scope
 
-Included: storing the column mapping per account; importing without a mapping; `layout_changed`; `GET /imports`; the shortened import flow and the screen "Histórico de importações"; a warning when the date column is another one; an import that fails after she left the screen.
+Included: storing the column mapping per account; importing without a mapping; `layout_changed`; the shortened import flow; a warning when the date column is another one; an import that fails after she left the screen.
 
-Not included: debit and credit columns, a header row chosen by hand and spreadsheets, which do not exist yet — SP-005 remembers them when it adds them; the sign of card files (SP-011); editing a remembered mapping without uploading a file; ready-made mappings per bank; deleting an import (SP-014). Skipping duplicates is built by SP-004.
+Not included: debit and credit columns, a header row chosen by hand and spreadsheets, which do not exist yet — SP-005 remembers them when it adds them; the sign of card files (SP-011); editing a remembered mapping without uploading a file; ready-made mappings per bank; the import history and deleting an import (SP-016). Skipping duplicates is built by SP-004.
 
 Open requirement point 5 is **resolved** (PO, 2026-12-27 — see "Revisions" and [[plan]]): equal rows are compared **by count**. SP-004 builds it.
 
 ## Behavior
 
-Read [[architecture]] sections 1.3 (Account, Import), 3.2 (`ImportPreview`, `ImportResult`, `ImportPage`) and [[prd]] assumption A5.
+Read [[architecture]] sections 1.3 (Account), 3.2 (`ImportPreview`, `ImportResult`) and [[prd]] assumption A5.
 
 **1. Remembering.** Every successful `POST /imports` that carried a `mapping` stores it as the account's column mapping, replacing the previous one as a whole (every field of `ColumnMapping`; today `amount_mode` is always `signed` and `positive_is_spending` always false), in the import's unit of work. `Account.has_mapping` becomes true. An import that fails stores no mapping.
 
@@ -44,7 +44,7 @@ Read [[architecture]] sections 1.3 (Account, Import), 3.2 (`ImportPreview`, `Imp
 
 **4. Duplicates** are skipped by count since SP-004 (Behavior 8), and a file that is mostly money in is confirmed (its Behavior 9). Both apply unchanged to an import with a remembered mapping.
 
-**5. History** — `GET /api/imports` (paginated, newest first): for each import the time, file name, account id and name, `added_count`, `skipped_count`, `rejected_count` and `transaction_count` (those that exist now).
+**5. History** — built by [[SP-016-import-history-and-delete-an-import]].
 
 **5a. Another date column.** Duplicates are recognised by the movement date, so the same file read by its other date column enters again in part ([[0012-duplicates-by-count-without-the-row-balance]]). In the *Colunas* step, when the account has a remembered mapping, the file has its date column and she chose another one, a message of kind *warning* appears under "Coluna da data": "Na última importação desta conta, a data veio da coluna «X». Com outra coluna, movimentos que já importou podem entrar outra vez." It is announced, goes away when she chooses X again, and does not stop the import: the interface has what it needs in `remembered_mapping`, and the API does not change.
 
@@ -54,15 +54,13 @@ Read [[architecture]] sections 1.3 (Account, Import), 3.2 (`ImportPreview`, `Imp
 - "Importar", after choosing account and file: when the preview says a remembered mapping applies, the *Colunas* step is replaced by "A usar o mapeamento guardado para esta conta" with the mapping in words (Linha de cabeçalho, Data, Descrição, Montante) and "Como vai ser lido" for the first rows, with the confirmation of SP-004 Behavior 9 when `mostly_money_in` is true; buttons "Importar" and "Mapear de novo" (opens the *Colunas* step; the new mapping replaces the old one on import).
 - When `layout_changed`: the message "O formato do ficheiro mudou em relação ao último que importou nesta conta. Indique de novo as colunas." and the *Colunas* step, with the new proposal already chosen when there is one; nothing has been imported.
 - *Resultado*: as SP-004 left it.
-- New screen "Histórico de importações" (navigation "Histórico"): table with Data e hora (`dd/mm/aaaa hh:mm`, local time), Ficheiro, Conta, Adicionados, Ignorados, Rejeitados; newest first; paginated. Empty state: "Ainda não importou nenhum ficheiro."
 
 ## Acceptance criteria
 
-Copied from [[S-002-excel-import-and-remembered-mapping]]. Its AC-6, AC-7, AC-11 and AC-12 are in SP-004.
+Copied from [[S-002-excel-import-and-remembered-mapping]]. Its AC-6, AC-7, AC-11 and AC-12 are in SP-004, its AC-10 in SP-016.
 
 - **S-002/AC-4** — Given Marta has imported a file into the account "Conta à ordem CGD", When she later uploads another file with the same columns to the same account, Then no mapping is asked, she is shown which mapping is being used and the import proceeds.
 - **S-002/AC-5** — Given a remembered mapping, When Marta uploads to that account a file whose columns no longer fit it (a mapped column is missing), Then nothing is imported, she is told the layout changed and she is asked to map again; the new mapping replaces the old one.
-- **S-002/AC-10** — Given several imports were made, When Marta opens the import history, Then she sees for each one the date and time, the file name, the account, and the number of transactions added, skipped and rejected.
 - **SP-007/TC-1** — Given two accounts, Then each keeps its own mapping.
 - **SP-007/TC-2** — Given a remembered mapping whose header was on line 13, When a file with the same header on line 11 is uploaded, Then the mapping applies and `layout_changed` is false.
 - **SP-007/TC-3** — Given a file with "Data lançamento" and "Data valor" imported by the first, When she maps the same file again and chooses the second, Then the warning of Behavior 5a names "Data lançamento" and "Importar" stays available; When she chooses the first again, or the remembered column is not in the file, Then there is no warning.
@@ -70,25 +68,25 @@ Copied from [[S-002-excel-import-and-remembered-mapping]]. Its AC-6, AC-7, AC-11
 
 ## Contracts and data
 
-- Adds `listImports`, `ImportPage`; `ImportPreview.remembered_mapping` and `layout_changed`; error codes `layout_changed`, `mapping_required` (import without mapping).
+- Adds `ImportPreview.remembered_mapping` and `layout_changed`; error codes `layout_changed`, `mapping_required` (import without mapping).
 - Writes `column_mappings`. No schema change.
 
 ## Tasks
 
 1. [[T-055-contract-of-remembered-mapping-and-import-history]] — dev-backend
-2. At the same time: [[T-020-remembered-mapping-duplicate-check-and-import-history-api]] — dev-backend · [[T-056-import-history-screen]] — dev-frontend
+2. [[T-020-remembered-mapping-duplicate-check-and-import-history-api]] — dev-backend
 3. [[T-021-import-with-remembered-mapping-and-history-screen]] — dev-frontend, once T-020 answers
 
 ## Tests
 
 - Unit: layout check.
-- Business: AC-4, AC-5, AC-10 (with added, skipped and rejected rows), TC-1, TC-2; a remembered mapping with a file that is mostly money in is refused without the confirmation.
-- UI: second import with no mapping asked; the layout-changed path; the history screen; TC-3 and TC-4 — three engines.
-- Accessibility: axe on the changed steps and on the history screen.
+- Business: AC-4, AC-5, TC-1, TC-2; a remembered mapping with a file that is mostly money in is refused without the confirmation.
+- UI: second import with no mapping asked; the layout-changed path; TC-3 and TC-4 — three engines.
+- Accessibility: axe on the changed steps.
 
 ## Depends on
 
-- SP-004: the import that skips duplicates, whose counts the history shows, and the confirmation of Behavior 9.
+- SP-004: the import that skips duplicates, and the confirmation of Behavior 9.
 
 It does not need SP-005: the store already has every field of a mapping, and the header is found by its names.
 
@@ -106,3 +104,5 @@ It does not need SP-005: the store already has every field of a mapping, and the
 - **Version 5 — 2026-12-27.** What changed: skipping duplicates moved to SP-004, unchanged, with S-002/AC-6, AC-7, AC-11, AC-12, TC-3 and half of TC-1, because real, overlapping exports are loaded as soon as SP-004 is accepted. This spec now carries S-002/AC-4, AC-5 and AC-10, and depends on SP-004 too. Why: QA finding 2 of cycle 03. Tasks updated: T-020, T-021. Change record: to be opened by the orchestrator. The spec had not started.
 
 - **Version 6 — 2026-12-27.** What changed: comes before SP-005 (order 7, wave 6) and no longer depends on it; remembering debit and credit columns and a chosen header row is proved by SP-005. Added: the warning for another date column (Behavior 5a, TC-3; review suggestion 1 of cycle 04) and an import that fails after she left the screen (Behavior 5b, TC-4; QA finding 5 of cycle 04). No story criterion changed. Why: the card (SP-011) needs the remembered mapping and the owner's bank exports CSV, so Excel must not stand in the way. Tasks: T-055 and T-056 new; T-020, T-021 updated. Change record: to be opened by the orchestrator. The spec had not started.
+
+- **Version 7 — 2026-12-27.** What changed: the import history, with S-002/AC-10 and T-056, moves to SP-016, which deletes an import from it. Order 9, wave 7. This spec now carries S-002/AC-4 and AC-5. The file keeps its name. Tasks updated: T-055, T-020, T-021. Change record: to be opened by the orchestrator. The spec had not started.

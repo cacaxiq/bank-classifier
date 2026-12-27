@@ -5,7 +5,7 @@ spec: SP-014
 story: S-008
 owner: dev-backend
 status: pending         # pending | in-progress | in-review | in-qa | done | blocked
-depends_on: []
+depends_on: [T-064]
 date: 2026-12-26
 ---
 
@@ -15,19 +15,19 @@ Spec: [[SP-014-delete-an-import-an-account-or-all-data]] · Story: [[S-008-delet
 
 ## What to do
 
-`DeleteImport`, `DeleteAccount`, the two `PurgeOwner` ports, `DeleteAllData` in `datacontrol` (purge, reload starting data, compact, remove the pre-migration copy — the only way a store receives a newer starting list) and `GetStorageLocation` with `folder_readable_by_others` — SP-014 Behavior 1 to 4. Extend the contract file.
+`DeleteAccount`, the two `PurgeOwner` ports, `DeleteAllData` in `datacontrol` (purge, reload starting data, compact, remove the pre-migration copy — the only way a store receives a newer starting list) and `GetStorageLocation` with `folder_readable_by_others` — SP-014 Behavior 2 to 4. `DeleteImport` exists since T-059. Extend the contract file.
 
 ## Contracts and boundaries
 
-- Creates: `DELETE /api/imports/{id}`, `DELETE /api/accounts/{id}`, `POST /api/data/deletion`, `GET /api/settings/storage`; `RemovedCount`.
+- Creates: `DELETE /api/accounts/{id}`, `POST /api/data/deletion`, `GET /api/settings/storage`.
 
 ## Acceptance criteria covered
 
-S-008/AC-1, AC-2, AC-5, AC-6, AC-7, AC-8 (API side); SP-014/TC-1.
+S-008/AC-5, AC-6, AC-7, AC-8 (API side); SP-014/TC-1.
 
 ## Required tests
 
-- Business: one per criterion on a temporary data folder; the deleted import absent from the history; a different starting data file leaves an existing store untouched until all data is deleted; AC-6 and TC-1 search the raw bytes of every file in the data folder and the captured output for marker texts.
+- Business: one per criterion on a temporary data folder; a different starting data file leaves an existing store untouched until all data is deleted; AC-6 and TC-1 search the raw bytes of every file in the data folder and the captured output for marker texts.
 
 ## Delivery notes
 <!-- filled in by the dev: what was done, files, how to run the tests, open items -->

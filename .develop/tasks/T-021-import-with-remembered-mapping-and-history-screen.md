@@ -15,7 +15,7 @@ Spec: [[SP-007-remembered-mapping-duplicates-and-import-history]] · Story: [[S-
 
 ## What to do
 
-As SP-007 Behavior 6: the shortened import flow when a remembered mapping applies ("Mapear de novo" available), the layout-changed path with the new proposal already chosen, the money-in confirmation in the shortened flow; the warning for another date column (Behavior 5a); the failure told on another screen (5b), beside the signal that an import ended, in `api/client.ts` and `Shell`. The history screen is T-056.
+As SP-007 Behavior 6: the shortened import flow when a remembered mapping applies ("Mapear de novo" available), the layout-changed path with the new proposal already chosen, the money-in confirmation in the shortened flow; the warning for another date column (Behavior 5a); the failure told on another screen (5b), beside the signal that an import ended, in `api/client.ts` and `Shell`. The history screen is T-056, of SP-016.
 
 ## Contracts and boundaries
 

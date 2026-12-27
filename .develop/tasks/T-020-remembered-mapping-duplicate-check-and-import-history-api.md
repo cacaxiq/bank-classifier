@@ -17,7 +17,7 @@ Spec: [[SP-007-remembered-mapping-duplicates-and-import-history]] · Story: [[S-
 
 - Store the mapping with a successful import; preview and import without a mapping use the remembered one; the header found by its names; `layout_changed` with a new proposal (SP-007 Behavior 1 to 3).
 - Skipping duplicates and the money-in confirmation exist since SP-004 (T-048): both must hold with a remembered mapping (Behavior 4).
-- The contract and the history are in T-055.
+- The contract is in T-055; the history is T-059, of SP-016.
 
 ## Contracts and boundaries
 

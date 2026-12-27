@@ -1,38 +1,38 @@
 ---
 id: SP-014
-title: Delete an import, an account or all data
+title: Delete an account or all data
 type: feature
 status: pending          # pending | in progress | accepted
-order: 14
-wave: 9
-depends_on: [SP-007, SP-011, SP-012]
+order: 15
+wave: 10
+depends_on: [SP-008, SP-011, SP-016]
 story: S-008
-owners: [dev-backend, dev-frontend]
+owners: [dev-database, dev-backend, dev-frontend]
 priority: 3
 estimate: M
 change:
-version: 5
+version: 6
 external:
 date: 2026-12-26
 ---
 
-# SP-014 Delete an import, an account or all data
+# SP-014 Delete an account or all data
 
 ## Goal
 
-Marta stays in control: she can remove a file imported by mistake, remove an account, or wipe everything — each confirmed first, each real — and she is shown where her data is stored.
+Marta stays in control: she can remove an account or wipe everything — each confirmed first, each real —, she is shown where her data is stored, and she is told when that data is damaged.
 
 ## Scope
 
-Included: `DELETE /imports/{id}`, `DELETE /accounts/{id}`, `POST /data/deletion`, `GET /settings/storage`; the confirmations in "Histórico" and "Contas"; the screen "Definições".
+Included: `DELETE /accounts/{id}`, `POST /data/deletion`, `GET /settings/storage`; the confirmation in "Contas"; the screen "Definições"; the check of the store at each start.
 
-Not included: undo; backup and restore; export before deleting; deleting single transactions.
+Not included: deleting an import (SP-016); repairing a damaged store; undo; backup and restore; export before deleting; deleting single transactions.
 
 ## Behavior
 
 Read [[architecture]] sections 1.2 (data control), 4.2, 7.4 (SR-3, SR-10, F8) and ADR [[0003-embedded-relational-store-money-in-cents]].
 
-**1. Delete an import** — `DELETE /api/imports/{id}`: in one unit of work the import record, its transactions and their category assignments are removed for real (rows deleted and overwritten — `secure_delete`). Answer: `removed_transactions`. The import disappears from the history and nothing about it is kept — no "deleted" line. Rules are kept, including those created from corrections on its transactions. Since duplicates are counted against the transactions the account holds now (SP-004 Behavior 8), uploading the same file again imports its rows as new. Unknown import: `404`.
+**1. Delete an import** — built by [[SP-016-import-history-and-delete-an-import]].
 
 **2. Delete an account** — `DELETE /api/accounts/{id}`: removes the account, its remembered mapping, its imports and their transactions and assignments. Answer: `removed_transactions`.
 
@@ -41,50 +41,48 @@ Read [[architecture]] sections 1.2 (data control), 4.2, 7.4 (SR-3, SR-10, F8) an
 **4. Storage location** — `GET /api/settings/storage`: `location` (the data folder's full path) and `folder_readable_by_others` (the start-up check of SP-002).
 
 **5. Interface.**
-- "Histórico de importações": each row has "Eliminar". Dialog: "Eliminar a importação do ficheiro «nome» na conta «conta»? Serão removidos N movimentos." with "Eliminar importação" and "Cancelar". Cancel changes nothing. Afterwards: "Importação eliminada. N movimentos removidos."
-- "Contas": each row has "Eliminar conta". Dialog: "Eliminar a conta «nome»? Serão removidos N movimentos, as suas importações e o mapeamento guardado." Same pattern.
+- "Contas": each row has "Eliminar conta". Dialog: "Eliminar a conta «nome»? Serão removidos N movimentos, as suas importações e o mapeamento guardado." with "Eliminar conta" and "Cancelar". Cancel changes nothing. Afterwards: "Conta eliminada. N movimentos removidos."
 - New screen "Definições" (navigation entry):
   - "Onde estão os seus dados": the path, with "Os seus dados ficam apenas neste computador, nesta pasta. Para fazer uma cópia de segurança, copie esta pasta com a aplicação fechada." and "Não guarde esta pasta num serviço de sincronização (por exemplo, uma pasta partilhada na nuvem)." When `folder_readable_by_others` is true, a warning: "Esta pasta pode ser lida por outras contas deste computador."
   - "Eliminar todos os dados": the list of what is removed — contas, movimentos, histórico de importações, mapeamentos guardados, e as categorias e regras que criou ou alterou — and what remains (as categorias e regras iniciais). A text field "Para confirmar, escreva ELIMINAR"; the button "Eliminar todos os dados" is enabled only when the field holds exactly `ELIMINAR`. Afterwards the first-run screen of SP-002 is shown with the message "Todos os dados foram eliminados."
-- The confirmation of a file that is mostly money in (SP-004 Behavior 9) loses its sentence "Uma importação não pode ser anulada."
-- When a page of a list answers with a `total_count` different from the one of the page shown, because something was imported or deleted in another window, the list is read again from its first page: with deletions a row could otherwise be missed.
 - After any deletion the lists, groups and reports are fetched again; nothing is cached in the interface.
+
+**6. A damaged store is found at the start.** Today a store damaged in the middle passes the start, and the screen then advises to start again, which never helps. At each start, when the store existed, it is checked whole (`PRAGMA quick_check`) before anything else is done with it: before the pre-migration copy, so that a damaged store never replaces a good copy, and before any migration. Damaged: the start is refused with the cause `store_damaged`, the file untouched, exit code 2, and in a terminal: "Os seus dados estão danificados e a aplicação não os abriu. Nada foi alterado. Guarde uma cópia do ficheiro bank-classifier.sqlite e ponha no lugar dele uma cópia de segurança sua.", then the folder. A store damaged while the product runs still gives the generic failure, whose advice, close and start again, now leads to this text.
 
 ## Acceptance criteria
 
-- **S-008/AC-1** — Given the import history, When Marta deletes one import and confirms, Then every transaction added by that import disappears from lists, groups and reports, the totals are recalculated, and the import itself no longer appears in the import history: nothing about it is kept. *(Clarified 2026-12-27.)*
-- **S-008/AC-2** — Given an import was deleted, When Marta uploads the same file again, Then its transactions are imported as new (they are not skipped as duplicates).
-- **S-008/AC-3** — Given Marta asks to delete one import, When the confirmation is shown, Then it states the file name, the account and how many transactions will be removed, and nothing is deleted if she cancels.
 - **S-008/AC-4** — Given the settings screen, When Marta chooses to delete all data, Then she is told exactly what will be removed (accounts, transactions, import history, remembered mappings, and her own categories and rules) and must type a confirmation word before it proceeds.
 - **S-008/AC-5** — Given Marta confirmed the deletion of all data, When it completes, Then the product is as on first start: no accounts, no transactions, only the starting categories and rules, as delivered with the version of the product that is installed. This is the only way a store that already exists receives a newer version of the starting categories and rules: installing or starting a newer version of the product never adds, changes or removes categories, rules or the category of any transaction. *(Clarified 2026-12-27.)*
 - **S-008/AC-6** — Given all data was deleted, When the product's storage location is inspected, Then no transaction, description, amount, account name or rule created by Marta remains, in the data or in the logs.
 - **S-008/AC-7** — Given the settings screen, When Marta opens it, Then she is shown where on her computer the data is stored.
 - **S-008/AC-8** — Given an account, When Marta deletes it and confirms, Then its transactions, imports and mapping are removed, and the confirmation states how many transactions that is.
-- **SP-014/TC-1** — Given one import or one account was deleted (not everything), When the raw bytes of the store file are searched, Then the deleted descriptions and account name are not found (`secure_delete`, F8).
-- **SP-014/TC-2** — Given a list of three pages, the first one shown, When an import is deleted in another window and she presses "Seguinte", Then the first page of the new list is shown, and going through the pages shows every movement once.
+- **SP-014/TC-1** — Given one account was deleted (not everything), When the raw bytes of the store file are searched, Then the deleted descriptions and account name are not found (`secure_delete`, F8).
+- **SP-014/TC-2** — Moved to SP-016/TC-2.
+- **SP-014/TC-3** — Given a store overwritten in the middle, after its first pages, When the program starts, with and without a migration pending, Then it is refused with `store_damaged` and the text of Behavior 6, the store and an earlier copy are byte for byte the same; a whole store with 20 000 transactions starts with a check whose time is measured and reported (target under 1 second).
 
 ## Contracts and data
 
-- Adds `deleteImport`, `deleteAccount`, `deleteAllData`, `getStorageLocation`, `RemovedCount`.
+- Adds `deleteAccount`, `deleteAllData`, `getStorageLocation`; uses `RemovedCount` of SP-016. New cause of a refused start: `store_damaged`.
 - Deletes from every table; rewrites the store file on "delete all"; removes `bank-classifier.sqlite.before-migration` (and its `.partial`, when one was left).
 
 ## Tasks
 
+- [[T-064-damaged-store-found-at-the-start]] — dev-database, first: it and T-035 both write `platform/logging.rs`
 - [[T-035-deletion-use-cases-purge-and-storage-location]] — dev-backend
 - [[T-036-delete-confirmations-and-settings-screen]] — dev-frontend
 
 ## Tests
 
 - Unit: purge order; confirmation flag.
-- Business: AC-1 (summary, groups, list and import history before and after), AC-2, AC-5 (also: a store with data started with a different starting data file keeps its categories, rules and assignments untouched, and receives the new list only after the deletion of all data), AC-6 (after importing a synthetic file with recognisable marker texts and creating a rule and a category with marker names: every file in the data folder and the captured standard output and standard error are searched for the markers — none found), AC-7, AC-8, TC-1. All on a temporary data folder — the harness guard of SP-001 makes a run against the real store impossible.
-- UI: TC-2; AC-3 (dialog content; cancel), AC-4 (button disabled until the word is typed), AC-5 (first-run screen afterwards), AC-7, AC-8 — three engines.
+- Business: TC-3; AC-5 (also: a store with data started with a different starting data file keeps its categories, rules and assignments untouched, and receives the new list only after the deletion of all data), AC-6 (after importing a synthetic file with recognisable marker texts and creating a rule and a category with marker names: every file in the data folder and the captured standard output and standard error are searched for the markers — none found), AC-7, AC-8, TC-1. All on a temporary data folder — the harness guard of SP-001 makes a run against the real store impossible.
+- UI: AC-4 (button disabled until the word is typed), AC-5 (first-run screen afterwards), AC-7, AC-8 — three engines.
 - Accessibility: axe on "Definições" and on each dialog; dialogs by keyboard with focus returned; the destructive button's state announced.
 
 ## Depends on
 
-- SP-007: the import history where an import is deleted. The duplicate rule that AC-2 relies on is in SP-004, which SP-007 depends on.
+- SP-016: deletion that is real and overlapping files, which deleting an account repeats for a whole account.
+- SP-008: categories of her own, which "delete all" must remove (AC-6).
 - SP-011: the "Contas" screen where an account is deleted.
-- SP-012: groups and reports must exist for AC-1 ("disappears from lists, groups and reports") to be checked.
 
 ## Revisions
 <!-- append-only: version, date, what changed, why, change record -->
@@ -96,3 +94,5 @@ Read [[architecture]] sections 1.2 (data control), 4.2, 7.4 (SR-3, SR-10, F8) an
 - **Version 4 — 2026-12-27.** What changed: references only — duplicates are now in SP-004 — and one sentence of the import screen that stops being true. Task updated: T-036.
 
 - **Version 5 — 2026-12-27.** What changed: order 14; a list that changed between two pages starts again (Behavior 5, TC-2; review suggestion 4 of cycle 04). Until here imports only add, so a row can be seen twice and never missed, and only with two windows. Task updated: T-036. Change record: to be opened by the orchestrator. The spec had not started.
+
+- **Version 6 — 2026-12-27.** What changed: deleting an import, with S-008/AC-1, AC-2, AC-3, TC-2 and the sentence of the import screen, moves to SP-016, much earlier; this spec carries S-008/AC-4 to AC-8. Added: a damaged store is found at the start (Behavior 6, TC-3; QA finding 5 of cycle 05); a spec that adds a migration before this one takes T-064 with it. Order 15, wave 10; no longer depends on SP-007 and SP-012; depends on SP-008 for AC-6. The file keeps its name. Tasks: T-064 new; T-035, T-036 updated. Change record: to be opened by the orchestrator. The spec had not started.

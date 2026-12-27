@@ -3,15 +3,15 @@ id: SP-012
 title: Monthly report
 type: feature
 status: pending          # pending | in progress | accepted
-order: 12
-wave: 8
+order: 13
+wave: 9
 depends_on: [SP-008, SP-009, SP-011]
 story: S-007
 owners: [dev-backend, dev-ux, dev-frontend]
 priority: 2
 estimate: L
 change:
-version: 3
+version: 4
 external:
 date: 2026-12-26
 ---
@@ -77,7 +77,7 @@ Read [[architecture]] sections 3.2 (`Summary`, `CategoryTotal`, `listMonthsWithD
 ## Tests
 
 - Unit: percentages from basis points, adding up to 100 with one decimal and with none; month names; chart geometry from data.
-- Business: AC-2 and AC-5 with the story's figures; AC-3/AC-4 shares; AC-6 against the groups endpoint; AC-8 as a property — for every figure of a generated month, the `sum_cents` of its drill-down equals it; TC-2.
+- Business: AC-2 and AC-5 with the story's figures; AC-3/AC-4 shares; AC-6 against the groups endpoint; AC-8 as a property — for every figure of a generated month, the `sum_cents` of its drill-down equals it; after an import is deleted (SP-016) the figures and the months no longer count it; TC-2.
 - UI: AC-1 (navigation between months with data), AC-2 to AC-8 on synthetic data spanning three months — three engines.
 - Accessibility: TC-1.
 
@@ -93,3 +93,5 @@ Read [[architecture]] sections 3.2 (`Summary`, `CategoryTotal`, `listMonthsWithD
 - **Version 2 — 2026-12-27.** What changed: only the place in the sequence, from 12 to 13, because [[SP-015-safe-updates-explained-refusals-and-home-screen]] comes after SP-004. Wave, dependencies and content are the same.
 
 - **Version 3 — 2026-12-27.** What changed: "Saldo" becomes "Receitas menos despesas", the name the figure has in "Movimentos" since SP-004; S-007/AC-2 copied again as revised. The percentages shown add up to 100 here and in "Movimentos" (QA finding 8 of cycle 04). Order 12, wave the same. Why: QA finding 1 of cycle 04: the word is taken for the bank balance. The code keeps `balance_cents`. Tasks updated: T-030, T-032. Change record: to be opened by the orchestrator. The spec had not started.
+
+- **Version 4 — 2026-12-27.** What changed: order 13, wave 9; the report after an import is deleted is tested here. Task updated: T-030. Change record: to be opened by the orchestrator. The spec had not started.

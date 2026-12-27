@@ -2,7 +2,7 @@
 
 - **Current phase:** implementation
 - **Cycle:** 6
-- **Spec:** being planned by the architect (undoing what was taught comes first)
+- **Spec:** SP-010 and SP-016, in the same cycle
 - **Foundation closed:** yes
 - **Updated at:** 2026-12-26
 
@@ -27,6 +27,9 @@
 | Correcting a category and teaching a rule comes as early as possible | half of the owner's real movements arrive uncategorized | keep the original order |
 | New order: 006 with 015, 007, 011 (card), 008, 009, 010, 012, 013, 014, 005 (Excel and other formats last) | the owner's bank exports CSV and the owner has a card | Excel right after the list |
 | Amounts of a billion or more are refused as unreadable | two crafted files could stop the totals from opening | keep 12 digits |
+| Both ways to undo come next: manage rules (SP-010) and delete an import (SP-016, new) | the owner is about to load real files for good | the card first |
+| A movement sent back to "Por categorizar" can be taken by later rules | that is what a person expects | keep it as set by hand |
+| A proposed rule text is narrower, at the cost of a few more corrections (11 and 48 instead of 10 and 44) | a rule that catches too much spoils the totals | the wider text |
 | No catch-all rule for transfers | it would be the oldest rule and block every transfer rule the person creates | categorize 66% of the account instead of 49%, with that cost |
 
 ## Queued requests
