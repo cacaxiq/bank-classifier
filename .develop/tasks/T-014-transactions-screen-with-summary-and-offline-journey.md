@@ -15,7 +15,7 @@ Spec: [[SP-004-categorize-on-import-and-totals-by-category]] · Story: [[S-001-i
 
 ## What to do
 
-Screen "Movimentos" as SP-004 Behavior 5: the summary ("Despesas por categoria", "Receitas por categoria", the three totals) and the paginated list; empty state; shown after an import. Then the end-to-end test of the whole first journey with the network blocked (Behavior 6).
+Screen "Movimentos" as SP-004 Behavior 5: the summary ("Despesas por categoria", "Receitas por categoria", the three totals) and the paginated list; empty state; the home screen once transactions exist; "Ver movimentos" as the main action of the import result. Then the end-to-end test of the whole first journey with the network blocked (Behavior 6).
 
 ## Contracts and boundaries
 

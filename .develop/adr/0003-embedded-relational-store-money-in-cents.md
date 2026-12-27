@@ -38,3 +38,10 @@ One person, at most tens of thousands of transactions, offline, data in one plac
 - Before a pending migration is applied to a store that already exists, the store file is copied beside it (`<store>.before-migration`, owner-only, one generation, removed by "delete all"). A failed migration leaves the store untouched and the process does not start.
 - The store file, its rollback journal and the pre-migration copy are created with owner-only permissions on every system that has them; a storage folder readable by other accounts is reported at start-up and in the settings screen.
 - `secure_delete` and the rollback journal, already decided above, are now also stated in [[architecture]] §4.2.
+
+**2026-12-27 — review of cycle 02, suggestions 1 to 5** ([[architecture]] §4.2; built by SP-015, before any second migration exists).
+
+- All pending migrations are applied in **one** transaction, so the store is either as it was or completely updated. A repeated start after a failure therefore copies the same original again; with one transaction per migration it copied a half-updated store over the good copy. *Alternative:* keep the first copy until an update completes — needs a mark that says which copy is good, and leaves a half-updated store that no version was tested with.
+- A program refuses a store that records a migration it does not know. *Alternative:* open it and hope that the change was compatible — refused, because the older program could write rows that the newer one cannot read. Going back to an earlier version means putting the pre-migration copy back.
+- Foreign keys are off while migrations run and checked before the commit: with them on, rebuilding a parent table deletes its dependents without an error.
+- The store file and the copy are made owner-only at every opening, not only when created.

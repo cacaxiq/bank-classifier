@@ -1,11 +1,11 @@
 po|done|
 deploy|done|
-dev-ux|done|
-dev-database|done|
-dev-backend|done|
-infra|done|
-dev-frontend|done|
-security|done|
-qa|done|
-architect|working|SP-003: import, plus QA findings
-reviewer|done|
+reviewer|idle|
+security|idle|
+qa|idle|
+infra|idle|
+dev-ux|idle|
+dev-database|idle|
+architect|done|
+dev-backend|working|T-041 reading the statement
+dev-frontend|working|T-042 and import screens

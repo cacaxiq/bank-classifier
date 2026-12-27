@@ -2,16 +2,16 @@
 id: C-004
 type: feature
 title: Store, starting data and first account
-status: in-progress
+status: accepted
 requested: 2026-12-27
-closed:
+closed: 2026-12-27
 spec: SP-002
 story: S-001
 cycles: [02]
-commits: []
+commits: [e61bf36]
 branch:                  # empty when committed straight to the base branch
 pull_request:            # its address, once open
-published:               # environment and version, once live
+published: local @ e61bf36
 ---
 
 # C-004 Store, starting data and first account
@@ -26,25 +26,25 @@ published:               # environment and version, once live
 <!-- what is included; what was explicitly left out -->
 
 ## What was done
-<!-- filled in when closing: the behavior delivered, in plain language -->
+A person opens the program, creates their first account and finds it there after closing and reopening. The data lives in one local file, with starting categories and rules for Portugal. Bank statements can no longer enter the repository by accident.
 
 ## Trace
-- Spec: [[SP-000-title]]
-- Story: [[S-000-title]]
-- Tasks: [[T-000-title]]
-- Decisions: [[0000-title]]
-- Reports: cycles/NN/verify.md, review.md, security.md, qa.md, deploy.md
+- Spec: [[SP-002-store-starting-data-shell-and-first-account]]
+- Tasks: T-005, T-006, T-007, T-008, T-038, T-039, T-040
+- Reports: cycles/02/verify.md, review.md, security.md, qa.md, deploy.md
 
 ## Verification
 | Check | Result |
 |---|---|
-| verify | |
-| review | |
-| security | |
-| QA in the running product | |
-| published and smoke-tested | |
+| verify | passed: 372 product tests, 179 scan tests |
+| review | approved |
+| security | approved: 4 low |
+| QA in the running product | approved |
+| published and smoke-tested | yes, local |
 
 ## Not verified
+
+Firefox and WebKit, macOS and Windows, a screen reader.
 
 ## Skipped or deviated
 

@@ -46,3 +46,5 @@ At the HTTP adapter, before any use case:
 - Each rule has a test in the foundation (SP-001).
 
 **2026-12-27 — [[0015-free-port-at-each-start-and-one-instance-per-data-folder]].** The listening address is accepted only when it is `127.0.0.1`. `<port>` in the rules above is the port obtained by the bind. The `400` and `431` answers the HTTP library gives by itself, to requests it cannot parse, do not carry the headers of this record; they hold no data of the product. Accepted.
+
+**2026-12-27 — security audit of cycle 02, finding C8.** The content security policy gains `font-src 'self'`: the two fonts of the design system are files of the product. The policy in force, in full, replacing the one quoted above: `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. The two upload routes of SP-003 accept `multipart/form-data` instead of JSON; `Host`, `Origin` and token are checked on them as on the others. Accepted.

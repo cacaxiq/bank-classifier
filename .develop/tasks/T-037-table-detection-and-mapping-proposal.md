@@ -5,7 +5,7 @@ spec: SP-003
 story: S-001
 owner: dev-backend
 status: pending         # pending | in-progress | in-review | in-qa | done | blocked
-depends_on: [T-009]
+depends_on: [T-041]
 date: 2026-12-27
 ---
 
@@ -21,7 +21,7 @@ Spec: [[SP-003-import-a-csv-statement]] · Story: [[S-001-import-csv-and-see-tot
 
 ## Contracts and boundaries
 
-- Consumes: the lines of `StatementReader` (T-009). Provides to T-010: header row, columns, data rows, `ignored_line_count`, `proposed_mapping`.
+- Consumes: `StatementLine` (T-041); its tests build lines directly, so it does not wait for the CSV reader (T-009). Provides to T-010: header row, columns, data rows, `ignored_line_count`, `proposed_mapping`.
 - No knowledge of CSV or of a bank: SP-005 calls the same functions for spreadsheets.
 
 ## Acceptance criteria covered

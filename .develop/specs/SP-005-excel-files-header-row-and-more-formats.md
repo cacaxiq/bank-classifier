@@ -3,7 +3,7 @@ id: SP-005
 title: Excel files, header row, debit and credit columns, more CSV formats
 type: feature
 status: pending          # pending | in progress | accepted
-order: 5
+order: 6
 wave: 5
 depends_on: [SP-003]
 story: S-002
@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 2
 estimate: L
 change:
-version: 3
+version: 4
 external:
 date: 2026-12-26
 ---
@@ -95,3 +95,5 @@ Read [[architecture]] sections 5.1, 7.4 (SR-5, SR-7), 9.3 (R6, R7, R19), 10.1 an
 - **Version 2 — 2026-12-27.** What changed: S-002/AC-9 copied again as clarified (formula cells; a row left without date or amount is reported with its reason); Behavior 3 states that rejection explicitly; the business test covers formula cells with and without a stored value; the "Blocked by open requirement point 6" note is withdrawn — the PO confirmed the working assumption. No contract or schema change. Task updated: T-015. Record: [[discovery]] "Requirement points resolved (2026-12-27)" and [[prd]] change history, version 2. Change record: to be opened by the orchestrator (type `change-request`). No spec other than SP-001 had started, so nothing built is affected.
 
 - **Version 3 — 2026-12-27.** What changed: moved to SP-003, because the owner's real CSV needs them — finding the header row below other lines, ignoring the lines above it, and the decimal convention per file with the decimal point. Stays here: Excel, choosing another header row (now from a list of candidate rows with digits masked, instead of the first 20 rows as they are, so that the account number is never shown), debit and credit columns, `,` and tab, `aaaa-mm-dd`. Added: the proposal of debit and credit columns; separator detection reuses the table detection. calamine is used **without** its `dates` feature, which would bring back the unmaintained `chrono`. Criterion S-002/AC-2 copied again as revised; the set of criteria is the same. Tasks updated: T-015, T-016, T-017. Design: [[0013-date-library-time-instead-of-chrono]], [[0014-text-encoding-and-table-found-by-content]]. Record: [[bank-export-formats]] and [[prd]] change history, version 3. Change record: to be opened by the orchestrator (type `change-request`). The spec had not started, so nothing built is affected.
+
+- **Version 4 — 2026-12-27.** What changed: only the place in the sequence, from 5 to 6, because [[SP-015-safe-updates-explained-refusals-and-home-screen]] comes after SP-004. Wave, dependencies and content are the same.

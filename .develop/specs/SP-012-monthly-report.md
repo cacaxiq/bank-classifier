@@ -3,7 +3,7 @@ id: SP-012
 title: Monthly report
 type: feature
 status: pending          # pending | in progress | accepted
-order: 12
+order: 13
 wave: 8
 depends_on: [SP-008, SP-009, SP-011]
 story: S-007
@@ -11,7 +11,7 @@ owners: [dev-backend, dev-ux, dev-frontend]
 priority: 2
 estimate: L
 change:
-version: 1
+version: 2
 external:
 date: 2026-12-26
 ---
@@ -88,3 +88,5 @@ Read [[architecture]] sections 3.2 (`Summary`, `CategoryTotal`, `listMonthsWithD
 
 ## Revisions
 <!-- append-only: version, date, what changed, why, change record -->
+
+- **Version 2 — 2026-12-27.** What changed: only the place in the sequence, from 12 to 13, because [[SP-015-safe-updates-explained-refusals-and-home-screen]] comes after SP-004. Wave, dependencies and content are the same.

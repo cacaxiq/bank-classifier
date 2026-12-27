@@ -3,7 +3,7 @@ id: SP-014
 title: Delete an import, an account or all data
 type: feature
 status: pending          # pending | in progress | accepted
-order: 14
+order: 15
 wave: 9
 depends_on: [SP-007, SP-011, SP-012]
 story: S-008
@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 3
 estimate: M
 change:
-version: 2
+version: 3
 external:
 date: 2026-12-26
 ---
@@ -87,3 +87,5 @@ Read [[architecture]] sections 1.2 (data control), 4.2, 7.4 (SR-3, SR-10, F8) an
 <!-- append-only: version, date, what changed, why, change record -->
 
 - **Version 2 — 2026-12-27.** What changed: S-008/AC-1 and AC-5 copied again as clarified — nothing about a deleted import is kept in the history; only "delete all data" brings a newer starting list to an existing store. Behavior 1 and 3 say so explicitly and the business tests prove both. The behaviour is the one of version 1; no contract or schema change. Why: the PO confirmed readings R3 and R4. Task updated: T-035. Record: [[discovery]] "Requirement points resolved (2026-12-27)" and [[prd]] change history, version 2. Change record: to be opened by the orchestrator (type `change-request`). No spec other than SP-001 had started, so nothing built is affected.
+
+- **Version 3 — 2026-12-27.** What changed: only the place in the sequence, from 14 to 15, because [[SP-015-safe-updates-explained-refusals-and-home-screen]] comes after SP-004. Wave, dependencies and content are the same.

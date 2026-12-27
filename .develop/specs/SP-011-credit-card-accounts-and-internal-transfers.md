@@ -3,7 +3,7 @@ id: SP-011
 title: Credit card accounts and internal transfers without double counting
 type: feature
 status: pending          # pending | in progress | accepted
-order: 11
+order: 12
 wave: 7
 depends_on: [SP-004, SP-007]
 story: S-005
@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 2
 estimate: M
 change:
-version: 2
+version: 3
 external:
 date: 2026-12-26
 ---
@@ -94,3 +94,5 @@ S-005/AC-4 and AC-8 speak of a month: they are proved on `GET /reports/summary` 
 <!-- append-only: version, date, what changed, why, change record -->
 
 - **Version 2 — 2026-12-27.** What changed: the sign is proposed for card accounts from the majority of the amounts and always shown before importing (Behavior 2a; S-005/AC-2 copied again as revised); three starting rules cover both sides of the bill payment in the wording seen; it is stated that the two sides are booked on different days and that no total depends on it; TC-1 and TC-2 added. Why: a real card export arrived and its sign is the opposite of the checking account's. Tasks updated: T-028, T-029. Record: [[bank-export-formats]] and [[prd]] change history, version 3. Change record: to be opened by the orchestrator (type `change-request`). The spec had not started, so nothing built is affected.
+
+- **Version 3 — 2026-12-27.** What changed: only the place in the sequence, from 11 to 12, because [[SP-015-safe-updates-explained-refusals-and-home-screen]] comes after SP-004. Wave, dependencies and content are the same.

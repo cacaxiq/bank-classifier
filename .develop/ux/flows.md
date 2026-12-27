@@ -13,12 +13,12 @@ Look and components: [[design-system]]. Journeys: [[prd]] section 3. This file d
 
 | Step | Marta sees | She does | Then |
 |---|---|---|---|
-| 0 | An empty main region marked as busy, for the instant of the session check | — | Without a valid token: "Abra a aplicação a partir do endereço mostrado no arranque." With no answer: "A aplicação deixou de responder — volte a iniciá-la." Both in the welcome frame |
+| 0 | An empty main region marked as busy, for the instant of the session check | — | Without a valid token: "Abra a aplicação a partir do endereço mostrado no arranque." With no answer: the screen of "When the program has stopped", below. Both in the welcome frame |
 | 1 | "Bem-vindo ao Classificador Bancário"; the sentence; the field "Nome da conta" with its hint; "Tipo de conta: Conta à ordem" as text; one button, "Criar conta" | Types a name, presses Enter or the button | 2, 3 or 4 |
 | 2 | The button reads "A criar…" and keeps the focus; the field stays readable | Waits | 5, 3 or 4 |
 | 3 | Under the field: the error. What she typed is still there | Corrects it | 1 |
 | 4 | Above the button: a message of kind *danger* with the generic failure | Tries again | 2 |
-| 5 | Heading "Contas" and the table with her account: Nome, Tipo, Movimentos | — | When SP-003 exists, "Importar ficheiro" is the main action |
+| 5 | Heading "Contas" and the table with her account: Nome, Tipo, Movimentos | — | From SP-003, "Importar ficheiro" is the main action, in the heading. From SP-015, while there are no movements, it is in the block under the table instead: "Ainda não há movimentos." "Importe o extrato que descarregou do seu banco para ver para onde vai o dinheiro." |
 
 **Rules.** No navigation while no screen has an entry: only the name of the product above the content. Validate on submit; an error disappears at the next submit that no longer has it, not while typing. On an error of the field the focus goes to the field. After creating, the focus goes to the main region, as in every change of screen. Nothing is kept by the browser: a reload during step 1 empties the field, which is acceptable for one field.
 
@@ -41,9 +41,42 @@ In the catalogue, `web/src/messages/pt-PT.ts`, under `firstRun`, `accounts` and 
 | Empty name | Indique um nome para a conta. |
 | Name over 80 characters | O nome da conta pode ter até 80 caracteres. |
 | Name taken (`name_taken`) | Já existe uma conta com esse nome. |
-| Anything unexpected (`unexpected_error`, unknown code) | Não foi possível concluir a operação. Tente de novo; se o problema continuar, reinicie a aplicação. |
+| Anything unexpected (`unexpected_error`, unknown code) | Não foi possível concluir a operação. Tente de novo; se o problema continuar, feche a aplicação, inicie-a outra vez e abra o novo endereço. *(From SP-003; SP-002 ended in "reinicie a aplicação".)* |
 
 "Name over 80 characters" is new: SP-002 Behavior 7 has the limit and gives no wording.
+
+## When the program has stopped
+
+SP-003 Behavior 10, for every screen. The page of a program that stopped never works again: the address and the token change at each start. So the whole page, shell included, gives its place to one screen in the welcome frame, the focus goes to its heading, and it has no button.
+
+| Part | Text |
+|---|---|
+| Heading | A aplicação deixou de responder. |
+| Text | Inicie-a de novo e abra o endereço que aparece no terminal. O endereço muda em cada arranque, por isso esta página já não volta a funcionar: pode fechá-la. |
+| Second paragraph | Se estava a importar um ficheiro, confirme se os movimentos já entraram antes de o importar outra vez. |
+
+## Import
+
+SP-003 Behavior 9. One screen, heading "Importar", three numbered steps one under the other, each a `Panel`: "1. Ficheiro", "2. Colunas", "3. Resultado". A step appears when the one before it is done, and the focus goes to its heading. Going back is changing something above: what is below goes away.
+
+- **File field** (new component, `FileField`): the browser's own file input, with the label above, the hint "Exporte os movimentos no site do seu banco, em formato CSV." and the error below, like every field; after choosing, the name of the file and its size. No drag and drop. It suggests `.csv` files and does not refuse the others: the server decides by the content.
+- **Step 1** with one account: the select has it chosen. The button is the main action until step 2 appears; then "Importar" is.
+- **Step 2**: the sentences, the three selects, the raw table (`narrow="scroll"`, caption "Primeiras linhas do ficheiro"), then "Como vai ser lido" (`Table` with `Amount`; a row that will be left out shows its reason in place of the three values, with the icon of a warning). While a new reading is on its way the old one is marked as loading.
+- **Step 3** takes the place of steps 1 and 2: message *success* with the number, then the rows left out, then the two actions.
+
+| Situation | One | More, or zero |
+|---|---|---|
+| Imported | 1 movimento importado. | N movimentos importados. |
+| Left out | 1 linha não foi importada: | N linhas não foram importadas: |
+| Lines outside the table | A tabela começa na linha N. 1 linha fora da tabela (dados da conta e rodapé) foi ignorada e não é guardada. | A tabela começa na linha N. M linhas fora da tabela (dados da conta e rodapé) foram ignoradas e não são guardadas. |
+
+| Situation | Text |
+|---|---|
+| Buttons while busy | A ler… (Continuar) · A importar… (Importar) |
+| No file chosen | Escolha um ficheiro. |
+| After the result | Ver contas · Importar outro ficheiro |
+
+The other sentences and the messages by code are in the spec.
 
 ## The pattern of every later screen
 
@@ -58,7 +91,7 @@ In the catalogue, `web/src/messages/pt-PT.ts`, under `firstRun`, `accounts` and 
 
 How the journeys use it:
 
-- **Import** (J1, J2): three numbered steps on one screen, each a `Panel`. The columns step uses three `SelectField` above a raw table (`narrow="scroll"`), then the interpreted rows in an ordinary `Table` with `Amount`.
+- **Import** (J1, J2): as above, "Import".
 - **Movimentos** (J1): `Figures` with *Saldo* featured, filters, then the table; the category of a row is a select with a hidden label that names the movement.
 - **Rule proposal** (J1): `Dialog` with a text field, a choice, and the preview as a message that announces its changes; the focus starts in the text field.
 - **Relatório, Evolução** (J4): `Figures`, then a chart and its table in one `Panel`. The charts are designed in T-031.

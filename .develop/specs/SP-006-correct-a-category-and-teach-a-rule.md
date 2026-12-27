@@ -3,7 +3,7 @@ id: SP-006
 title: Correct a category and teach a rule
 type: feature
 status: pending          # pending | in progress | accepted
-order: 6
+order: 7
 wave: 5
 depends_on: [SP-004]
 story: S-003
@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 2
 estimate: M
 change:
-version: 3
+version: 4
 external:
 date: 2026-12-26
 ---
@@ -124,3 +124,5 @@ S-003/AC-6 is proved here for rule creation; SP-010 repeats the proof for changi
 - **Version 2 — 2026-12-27.** What changed: rule precedence is "the older rule wins" (lowest `sequence`), replacing "the longest text wins, then the most recent" and the working assumption for open point 1; the "Blocked by open requirement point 1" note is withdrawn. Behavior 0 added; Behavior 1 to 5 rewritten for the new precedence; the preview now returns a breakdown (`match_count`, `applies_count`, `held_back` with the text, category and count of each older rule) instead of one number; rule creation returns `held_back` and the interface shows a persistent held-back message in pt-PT. Criteria: S-003/AC-2, AC-3, AC-4 revised and AC-7 rewritten (copied again from the story); S-003/AC-10 and AC-11 added — the spec now carries AC-1 to AC-11. Contracts: `RulePreview`, `HeldBack`, `Rule.sequence`, `Rule.decided_count` (was `match_count`), `RuleOutcome.held_back`. Tests extended accordingly. Why: the user decided open point 1 — what is already defined has priority — and the PO wrote the wording and the message. Design: [[0011-rule-precedence-the-oldest-rule-wins]], [[architecture]] revision 4. Tasks updated: T-018, T-019. Record: [[discovery]] "Requirement points resolved (2026-12-27)" and [[prd]] change history, version 2. Change record: to be opened by the orchestrator (type `change-request`). No spec other than SP-001 had started, so nothing built is affected.
 
 - **Version 3 — 2026-12-27.** What changed: the proposed rule text is the part of the description that names the place, without card or reference numbers (Behavior 1a), instead of the whole description. S-003/AC-2 is met as written ("pre-filled from the transaction's description"); no criterion changed. Why: in real exports almost every purchase carries a number, and accepting the proposal as it came would create a rule that never applies again. Task updated: T-018. Record: [[bank-export-formats]] and [[prd]] change history, version 3. Change record: to be opened by the orchestrator (type `change-request`). The spec had not started, so nothing built is affected.
+
+- **Version 4 — 2026-12-27.** What changed: only the place in the sequence, from 6 to 7, because [[SP-015-safe-updates-explained-refusals-and-home-screen]] comes after SP-004. Wave, dependencies and content are the same.

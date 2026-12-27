@@ -1,8 +1,8 @@
 # State
 
 - **Current phase:** implementation
-- **Cycle:** 2
-- **Spec:** SP-002
+- **Cycle:** 3
+- **Spec:** SP-003
 - **Foundation closed:** yes
 - **Updated at:** 2026-12-26
 
@@ -17,6 +17,10 @@
 | `@types/react`, `@types/react-dom` (MIT, development only) | type checking of the approved React | hand-written types |
 | Automatic pairing of the card bill with the account stays out of the first version | both sides go to "internal transfer", so no total is wrong | build the pairing |
 | Visual direction "Azulejo": modern Portuguese tile, cobalt and ochre | calm, its own character, easy to read | "Talão" (paper bank slip) or "Painel noturno" (dark dashboard); changing it means redoing the tokens and base components |
+| A newer data file is refused by an older program, untouched | opening it could damage the data | open it anyway |
+| Account names are cleaned of invisible characters without a message | nobody typed them on purpose | refuse with a message |
+| When the program stops, the whole page says so and that it can be closed | the address changes at each start, so the page cannot recover | a message beside the step |
+| SP-015 (data safety and clearer start-up errors) comes after SP-004 | the import is what the owner is waiting for; no migration exists before it | do it first |
 | No catch-all rule for transfers | it would be the oldest rule and block every transfer rule the person creates | categorize 66% of the account instead of 49%, with that cost |
 
 ## Queued requests

@@ -3,7 +3,7 @@ id: SP-009
 title: Group transactions by merchant or description
 type: feature
 status: pending          # pending | in progress | accepted
-order: 9
+order: 10
 wave: 6
 depends_on: [SP-006]
 story: S-006
@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 2
 estimate: M
 change:
-version: 2
+version: 3
 external:
 date: 2026-12-26
 ---
@@ -90,3 +90,5 @@ Ordered by total, largest first, then name. A description that occurs once is a 
 <!-- append-only: version, date, what changed, why, change record -->
 
 - **Version 2 — 2026-12-27.** What changed: S-006/AC-7 copied again as revised — the rule proposal opens with the group's `rule_text`, not its name; the key of a description without letters is defined. Why: the group's name has the card number removed from its middle, so a rule with that text matches only 27% of the real rows that are in a group of two or more; the rule text matches all of them. Tasks updated: T-024, T-025. Record: [[bank-export-formats]] and [[prd]] change history, version 3. Change record: to be opened by the orchestrator (type `change-request`). The spec had not started, so nothing built is affected.
+
+- **Version 3 — 2026-12-27.** What changed: only the place in the sequence, from 9 to 10, because [[SP-015-safe-updates-explained-refusals-and-home-screen]] comes after SP-004. Wave, dependencies and content are the same.

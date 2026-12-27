@@ -8,7 +8,7 @@ author: architect
 
 # Spec plan — Bank Classifier
 
-The sequence the team executes, from [[architecture]] (revision 6, variant `rust`) and the eight MVP stories of [[backlog]]. Nothing is implemented without a spec; a spec starts only when the specs it depends on are accepted. Specs of the same wave do not depend on each other and may run at the same time; waves never overlap. With `cycle.worktrees: false` the team runs one spec at a time, in `order`.
+The sequence the team executes, from [[architecture]] (revision 7, variant `rust`) and the eight MVP stories of [[backlog]]. Nothing is implemented without a spec; a spec starts only when the specs it depends on are accepted. Specs of the same wave do not depend on each other and may run at the same time; waves never overlap. With `cycle.worktrees: false` the team runs one spec at a time, in `order`.
 
 ## Sequence
 
@@ -16,20 +16,21 @@ The sequence the team executes, from [[architecture]] (revision 6, variant `rust
 |---|---|---|---|---|---|---|---|
 | 1 | 1 | [[SP-001-foundation-walking-skeleton-and-local-pipeline]] | — (foundation) | — | infra, dev-backend, dev-frontend | L | 10 technical |
 | 2 | 2 | [[SP-002-store-starting-data-shell-and-first-account]] | S-001 | SP-001 | dev-backend, dev-database, dev-ux, dev-frontend, infra | L | S-001/AC-1, 13 technical |
-| 3 | 3 | [[SP-003-import-a-csv-statement]] | S-001 | SP-002 | dev-backend, dev-frontend | L | S-001/AC-2, 3, 7, 8, 9, 11, 12, 13, 14 |
+| 3 | 3 | [[SP-003-import-a-csv-statement]] | S-001 | SP-002 | dev-backend, dev-frontend | L | S-001/AC-2, 3, 7, 8, 9, 11, 12, 13, 14, 7 technical |
 | 4 | 4 | [[SP-004-categorize-on-import-and-totals-by-category]] | S-001 | SP-003 | dev-backend, dev-frontend | M | S-001/AC-4, 5, 6, 10 |
-| 5 | 5 | [[SP-005-excel-files-header-row-and-more-formats]] | S-002 | SP-003 | dev-backend, dev-frontend | L | S-002/AC-1, 2, 3, 8, 9 |
-| 5 | 6 | [[SP-006-correct-a-category-and-teach-a-rule]] | S-003 | SP-004 | dev-backend, dev-frontend | M | S-003/AC-1 to 11 |
-| 6 | 7 | [[SP-007-remembered-mapping-duplicates-and-import-history]] | S-002 | SP-005 | dev-backend, dev-frontend | M | S-002/AC-4, 5, 6, 7, 10, 11, 12 |
-| 6 | 8 | [[SP-008-manage-categories]] | S-004 | SP-006 | dev-backend, dev-frontend | M | S-004/AC-1 to 6, 11 |
-| 6 | 9 | [[SP-009-group-transactions-by-merchant]] | S-006 | SP-006 | dev-backend, dev-frontend | M | S-006/AC-1 to 7 |
-| 7 | 10 | [[SP-010-manage-rules]] | S-004 | SP-006, SP-008 | dev-backend, dev-frontend | S | S-004/AC-7 to 10 |
-| 7 | 11 | [[SP-011-credit-card-accounts-and-internal-transfers]] | S-005 | SP-004, SP-007 | dev-backend, dev-frontend | M | S-005/AC-1 to 9 |
-| 8 | 12 | [[SP-012-monthly-report]] | S-007 | SP-008, SP-009, SP-011 | dev-backend, dev-ux, dev-frontend | L | S-007/AC-1 to 8 |
-| 9 | 13 | [[SP-013-evolution-over-time]] | S-007 | SP-012 | dev-backend, dev-frontend | M | S-007/AC-9 to 13 |
-| 9 | 14 | [[SP-014-delete-an-import-an-account-or-all-data]] | S-008 | SP-007, SP-011, SP-012 | dev-backend, dev-frontend | M | S-008/AC-1 to 8 |
+| 4 | 5 | [[SP-015-safe-updates-explained-refusals-and-home-screen]] | — (reports of cycle 02) | SP-003 | dev-database, dev-backend, dev-ux | M | 10 technical |
+| 5 | 6 | [[SP-005-excel-files-header-row-and-more-formats]] | S-002 | SP-003 | dev-backend, dev-frontend | L | S-002/AC-1, 2, 3, 8, 9 |
+| 5 | 7 | [[SP-006-correct-a-category-and-teach-a-rule]] | S-003 | SP-004 | dev-backend, dev-frontend | M | S-003/AC-1 to 11 |
+| 6 | 8 | [[SP-007-remembered-mapping-duplicates-and-import-history]] | S-002 | SP-005 | dev-backend, dev-frontend | M | S-002/AC-4, 5, 6, 7, 10, 11, 12 |
+| 6 | 9 | [[SP-008-manage-categories]] | S-004 | SP-006 | dev-backend, dev-frontend | M | S-004/AC-1 to 6, 11 |
+| 6 | 10 | [[SP-009-group-transactions-by-merchant]] | S-006 | SP-006 | dev-backend, dev-frontend | M | S-006/AC-1 to 7 |
+| 7 | 11 | [[SP-010-manage-rules]] | S-004 | SP-006, SP-008 | dev-backend, dev-frontend | S | S-004/AC-7 to 10 |
+| 7 | 12 | [[SP-011-credit-card-accounts-and-internal-transfers]] | S-005 | SP-004, SP-007 | dev-backend, dev-frontend | M | S-005/AC-1 to 9 |
+| 8 | 13 | [[SP-012-monthly-report]] | S-007 | SP-008, SP-009, SP-011 | dev-backend, dev-ux, dev-frontend | L | S-007/AC-1 to 8 |
+| 9 | 14 | [[SP-013-evolution-over-time]] | S-007 | SP-012 | dev-backend, dev-frontend | M | S-007/AC-9 to 13 |
+| 9 | 15 | [[SP-014-delete-an-import-an-account-or-all-data]] | S-008 | SP-007, SP-011, SP-012 | dev-backend, dev-frontend | M | S-008/AC-1 to 8 |
 
-14 specs, 40 tasks (dev-backend 19, dev-frontend 15, infra 3, dev-ux 2, dev-database 1), 85 story criteria (77 at first; the requirement points added S-002/AC-11, S-003/AC-10, S-003/AC-11 and S-004/AC-11; the real files added S-001/AC-12, AC-13, AC-14 and S-002/AC-12). The request was for roughly 9 to 13 specs; 14 is what keeps every spec small enough to build and accept alone — the two candidates for merging (SP-008 with SP-010, SP-012 with SP-013) would each give a spec of 11 to 13 criteria.
+15 specs, 46 tasks (dev-backend 21, dev-frontend 17, infra 3, dev-ux 3, dev-database 2), 85 story criteria (77 at first; the requirement points added S-002/AC-11, S-003/AC-10, S-003/AC-11 and S-004/AC-11; the real files added S-001/AC-12, AC-13, AC-14 and S-002/AC-12). The request was for roughly 9 to 13 specs; 14, plus SP-015 for the reports of cycle 02, is what keeps every spec small enough to build and accept alone — the two candidates for merging (SP-008 with SP-010, SP-012 with SP-013) would each give a spec of 11 to 13 criteria.
 
 ## Stories and their specs
 
@@ -50,17 +51,18 @@ The sequence the team executes, from [[architecture]] (revision 6, variant `rust
 
 **What the owner can do, and when.** After SP-004: open the product, load one real checking-account export without mapping it by hand, and see it categorized with totals. After SP-006: correct and teach rules. After SP-007: load all the exports, which overlap — **before SP-007 overlapping files would be counted twice**, so only one should be loaded. After SP-011: load the card, whose sign is the opposite. After SP-013: every report.
 
-Not on the critical path: SP-010 (ends its own branch) and SP-014 (ends in the last wave).
+Not on the critical path: SP-015 (delays nothing: no spec depends on it today), SP-010 (ends its own branch) and SP-014 (ends in the last wave).
 
 ## What may run in parallel
 
 Only if the user turns on `cycle.worktrees`; otherwise in `order`.
 
+- Wave 4: SP-004 (rules, list, summary) with SP-015 (store, start-up, home screen): expect a small merge in the home screen.
 - Wave 5: SP-005 (file readers, import screen) with SP-006 (categorization, transaction list).
 - Wave 6: SP-007 (import flow), SP-008 (categories screen), SP-009 (groups) — three different contexts. SP-008 and SP-009 both use the rule work of SP-006, not each other. All three add a navigation entry: expect a small merge in the shell.
 - Wave 7: SP-010 (rules screen) with SP-011 (accounts, mapping option, list filter).
 - Wave 9: SP-013 (evolution) with SP-014 (deletion, settings).
-- Waves 1 to 4 and 8 hold one spec each. Inside SP-001, T-002 (back end) and T-003 (front end) can run side by side after T-001; inside SP-002, T-038 (start-up) comes first; then T-039 (scripts and scan), T-040 (harness) and the line T-005 → T-006 can run side by side, T-007 (design system) at any time, and T-008 (screens) closes.
+- Waves 1 to 3 and 8 hold one spec each. Inside SP-001, T-002 (back end) and T-003 (front end) can run side by side after T-001; inside SP-002, T-038 (start-up) comes first; then T-039 (scripts and scan), T-040 (harness) and the line T-005 → T-006 can run side by side, T-007 (design system) at any time, and T-008 (screens) closes; inside SP-003, T-041 (contract) beside T-042 (page that outlived the program), then T-009, T-037 and T-011 at the same time, then T-010, then T-043; inside SP-015, T-044 beside T-046, then T-045.
 
 ## Requirement points — resolved
 
@@ -112,7 +114,27 @@ Only SP-002 (version 4) and the architecture (revision 6). Order, waves and depe
 | F1 (scan part), F2, F3 | SP-002 Behavior 1f; T-039 |
 | Suggestions of the review | 1 to 7 in T-038, T-039 and T-040; 8 declined, reason in SP-002 "Revisions" |
 
-SP-003 to SP-014 name no port and keep nothing in the browser, so none was revised. Until SP-002 is accepted, real statements should not be loaded: the fixed port of SP-001 is still there.
+SP-003 to SP-014 name no port and keep nothing in the browser, so none was revised for these findings. Until SP-002 is accepted, real statements should not be loaded: the fixed port of SP-001 is still there.
+
+## Reports of cycle 02 — what they changed
+
+SP-003 (version 3) and the new SP-015; architecture revision 7. The specs from SP-005 on move one place in the order; their waves and dependencies are the same. SP-015 is not inside SP-003 because that spec is already L and has everything the import needs without it. It comes after SP-004, so that the owner's first real import and totals do not wait, and it depends on SP-003 because the home screen leads to the import.
+
+**A spec that adds a migration must have SP-015 in its `depends_on`.** No planned spec adds one today.
+
+| Finding | Where it is closed |
+|---|---|
+| QA 1 the page repeats an advice that cannot work | SP-003 Behavior 10; T-042 |
+| QA 2 a refused start shows only a code | SP-015 Behavior 3; T-045 |
+| QA 3, security C6 invisible and direction characters | Names: SP-015 Behavior 4, T-045. Direction of what is shown: SP-003 Behavior 9, T-011 |
+| QA 4 no next step after the first account | The action: SP-003, T-011. The look: SP-015 Behavior 5, T-046 |
+| QA 5 tiles between 640 and 831 px | SP-015 Behavior 6; T-046 |
+| Security C7, review 5 permissions of the store | SP-015 Behavior 2; T-044 |
+| Security C8 `font-src 'self'` | [[architecture]] §7.4, [[0007-protect-the-loopback-api-from-other-web-pages]] |
+| Review 1 to 4 migrations | [[architecture]] §4.2, [[0003-embedded-relational-store-money-in-cents]], SP-015 Behavior 1; T-044 |
+| Review, ADR 0013 | [[0013-date-library-time-instead-of-chrono]], "Amendments" |
+
+**Still open: security C5** (infra). Nothing runs `scripts/secret-scan` before a commit by itself; it is in no spec. SP-003 commits no statement file, so its other half — proof that a fixture is invented — is first needed by SP-005, which commits `.xls` fixtures.
 
 ## Before the first spec starts
 

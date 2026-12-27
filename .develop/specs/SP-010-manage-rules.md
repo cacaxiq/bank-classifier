@@ -3,7 +3,7 @@ id: SP-010
 title: Manage rules
 type: feature
 status: pending          # pending | in progress | accepted
-order: 10
+order: 11
 wave: 7
 depends_on: [SP-006, SP-008]
 story: S-004
@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 3
 estimate: S
 change:
-version: 2
+version: 3
 external:
 date: 2026-12-26
 ---
@@ -91,3 +91,5 @@ Copied from [[S-004-manage-categories-and-rules]] as clarified on 2026-12-27.
 <!-- append-only: version, date, what changed, why, change record -->
 
 - **Version 2 — 2026-12-27.** What changed: precedence reused from SP-006 version 2 — the oldest rule wins; the list is ordered oldest first (was: by text) and shows `decided_count` with its clarified meaning (was `match_count`); a rule keeps its age (`sequence`) when edited — new technical criterion SP-010/TC-2; change and direct creation return and show the held-back message; the preview accepts `rule_id` so that a change is previewed at the rule's own age; the delete example of the story added; the words "lista de regras" of SP-006's message become a link here; `GET /rules` is delivered by SP-008, whose delete confirmation needs it first. Criteria: S-004/AC-7, AC-8, AC-9, AC-10 copied again from the story as clarified. Why: user decision on open point 1 and the PO's confirmations R1 (a rule's count is what it decides; list oldest first). Design: [[0011-rule-precedence-the-oldest-rule-wins]], [[architecture]] revision 4. Tasks updated: T-026, T-027. Record: [[discovery]] "Requirement points resolved (2026-12-27)" and [[prd]] change history, version 2. Change record: to be opened by the orchestrator (type `change-request`). No spec other than SP-001 had started, so nothing built is affected.
+
+- **Version 3 — 2026-12-27.** What changed: only the place in the sequence, from 10 to 11, because [[SP-015-safe-updates-explained-refusals-and-home-screen]] comes after SP-004. Wave, dependencies and content are the same.

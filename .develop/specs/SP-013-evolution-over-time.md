@@ -3,7 +3,7 @@ id: SP-013
 title: Evolution over time and account filter on the reports
 type: feature
 status: pending          # pending | in progress | accepted
-order: 13
+order: 14
 wave: 9
 depends_on: [SP-012]
 story: S-007
@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 3
 estimate: M
 change:
-version: 2
+version: 3
 external:
 date: 2026-12-26
 ---
@@ -81,3 +81,5 @@ Read [[architecture]] sections 3.2 (`Evolution`), 5.2.
 <!-- append-only: version, date, what changed, why, change record -->
 
 - **Version 2 — 2026-12-27.** What changed: S-007/AC-9 copied again as clarified; the default range spelled out for a history shorter than twelve months — it starts at the earliest month with data — with examples and tests, and what "month with data" means when an account or a category is chosen. The calculation is the one of version 1; no contract or schema change. Why: the PO confirmed reading R2 and added the short-history case. Tasks updated: T-033, T-034. Record: [[discovery]] "Requirement points resolved (2026-12-27)" and [[prd]] change history, version 2. Change record: to be opened by the orchestrator (type `change-request`). No spec other than SP-001 had started, so nothing built is affected.
+
+- **Version 3 — 2026-12-27.** What changed: only the place in the sequence, from 13 to 14, because [[SP-015-safe-updates-explained-refusals-and-home-screen]] comes after SP-004. Wave, dependencies and content are the same.

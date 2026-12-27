@@ -27,5 +27,9 @@ The replacement was asked for by the orchestrator on 2026-12-27; the approved li
 
 ## Consequences
 
-- SP-002 replaces the line in `backend/core/Cargo.toml` before the first use. After SP-002, `chrono` must not be in `backend/Cargo.lock`; the audit warning disappears with it.
+- SP-002 replaces the line in `backend/core/Cargo.toml` before the first use. After SP-002 no code of ours and no dependency of the executable uses `chrono`. *(Corrected on 2026-12-27, see "Amendments".)*
 - [[0008-technology-stack]] names chrono in one row; this record supersedes that name.
+
+## Amendments
+
+**2026-12-27 — review of cycle 02.** This record said that `chrono` must not be in `backend/Cargo.lock` after SP-002. That cannot be met: `axum-test`, an approved development dependency, brings it through `expect-json`. It is compiled only for the tests and is not in the executable; the audit goes on naming it as unmaintained, which is a warning and not a failure. What must hold: `cargo tree --manifest-path backend/Cargo.toml -e normal -i chrono` finds nothing. Replacing `axum-test` for this was weighed and refused: it is how every business test calls the API.

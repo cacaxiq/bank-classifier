@@ -21,7 +21,7 @@ Spec: [[SP-004-categorize-on-import-and-totals-by-category]] · Story: [[S-001-i
 
 ## Contracts and boundaries
 
-- Consumes: `RuleRepository`, `TransactionLookup`; writes `AssignmentRepository`.
+- Consumes: `RuleRepository`; writes `AssignmentRepository`. Creates the port `TransactionLookup` (description and direction of transactions), provided by Importing.
 - No endpoint.
 
 ## Acceptance criteria covered

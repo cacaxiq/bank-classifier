@@ -3,7 +3,7 @@ id: SP-007
 title: Remembered mapping, duplicates skipped and import history
 type: feature
 status: pending          # pending | in progress | accepted
-order: 7
+order: 8
 wave: 6
 depends_on: [SP-005]
 story: S-002
@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 2
 estimate: M
 change:
-version: 3
+version: 4
 external:
 date: 2026-12-26
 ---
@@ -104,3 +104,5 @@ Copied from [[S-002-excel-import-and-remembered-mapping]]; AC-11 and AC-12 were 
 - **Version 2 — 2026-12-27.** What changed: duplicates are compared **by count** — of *m* equal rows in a file, min(*m*, *n*) are skipped and *m − n* added, where *n* is what the account already holds. This replaces the working assumption for open point 5 (assumption A5 applied literally: any row equal to an earlier transaction skipped, however many there were), under which a real second purchase could be dropped without notice; the "Blocked by open requirement point 5" note is withdrawn. Behavior 4 rewritten; criterion S-002/AC-11 added (the spec now carries S-002/AC-4, 5, 6, 7, 10, 11); unit and business tests extended; the residual case stated under "Depends on real files". No contract or schema change. Why: the PO decided open point 5 against the literal reading ([[prd]] assumption A5 revised). Design: [[architecture]] revision 4 (glossary "Duplicate", Import invariant). Tasks updated: T-020, T-021. Record: [[discovery]] "Requirement points resolved (2026-12-27)" and [[prd]] change history, version 2. Change record: to be opened by the orchestrator (type `change-request`). No spec other than SP-001 had started, so nothing built is affected.
 
 - **Version 3 — 2026-12-27.** What changed: S-002/AC-12, TC-2 and TC-3 added; the remembered mapping finds the header by its names instead of its line number; a changed layout comes with a new proposal; it is stated that the row balance is neither used nor stored, with the reason. The rule by count is unchanged. Why: checked against real overlapping exports and a real card export. Design: [[0012-duplicates-by-count-without-the-row-balance]]. Tasks updated: T-020, T-021. Record: [[bank-export-formats]] and [[prd]] change history, version 3. Change record: to be opened by the orchestrator (type `change-request`). The spec had not started, so nothing built is affected.
+
+- **Version 4 — 2026-12-27.** What changed: only the place in the sequence, from 7 to 8, because [[SP-015-safe-updates-explained-refusals-and-home-screen]] comes after SP-004. Wave, dependencies and content are the same.

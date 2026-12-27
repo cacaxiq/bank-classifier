@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 1
 estimate: M
 change:
-version: 3
+version: 4
 external:
 date: 2026-12-26
 ---
@@ -47,7 +47,7 @@ Read [[architecture]] sections 1.3 (Categorization, rule matching), 3.2 (`Transa
 - fixed commitments = total of spending categories marked so; other spending = spending − fixed commitments; their share of income is absent when income is zero;
 - categories with no transaction in the period are not listed; lines are ordered by total, largest first.
 
-**5. Screen "Movimentos"** (navigation entry; shown after an import and as the home screen once transactions exist).
+**5. Screen "Movimentos"** (navigation entry; the home screen once transactions exist). In the result step of the import, "Ver movimentos" takes the place of "Ver contas" (SP-003 Behavior 9) as the main action; the result stays until she presses it, because it names the rows left out.
 - Summary, above the list, under the heading "Resumo": two tables — "Despesas por categoria" and "Receitas por categoria" (Categoria, Total) — and three figures: "Total de receitas", "Total de despesas", "Saldo" (negative with a minus sign, never by colour alone).
 - List under "Movimentos": table with Data (`dd/mm/aaaa`), Descrição (always rendered as text), Montante (`1 234,56 €`, right-aligned), Categoria; 50 per page with "Anterior" / "Seguinte" and "N movimentos".
 - Empty state: "Ainda não há movimentos. Importe um ficheiro de extrato." with the action to import.
@@ -97,3 +97,5 @@ Read [[architecture]] sections 1.3 (Categorization, rule matching), 3.2 (`Transa
 - **Version 2 — 2026-12-27.** What changed: rule matching takes the **oldest** matching rule (lowest `sequence`) instead of the longest text and then the most recent; starting rules apply in the order of the starting list; new technical criterion SP-004/TC-2; unit tests changed accordingly. No story criterion changed. Why: user decision on open point 1 — what is already defined has priority. Design: [[0011-rule-precedence-the-oldest-rule-wins]], [[architecture]] revision 4. Task updated: T-012. Record: [[discovery]] "Requirement points resolved (2026-12-27)" and [[prd]] change history, version 2. Change record: to be opened by the orchestrator (type `change-request`). No spec other than SP-001 had started, so nothing built is affected.
 
 - **Version 3 — 2026-12-27.** What changed: SP-004/TC-3 added, with the wording of real exports and invented names; the note on real files now gives the measured coverage. Rule matching, figures and screens are unchanged. Why: the starting rules changed (SP-002 version 3). Task updated: T-012. Record: [[bank-export-formats]] and [[prd]] change history, version 3. Change record: to be opened by the orchestrator (type `change-request`). The spec had not started, so nothing built is affected.
+
+- **Version 4 — 2026-12-27.** What changed: Behavior 5 says how the person gets from the result of an import to the list ("shown after an import" could be read as leaving the result, with the rows left out, unseen). `TransactionLookup` is created here, by its first user. No criterion changed. Tasks updated: T-012, T-014.
