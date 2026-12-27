@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { checkSession } from './client';
+import { checkSession, listAccounts, onSessionLost } from './client';
 
 const TOKEN = 'a1'.repeat(32);
 const fetchMock = vi.fn<typeof fetch>();
@@ -34,4 +34,55 @@ test('no answer, or one the application never gives, is "unreachable"', async ()
   expect(await checkSession()).toBe('unreachable');
   fetchMock.mockResolvedValueOnce(new Response(null, { status: 502 }));
   expect(await checkSession()).toBe('unreachable');
+});
+
+const problem = (status: number, code: string) =>
+  new Response(JSON.stringify({ type: 'about:blank', title: '', status, code }), { status });
+const askedAddresses = () => fetchMock.mock.calls.map(([address]) => address);
+
+/** What the API answers to the accounts, and then to the question. */
+function answering(accounts: () => Response, session: () => Response) {
+  fetchMock.mockImplementation(async (address) => (address === '/api/session' ? session() : accounts()));
+}
+const noAnswer = (): Response => {
+  throw new TypeError('Failed to fetch');
+};
+
+test.each([
+  ['no answer', noAnswer],
+  ['session_required', () => problem(401, 'session_required')],
+  ['an answer that is not of the API', () => new Response('<html>', { status: 502 })],
+])('SP-003/TC-5: %s, with the program there, is an unexpected error and the page stays', async (_what, answer) => {
+  const lost = vi.fn();
+  const stop = onSessionLost(lost);
+  answering(answer, () => new Response(null, { status: 204 }));
+  await expect(listAccounts()).rejects.toMatchObject({ code: 'unexpected_error' });
+  expect(askedAddresses()).toEqual(['/api/accounts', '/api/session']);
+  expect(lost).not.toHaveBeenCalled();
+  stop();
+});
+
+test.each([
+  ['refused', () => new Response(null, { status: 401 })],
+  ['unreachable', noAnswer],
+  ['unreachable', () => new Response('<html>', { status: 200 })],
+])('SP-003/TC-5: requests that fail together ask once, and the loss is told once: %s', async (state, session) => {
+  const lost = vi.fn();
+  const stop = onSessionLost(lost);
+  answering(noAnswer, session);
+  const all = await Promise.allSettled([listAccounts(), listAccounts(), listAccounts()]);
+  expect(all.map(({ status }) => status)).toEqual(['rejected', 'rejected', 'rejected']);
+  expect(askedAddresses().filter((address) => address === '/api/session')).toHaveLength(1);
+  expect(lost).toHaveBeenCalledExactlyOnceWith(state);
+
+  // Another failure later is another question; nobody listens any more.
+  stop();
+  await expect(listAccounts()).rejects.toMatchObject({ code: 'unexpected_error' });
+  expect(lost).toHaveBeenCalledTimes(1);
+});
+
+test('a refusal with a code of its own asks nothing', async () => {
+  answering(() => problem(422, 'validation_failed'), noAnswer);
+  await expect(listAccounts()).rejects.toMatchObject({ code: 'validation_failed' });
+  expect(askedAddresses()).toEqual(['/api/accounts']);
 });

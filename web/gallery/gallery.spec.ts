@@ -28,6 +28,16 @@ async function expectAccessible(page: Page) {
   expect(violations.map(({ id, nodes }) => `${id}: ${nodes.map(({ html }) => html).join(' ')}`)).toEqual([]);
 }
 
+const VIEWS = [
+  'components',
+  'first-run',
+  'accounts',
+  'import-file',
+  'import-columns',
+  'import-unknown',
+  'import-result',
+  'transactions',
+];
 const DIALOGS = ['Abrir confirmação', 'Abrir confirmação ocupada', 'Abrir confirmação com erro', 'Abrir formulário'];
 
 for (const theme of ['light', 'dark']) {
@@ -36,7 +46,7 @@ for (const theme of ['light', 'dark']) {
       await page.setViewportSize({ width, height: 720 });
       // Without this the scan can catch a dialog halfway through its entrance.
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      for (const view of ['components', 'first-run', 'accounts', 'transactions']) {
+      for (const view of VIEWS) {
         await test.step(view, async () => {
           await page.goto(`/gallery/?view=${view}&theme=${theme}`);
           await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
@@ -83,6 +93,7 @@ test('first run with the keyboard only: order, visible focus, error', async ({ p
   const order = [
     page.getByRole('link', { name: 'Saltar para o conteúdo' }),
     page.getByRole('link', { name: 'Classificador Bancário' }),
+    page.getByRole('link', { name: 'Importar' }),
     field,
     submit,
   ];

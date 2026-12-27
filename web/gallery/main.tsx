@@ -5,12 +5,17 @@ import { MemoryRouter } from 'react-router';
 import '../src/styles.css';
 import { Components } from './Components';
 import './gallery.css';
+import { ImportColumnsSample, ImportFileSample, ImportResultSample, ImportUnknownSample } from './import-samples';
 import { AccountsSample, FirstRunSample, TransactionsSample } from './samples';
 
 const views = {
   components: { path: '/', view: <Components /> },
   'first-run': { path: '/', view: <FirstRunSample /> },
   accounts: { path: '/', view: <AccountsSample /> },
+  'import-file': { path: '/importar', view: <ImportFileSample /> },
+  'import-columns': { path: '/importar', view: <ImportColumnsSample /> },
+  'import-unknown': { path: '/importar', view: <ImportUnknownSample /> },
+  'import-result': { path: '/importar', view: <ImportResultSample /> },
   transactions: { path: '/movimentos', view: <TransactionsSample /> },
 };
 

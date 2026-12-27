@@ -84,6 +84,60 @@ paths:
           $ref: '#/components/responses/ProblemResponse'
       security:
       - {}
+  /imports:
+    post:
+      tags:
+      - importing
+      summary: Imports the file with the mapping sent
+      operationId: importStatementFile
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StatementUpload'
+        required: true
+      responses:
+        '201':
+          description: The import, and the rows left out
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportResult'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+        '413':
+          $ref: '#/components/responses/ProblemResponse'
+        '422':
+          $ref: '#/components/responses/ProblemResponse'
+  /imports/preview:
+    post:
+      tags:
+      - importing
+      summary: Reads the file and returns what is needed to map it. Stores nothing
+      operationId: previewStatementFile
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/StatementUpload'
+        required: true
+      responses:
+        '200':
+          description: How the file is read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportPreview'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+        '413':
+          $ref: '#/components/responses/ProblemResponse'
+        '422':
+          $ref: '#/components/responses/ProblemResponse'
   /session:
     get:
       tags:
@@ -139,6 +193,10 @@ components:
       enum:
       - checking
       - credit_card
+    AmountMode:
+      type: string
+      enum:
+      - signed
     Category:
       type: object
       required:
@@ -177,6 +235,48 @@ components:
       - spending
       - internal_transfer
       - uncategorized
+    ColumnMapping:
+      type: object
+      description: |-
+        How the columns of the file are read. A column is named as in `columns` of
+        the preview.
+      required:
+      - header_row
+      - date_column
+      - description_column
+      - amount_mode
+      - positive_is_spending
+      properties:
+        amount_column:
+          type: string
+          description: Always present with amount_mode `signed`.
+          maxLength: 200
+        amount_mode:
+          $ref: '#/components/schemas/AmountMode'
+        date_column:
+          type: string
+          maxLength: 200
+        description_column:
+          type: string
+          maxLength: 200
+        header_row:
+          type: integer
+          format: int32
+          description: Line number of the header in the file; the lines above it are ignored.
+          minimum: 1
+        positive_is_spending:
+          type: boolean
+          description: Positive amounts in the file are money out. Only `false` is accepted.
+      additionalProperties: false
+    Direction:
+      type: string
+      enum:
+      - in
+      - out
+    FileKind:
+      type: string
+      enum:
+      - csv
     Health:
       type: object
       required:
@@ -188,6 +288,135 @@ components:
       type: string
       enum:
       - ok
+    Import:
+      type: object
+      required:
+      - id
+      - account_id
+      - account_name
+      - file_name
+      - imported_at
+      - added_count
+      - skipped_count
+      - rejected_count
+      - transaction_count
+      properties:
+        account_id:
+          type: string
+        account_name:
+          type: string
+        added_count:
+          type: integer
+          format: int32
+          minimum: 0
+        file_name:
+          type: string
+        id:
+          type: string
+        imported_at:
+          type: string
+          format: date-time
+        rejected_count:
+          type: integer
+          format: int32
+          minimum: 0
+        skipped_count:
+          type: integer
+          format: int32
+          minimum: 0
+        transaction_count:
+          type: integer
+          format: int32
+          description: Transactions of this import that exist now.
+          minimum: 0
+    ImportPreview:
+      type: object
+      required:
+      - file_kind
+      - header_row
+      - columns
+      - sample_rows
+      - ignored_line_count
+      - layout_changed
+      properties:
+        columns:
+          type: array
+          items:
+            type: string
+          description: The names of the columns, each different from the others.
+        file_kind:
+          $ref: '#/components/schemas/FileKind'
+        header_row:
+          type: integer
+          format: int32
+          description: Line number of the header in the file.
+          minimum: 0
+        ignored_line_count:
+          type: integer
+          format: int32
+          description: Lines with content outside the table; their text is never returned.
+          minimum: 0
+        interpreted_rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/InterpretedRow'
+          description: |-
+            How the rows of `sample_rows` will be read. Present when a mapping
+            applies: the one sent, otherwise the proposed one.
+        layout_changed:
+          type: boolean
+          description: A remembered mapping exists and a mapped column is missing.
+        proposed_mapping:
+          $ref: '#/components/schemas/ColumnMapping'
+          description: Present when the names of the three columns are recognised.
+        sample_rows:
+          type: array
+          items:
+            type: array
+            items:
+              type: string
+          description: |-
+            The first 10 rows as text. A row has at least one cell per column, and
+            more when the file has.
+    ImportResult:
+      type: object
+      required:
+      - import
+      - mapping_used
+      - rejected_rows
+      properties:
+        import:
+          $ref: '#/components/schemas/Import'
+        mapping_used:
+          $ref: '#/components/schemas/ColumnMapping'
+        rejected_rows:
+          type: array
+          items:
+            $ref: '#/components/schemas/RejectedRow'
+          description: Told once and never stored.
+    InterpretedRow:
+      type: object
+      description: Either `reject_reason`, or all the other fields.
+      required:
+      - row_number
+      properties:
+        amount_cents:
+          type: integer
+          format: int64
+        description:
+          type: string
+        direction:
+          $ref: '#/components/schemas/Direction'
+        movement_date:
+          type: string
+          format: date
+        reject_reason:
+          $ref: '#/components/schemas/RejectReason'
+        row_number:
+          type: integer
+          format: int32
+          description: Line number in the file.
+          minimum: 0
     Problem:
       type: object
       description: |-
@@ -219,7 +448,55 @@ components:
       - not_found
       - validation_failed
       - name_taken
+      - file_too_large
+      - file_not_readable
+      - file_type_not_accepted
+      - mapping_required
+      - mapping_invalid
+      - no_readable_rows
       - unexpected_error
+    RejectReason:
+      type: string
+      description: Why a row is not imported.
+      enum:
+      - date_unreadable
+      - amount_unreadable
+      - description_missing
+    RejectedRow:
+      type: object
+      required:
+      - row_number
+      - reason
+      - cells
+      properties:
+        cells:
+          type: array
+          items:
+            type: string
+          description: The cells of the row as text.
+        reason:
+          $ref: '#/components/schemas/RejectReason'
+        row_number:
+          type: integer
+          format: int32
+          description: Line number in the file.
+          minimum: 0
+    StatementUpload:
+      type: object
+      required:
+      - account_id
+      - file
+      properties:
+        account_id:
+          type: string
+        file:
+          type: string
+          format: binary
+          description: CSV, at most 10 MB.
+        mapping:
+          type: string
+          description: JSON text of a ColumnMapping. Required to import.
+          maxLength: 4096
   responses:
     ProblemResponse:
       description: Error

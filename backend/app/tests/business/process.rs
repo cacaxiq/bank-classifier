@@ -160,6 +160,42 @@ impl RunningProcess {
         self.try_send(head).expect("an answer")
     }
 
+    /// Sends a form with a statement file as the interface does. Returns the
+    /// status and the body of the answer.
+    pub fn post_statement(&self, route: &str, parts: &[(&str, &[u8])]) -> (u16, String) {
+        const EDGE: &str = "----edge-of-the-form";
+        let mut body = Vec::new();
+        for (name, content) in parts {
+            let file_name = match *name {
+                "file" => "; filename=\"segredo-do-nome.csv\"",
+                _ => "",
+            };
+            body.extend(
+                format!("--{EDGE}\r\nContent-Disposition: form-data; name=\"{name}\"{file_name}\r\n\r\n")
+                    .bytes(),
+            );
+            body.extend(*content);
+            body.extend(b"\r\n");
+        }
+        body.extend(format!("--{EDGE}--\r\n").bytes());
+
+        let (port, token) = (self.port, self.token());
+        let mut stream = self.connect();
+        let head = format!(
+            "POST {route} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\
+             Origin: http://127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\n\
+             Content-Type: multipart/form-data; boundary={EDGE}\r\n\
+             Content-Length: {}\r\nConnection: close\r\n\r\n",
+            body.len()
+        );
+        stream.write_all(head.as_bytes()).unwrap();
+        stream.write_all(&body).unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).unwrap();
+        let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+        (head[9..12].parse().unwrap(), body.to_string())
+    }
+
     fn try_send(&self, head: &str) -> Option<String> {
         let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, self.port)).ok()?;
         stream

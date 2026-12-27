@@ -1,7 +1,17 @@
 import { Screen } from '../components/Screen';
 import { messages } from '../messages';
 
-/** Shown when the application gives no answer. */
+const copy = messages.notResponding;
+
+/**
+ * Shown when the application gives no answer. It has nothing to press: the
+ * address and the token change at each start, so this page is over.
+ */
 export function NotRespondingScreen() {
-  return <Screen heading={messages.notResponding.title} />;
+  return (
+    <Screen heading={copy.title}>
+      <p>{copy.newAddress}</p>
+      <p>{copy.importing}</p>
+    </Screen>
+  );
 }

@@ -1,63 +1,37 @@
-import { useEffect, useState } from 'react';
-import { listAccounts, type Account } from '../api/client';
-import { Button } from '../components/Button';
+import { ButtonLink } from '../components/Button';
 import { Loading } from '../components/Loading';
-import { Message } from '../components/Message';
 import { Page } from '../components/Page';
 import { Panel } from '../components/Panel';
-import { useFocusMain } from '../components/Shell';
 import { Table } from '../components/Table';
 import { formatCount } from '../format';
 import { messages } from '../messages';
+import { AccountsFailed, useAccounts } from './accounts';
 import { FirstRunScreen } from './FirstRunScreen';
 
 const copy = messages.accounts;
 
 /** The start: the person's accounts or, while there is none, the first run. */
 export function HomeScreen() {
-  const focusMain = useFocusMain();
-  const [accounts, setAccounts] = useState<Account[] | 'loading' | 'failed'>('loading');
-
-  useEffect(() => {
-    if (accounts !== 'loading') {
-      return;
-    }
-    let current = true;
-    listAccounts().then(
-      (list) => current && setAccounts(list),
-      () => current && setAccounts('failed'),
-    );
-    return () => {
-      current = false;
-    };
-  }, [accounts]);
-
-  /** What had the focus is about to go away with its screen. */
-  function reload() {
-    focusMain();
-    setAccounts('loading');
-  }
+  const [accounts, reload] = useAccounts();
 
   if (accounts === 'loading') {
     return <Loading />;
   }
   if (accounts === 'failed') {
-    return (
-      <Page heading={copy.title}>
-        <Message kind="danger">
-          <p>{messages.errors.unexpected}</p>
-        </Message>
-        <div>
-          <Button onClick={reload}>{messages.errors.retry}</Button>
-        </div>
-      </Page>
-    );
+    return <AccountsFailed heading={copy.title} onRetry={reload} />;
   }
   if (accounts.length === 0) {
     return <FirstRunScreen onCreated={reload} />;
   }
   return (
-    <Page heading={copy.title}>
+    <Page
+      heading={copy.title}
+      actions={
+        <ButtonLink to="/importar" icon="upload">
+          {copy.import}
+        </ButtonLink>
+      }
+    >
       <Panel>
         <Table
           caption={copy.title}
@@ -65,7 +39,7 @@ export function HomeScreen() {
           rows={accounts}
           rowKey={({ id }) => id}
           columns={[
-            { key: 'name', header: copy.name, rowHeader: true, cell: ({ name }) => name },
+            { key: 'name', header: copy.name, rowHeader: true, cell: ({ name }) => <bdi>{name}</bdi> },
             { key: 'type', header: copy.type, cell: ({ type }) => copy.types[type] },
             {
               key: 'transactions',

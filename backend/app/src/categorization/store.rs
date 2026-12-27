@@ -1,6 +1,6 @@
 use bank_classifier_core::categorization::{
-    Category, CategoryKind, CategoryRepository, CategorySummary, Rule, RuleDirection, RuleOrigin,
-    RuleRepository,
+    AssignmentRepository, AssignmentSource, Category, CategoryAssignment, CategoryKind,
+    CategoryRepository, CategorySummary, Rule, RuleDirection, RuleOrigin, RuleRepository,
 };
 use bank_classifier_core::ports::StoreFailure;
 use bank_classifier_core::shared::{normalize, OwnerId};
@@ -49,6 +49,16 @@ impl CategoryRepository for UnitOfWork<'_> {
                 ])
             })
             .map(|_| ())
+            .map_err(failure)
+    }
+
+    fn uncategorized_id(&self, owner: &OwnerId) -> Result<String, StoreFailure> {
+        self.connection()
+            .query_row(
+                "SELECT id FROM categories WHERE owner_id = ?1 AND kind = ?2",
+                [owner.as_str(), UNCATEGORIZED],
+                |row| row.get(0),
+            )
             .map_err(failure)
     }
 
@@ -119,5 +129,28 @@ impl RuleRepository for UnitOfWork<'_> {
             })
             .map(|_| ())
             .map_err(failure)
+    }
+}
+
+impl AssignmentRepository for UnitOfWork<'_> {
+    fn assign_missing(&self, assignments: &[CategoryAssignment]) -> Result<(), StoreFailure> {
+        let store = || -> rusqlite::Result<()> {
+            let mut statement = self.connection().prepare_cached(
+                "INSERT INTO category_assignments (transaction_id, category_id, source)
+                 VALUES (?1, ?2, ?3)
+                 ON CONFLICT (transaction_id) DO NOTHING",
+            )?;
+            for assignment in assignments {
+                statement.execute(params![
+                    assignment.transaction_id,
+                    assignment.category_id,
+                    match assignment.source {
+                        AssignmentSource::Default => "default",
+                    },
+                ])?;
+            }
+            Ok(())
+        };
+        store().map_err(failure)
     }
 }

@@ -14,12 +14,45 @@ pub const LISTEN_ADDRESS: Ipv4Addr = Ipv4Addr::LOCALHOST;
 
 const DATA_FOLDER_NAME: &str = "bank-classifier";
 
+/// The largest statement file accepted. No environment variable changes them;
+/// tests lower them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StatementLimits {
+    pub file_bytes: usize,
+    pub lines: usize,
+    /// In one line.
+    pub fields: usize,
+    /// In one field.
+    pub characters: usize,
+}
+
+impl StatementLimits {
+    /// What a request may hold besides the file.
+    const REQUEST_MARGIN_BYTES: usize = 64 * 1024;
+
+    pub fn request_bytes(&self) -> usize {
+        self.file_bytes + Self::REQUEST_MARGIN_BYTES
+    }
+}
+
+impl Default for StatementLimits {
+    fn default() -> Self {
+        StatementLimits {
+            file_bytes: 10 * 1024 * 1024,
+            lines: 50_000,
+            fields: 100,
+            characters: 2_000,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
     /// A fixed port, only when the person set one. Without it the operating
     /// system chooses a free port at every start.
     pub port: Option<u16>,
     pub data_dir: PathBuf,
+    pub statement_limits: StatementLimits,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,7 +122,11 @@ impl Settings {
         if !data_dir.is_absolute() {
             return Err(SettingsError::SettingInvalid);
         }
-        Ok(Settings { port, data_dir })
+        Ok(Settings {
+            port,
+            data_dir,
+            statement_limits: StatementLimits::default(),
+        })
     }
 }
 
@@ -177,6 +214,11 @@ mod tests {
             Settings::from_lookup(Platform::Linux, environment(&[("HOME", "/home/someone")]))
                 .unwrap();
         assert_eq!(settings.port, None, "the system chooses the port");
+        assert_eq!(settings.statement_limits.file_bytes, 10_485_760);
+        assert_eq!(settings.statement_limits.request_bytes(), 10_551_296);
+        assert_eq!(settings.statement_limits.lines, 50_000);
+        assert_eq!(settings.statement_limits.fields, 100);
+        assert_eq!(settings.statement_limits.characters, 2_000);
         assert_eq!(
             settings.data_dir,
             PathBuf::from("/home/someone/.local/share/bank-classifier")

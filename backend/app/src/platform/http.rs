@@ -44,6 +44,12 @@ pub enum ProblemCode {
     NotFound,
     ValidationFailed,
     NameTaken,
+    FileTooLarge,
+    FileNotReadable,
+    FileTypeNotAccepted,
+    MappingRequired,
+    MappingInvalid,
+    NoReadableRows,
     UnexpectedError,
 }
 
@@ -88,11 +94,37 @@ pub struct ApiError {
 
 impl ApiError {
     pub fn validation_failed() -> Self {
+        ApiError::unprocessable(ProblemCode::ValidationFailed, Cause::ValidationFailed)
+    }
+
+    /// What was sent is understood and cannot be accepted.
+    pub fn unprocessable(code: ProblemCode, cause: Cause) -> Self {
         ApiError {
             status: StatusCode::UNPROCESSABLE_ENTITY,
-            code: ProblemCode::ValidationFailed,
-            cause: Cause::ValidationFailed,
+            code,
+            cause,
         }
+    }
+
+    pub fn file_too_large(cause: Cause) -> Self {
+        ApiError {
+            status: StatusCode::PAYLOAD_TOO_LARGE,
+            code: ProblemCode::FileTooLarge,
+            cause,
+        }
+    }
+
+    pub fn not_found() -> Self {
+        ApiError {
+            status: StatusCode::NOT_FOUND,
+            code: ProblemCode::NotFound,
+            cause: Cause::NotFound,
+        }
+    }
+
+    /// Why, for the log.
+    pub fn cause(&self) -> Cause {
+        self.cause
     }
 
     pub fn name_taken() -> Self {
@@ -133,11 +165,7 @@ pub fn read_json<T: DeserializeOwned>(body: &[u8]) -> Result<T, ApiError> {
 }
 
 pub fn not_found() -> Response {
-    problem(
-        StatusCode::NOT_FOUND,
-        ProblemCode::NotFound,
-        Cause::NotFound,
-    )
+    ApiError::not_found().into_response()
 }
 
 #[derive(Debug, Serialize)]
@@ -205,6 +233,7 @@ pub fn router(guard: Guard, application: Application, extra: Router) -> Router {
         .route("/api/health", get(health))
         .route("/api/session", get(session))
         .merge(importing::http::routes())
+        .merge(importing::imports_http::routes())
         .merge(categorization::http::routes())
         .with_state(application)
         .merge(extra)

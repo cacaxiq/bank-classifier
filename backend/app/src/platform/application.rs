@@ -1,10 +1,13 @@
 //! What the use cases get from the outside, put together once at start-up.
 
+use bank_classifier_core::categorization::AssignCategories;
+use bank_classifier_core::events::{EventPublisher, TransactionsImported};
 use bank_classifier_core::ports::{Clock, CurrentOwner, IdGenerator, StoreFailure};
 use bank_classifier_core::shared::OwnerId;
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use super::settings::StatementLimits;
 use super::store::{Store, UnitOfWork};
 
 /// The one owner of the MVP. Publication replaces `LocalOwner` with the
@@ -38,6 +41,22 @@ impl IdGenerator for RandomIds {
     }
 }
 
+/// Hands the events of a use case to the contexts that consume them, inside
+/// the unit of work of that use case.
+pub struct Subscribers<'a> {
+    pub unit: &'a UnitOfWork<'a>,
+}
+
+impl EventPublisher for Subscribers<'_> {
+    fn publish(&self, event: &TransactionsImported) -> Result<(), StoreFailure> {
+        AssignCategories {
+            categories: self.unit,
+            assignments: self.unit,
+        }
+        .handle(event)
+    }
+}
+
 /// Shared by every request.
 #[derive(Clone)]
 pub struct Application {
@@ -45,15 +64,17 @@ pub struct Application {
     pub current_owner: LocalOwner,
     pub clock: SystemClock,
     pub ids: RandomIds,
+    pub statement_limits: StatementLimits,
 }
 
 impl Application {
-    pub fn new(store: Store) -> Self {
+    pub fn new(store: Store, statement_limits: StatementLimits) -> Self {
         Application {
             store,
             current_owner: LocalOwner,
             clock: SystemClock,
             ids: RandomIds,
+            statement_limits,
         }
     }
 
@@ -83,6 +104,12 @@ impl Application {
     }
 }
 
+/// Runs `work`, which reads a file nobody has checked, on a thread where it
+/// may block. A panic in it stays there: `None`.
+pub async fn contained<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    tokio::task::spawn_blocking(work).await.ok()
+}
+
 async fn blocking<T, E>(work: impl FnOnce() -> Result<T, E> + Send + 'static) -> Result<T, E>
 where
     T: Send + 'static,
@@ -98,14 +125,22 @@ where
     }
 }
 
-/// An instant as it is stored: UTC, ISO 8601, whole seconds.
+/// A date as it is stored and sent: ISO 8601.
+pub fn date_text(date: Date) -> String {
+    format!(
+        "{:04}-{:02}-{:02}",
+        date.year(),
+        u8::from(date.month()),
+        date.day()
+    )
+}
+
+/// An instant as it is stored and sent: UTC, ISO 8601, whole seconds.
 pub fn instant_text(instant: OffsetDateTime) -> String {
     let utc = instant.to_offset(time::UtcOffset::UTC);
     format!(
-        "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}Z",
-        utc.year(),
-        u8::from(utc.month()),
-        utc.day(),
+        "{}T{:02}:{:02}:{:02}Z",
+        date_text(utc.date()),
         utc.hour(),
         utc.minute(),
         utc.second()
@@ -122,6 +157,13 @@ mod tests {
         assert_eq!(instant_text(instant), "2026-03-05T00:00:00Z");
         let elsewhere = instant.to_offset(time::UtcOffset::from_hms(5, 30, 0).unwrap());
         assert_eq!(instant_text(elsewhere), "2026-03-05T00:00:00Z");
+    }
+
+    #[tokio::test]
+    async fn a_reader_that_panics_is_contained() {
+        assert_eq!(contained(|| 1).await, Some(1));
+        let panics = || -> u32 { panic!("a provoked panic") };
+        assert_eq!(contained(panics).await, None);
     }
 
     #[test]

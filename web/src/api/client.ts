@@ -9,6 +9,13 @@ type Schemas = components['schemas'];
 export type Account = Schemas['Account'];
 export type AccountInput = Schemas['AccountInput'];
 export type ProblemCode = Schemas['ProblemCode'];
+export type ColumnMapping = Schemas['ColumnMapping'];
+export type ImportPreview = Schemas['ImportPreview'];
+export type InterpretedRow = Schemas['InterpretedRow'];
+export type ImportResult = Schemas['ImportResult'];
+export type RejectedRow = Schemas['RejectedRow'];
+/** A statement file and the account it belongs to. */
+export type Statement = { accountId: string; file: File };
 
 /** The application refused or failed a request, or did not answer it. */
 export class ApiFailure extends Error {
@@ -37,6 +44,43 @@ const post = (path: PathWith<'post'>, body: unknown) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
+/** The browser writes the content type, with the boundary of the parts. */
+const upload = (path: PathWith<'post'>, { accountId, file }: Statement, mapping?: ColumnMapping) => {
+  const body = new FormData();
+  body.append('account_id', accountId);
+  if (mapping) {
+    body.append('mapping', JSON.stringify(mapping));
+  }
+  body.append('file', file);
+  return send(path, { method: 'POST', body });
+};
+
+type SessionLoss = Exclude<SessionState, 'valid'>;
+
+const lossListeners = new Set<(loss: SessionLoss) => void>();
+let question: Promise<SessionState> | undefined;
+
+/**
+ * Tells when a request found out that this page can never work again: each
+ * start of the application has a new address and a new token. Returns the
+ * function that stops listening.
+ */
+export function onSessionLost(listener: (loss: SessionLoss) => void): () => void {
+  lossListeners.add(listener);
+  return () => lossListeners.delete(listener);
+}
+
+/** Requests that fail together share one question. */
+function askAfterFailure(): Promise<SessionState> {
+  question ??= checkSession().then((state) => {
+    question = undefined;
+    if (state !== 'valid') {
+      lossListeners.forEach((tell) => tell(state));
+    }
+    return state;
+  });
+  return question;
+}
 
 /** The body of a success; anything else becomes an `ApiFailure`. */
 async function result<Body>(answer: Promise<Response>): Promise<Body> {
@@ -47,10 +91,16 @@ async function result<Body>(answer: Promise<Response>): Promise<Body> {
     body = await response.json();
   } catch {
     // No answer, or one that is not of the API.
+    await askAfterFailure();
     throw new ApiFailure('unexpected_error');
   }
   if (!response.ok) {
-    throw new ApiFailure((body as Partial<Schemas['Problem']> | null)?.code ?? 'unexpected_error');
+    const code = (body as Partial<Schemas['Problem']> | null)?.code ?? 'unexpected_error';
+    if (code === 'session_required') {
+      await askAfterFailure();
+      throw new ApiFailure('unexpected_error');
+    }
+    throw new ApiFailure(code);
   }
   return body as Body;
 }
@@ -59,6 +109,13 @@ async function result<Body>(answer: Promise<Response>): Promise<Body> {
 export const listAccounts = () => result<Account[]>(get('/accounts'));
 
 export const createAccount = (input: AccountInput) => result<Account>(post('/accounts', input));
+
+/** How the file is read, with this mapping or the one proposed. Stores nothing. */
+export const previewStatement = (statement: Statement, mapping?: ColumnMapping) =>
+  result<ImportPreview>(upload('/imports/preview', statement, mapping));
+
+export const importStatement = (statement: Statement, mapping: ColumnMapping) =>
+  result<ImportResult>(upload('/imports', statement, mapping));
 
 export type SessionState = 'valid' | 'refused' | 'unreachable';
 

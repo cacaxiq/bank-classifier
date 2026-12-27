@@ -1,0 +1,540 @@
+//! `/imports`: reading a statement file and importing it.
+
+use std::time::Instant;
+
+use axum::extract::{Request, State};
+use axum::http::StatusCode;
+use axum::routing::post;
+use axum::{Json, Router};
+use bank_classifier_core::importing::{
+    self, FindAccount, ImportStatementFile, ImportStatementFileError, PreviewStatementFile,
+    ReadStatementFile, StatementRefused, StatementUnreadable,
+};
+use bank_classifier_core::shared;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use super::column_names::EmbeddedColumnNames;
+use super::csv_reader::CsvReader;
+use super::upload::{self, Upload, MAX_MAPPING_BYTES};
+use crate::platform::application::{contained, date_text, instant_text, Application, Subscribers};
+use crate::platform::http::{ApiError, ProblemCode};
+use crate::platform::logging::{self, Cause, Event, Field};
+
+pub fn routes() -> Router<Application> {
+    Router::new()
+        .route("/api/imports/preview", post(preview_statement_file))
+        .route("/api/imports", post(import_statement_file))
+}
+
+// Only describes the request for the contract; `upload::receive` reads it.
+#[cfg(feature = "test-support")]
+#[derive(utoipa::ToSchema)]
+#[expect(dead_code, reason = "only its type is read, by the derive")]
+pub struct StatementUpload {
+    account_id: String,
+    /// CSV, at most 10 MB.
+    #[schema(value_type = String, format = Binary)]
+    file: Vec<u8>,
+    /// JSON text of a ColumnMapping. Required to import.
+    #[schema(max_length = 4096, nullable = false)]
+    mapping: Option<String>,
+}
+
+/// How the columns of the file are read. A column is named as in `columns` of
+/// the preview.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+#[serde(deny_unknown_fields)]
+pub struct ColumnMapping {
+    /// Line number of the header in the file; the lines above it are ignored.
+    #[cfg_attr(feature = "test-support", schema(minimum = 1))]
+    header_row: u32,
+    #[cfg_attr(feature = "test-support", schema(max_length = 200))]
+    date_column: String,
+    #[cfg_attr(feature = "test-support", schema(max_length = 200))]
+    description_column: String,
+    amount_mode: AmountMode,
+    /// Always present with amount_mode `signed`.
+    #[cfg_attr(feature = "test-support", schema(max_length = 200, nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    amount_column: Option<String>,
+    /// Positive amounts in the file are money out. Only `false` is accepted.
+    positive_is_spending: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum AmountMode {
+    Signed,
+}
+
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+pub struct ImportPreview {
+    file_kind: FileKind,
+    /// Line number of the header in the file.
+    header_row: u32,
+    /// The names of the columns, each different from the others.
+    columns: Vec<String>,
+    /// The first 10 rows as text. A row has at least one cell per column, and
+    /// more when the file has.
+    sample_rows: Vec<Vec<String>>,
+    /// Lines with content outside the table; their text is never returned.
+    ignored_line_count: u32,
+    /// A remembered mapping exists and a mapped column is missing.
+    layout_changed: bool,
+    /// Present when the names of the three columns are recognised.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    proposed_mapping: Option<ColumnMapping>,
+    /// How the rows of `sample_rows` will be read. Present when a mapping
+    /// applies: the one sent, otherwise the proposed one.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    interpreted_rows: Option<Vec<InterpretedRow>>,
+}
+
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum FileKind {
+    Csv,
+}
+
+/// Either `reject_reason`, or all the other fields.
+#[derive(Debug, Default, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+pub struct InterpretedRow {
+    /// Line number in the file.
+    row_number: u32,
+    #[cfg_attr(
+        feature = "test-support",
+        schema(nullable = false, format = Date)
+    )]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    movement_date: Option<String>,
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    description: Option<String>,
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    amount_cents: Option<i64>,
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    direction: Option<Direction>,
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reject_reason: Option<RejectReason>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum Direction {
+    In,
+    Out,
+}
+
+/// Why a row is not imported.
+#[derive(Debug, Clone, Copy, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum RejectReason {
+    DateUnreadable,
+    AmountUnreadable,
+    DescriptionMissing,
+}
+
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+pub struct ImportResult {
+    import: Import,
+    mapping_used: ColumnMapping,
+    /// Told once and never stored.
+    rejected_rows: Vec<RejectedRow>,
+}
+
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+pub struct Import {
+    id: String,
+    account_id: String,
+    account_name: String,
+    file_name: String,
+    #[cfg_attr(feature = "test-support", schema(format = DateTime))]
+    imported_at: String,
+    added_count: u32,
+    skipped_count: u32,
+    rejected_count: u32,
+    /// Transactions of this import that exist now.
+    transaction_count: u32,
+}
+
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+pub struct RejectedRow {
+    /// Line number in the file.
+    row_number: u32,
+    reason: RejectReason,
+    /// The cells of the row as text.
+    cells: Vec<String>,
+}
+
+#[cfg_attr(feature = "test-support", utoipa::path(
+    post,
+    path = "/imports/preview",
+    operation_id = "previewStatementFile",
+    tag = "importing",
+    summary = "Reads the file and returns what is needed to map it. Stores nothing",
+    request_body(content = StatementUpload, content_type = "multipart/form-data"),
+    responses(
+        (status = 200, description = "How the file is read", body = ImportPreview),
+        (status = 401, response = crate::platform::contract::ProblemResponse),
+        (status = 404, response = crate::platform::contract::ProblemResponse),
+        (status = 413, response = crate::platform::contract::ProblemResponse),
+        (status = 422, response = crate::platform::contract::ProblemResponse)
+    )
+))]
+pub async fn preview_statement_file(
+    State(application): State<Application>,
+    request: Request,
+) -> Result<Json<ImportPreview>, ApiError> {
+    let mut record = Record::start();
+    let result = preview(&application, request, &mut record).await;
+    record.write(Event::ImportPreviewed, result.as_ref().err());
+    result.map(Json)
+}
+
+async fn preview(
+    application: &Application,
+    request: Request,
+    record: &mut Record,
+) -> Result<ImportPreview, ApiError> {
+    let upload = upload::receive(request, &application.statement_limits).await?;
+    let mapping = check(application, &upload, record).await?;
+    let reader = CsvReader {
+        limits: application.statement_limits,
+    };
+    let preview = contained(move || {
+        PreviewStatementFile {
+            reader: &reader,
+            column_names: &EmbeddedColumnNames,
+        }
+        .run(&upload.file, mapping.as_ref())
+    })
+    .await
+    .ok_or_else(reader_panicked)??;
+    record.add(Field::Rows(preview.row_count));
+    record.add(Field::IgnoredLines(preview.ignored_line_count));
+    Ok(preview.into())
+}
+
+#[cfg_attr(feature = "test-support", utoipa::path(
+    post,
+    path = "/imports",
+    operation_id = "importStatementFile",
+    tag = "importing",
+    summary = "Imports the file with the mapping sent",
+    request_body(content = StatementUpload, content_type = "multipart/form-data"),
+    responses(
+        (status = 201, description = "The import, and the rows left out", body = ImportResult),
+        (status = 401, response = crate::platform::contract::ProblemResponse),
+        (status = 404, response = crate::platform::contract::ProblemResponse),
+        (status = 413, response = crate::platform::contract::ProblemResponse),
+        (status = 422, response = crate::platform::contract::ProblemResponse)
+    )
+))]
+pub async fn import_statement_file(
+    State(application): State<Application>,
+    request: Request,
+) -> Result<(StatusCode, Json<ImportResult>), ApiError> {
+    let mut record = Record::start();
+    let result = import(&application, request, &mut record).await;
+    record.write(Event::ImportStored, result.as_ref().err());
+    result.map(|result| (StatusCode::CREATED, Json(result)))
+}
+
+async fn import(
+    application: &Application,
+    request: Request,
+    record: &mut Record,
+) -> Result<ImportResult, ApiError> {
+    let upload = upload::receive(request, &application.statement_limits).await?;
+    let mapping = check(application, &upload, record)
+        .await?
+        .ok_or(ApiError::unprocessable(
+            ProblemCode::MappingRequired,
+            Cause::MappingRequired,
+        ))?;
+    let Upload {
+        account_id,
+        file,
+        file_name,
+        ..
+    } = upload;
+
+    // Outside the unit of work, which holds the only connection to the store.
+    let reader = CsvReader {
+        limits: application.statement_limits,
+    };
+    let (statement, mapping) = contained(move || {
+        ReadStatementFile {
+            reader: &reader,
+            column_names: &EmbeddedColumnNames,
+        }
+        .run(&file, &mapping)
+        .map(|statement| (statement, mapping))
+    })
+    .await
+    .ok_or_else(reader_panicked)??;
+
+    let (stored, rejected) = application
+        .run(move |application, unit| {
+            ImportStatementFile {
+                accounts: unit,
+                imports: unit,
+                events: &Subscribers { unit },
+                current_owner: &application.current_owner,
+                clock: &application.clock,
+                ids: &application.ids,
+            }
+            .run(&account_id, &file_name, &statement)
+            .map(|stored| (stored, statement.rejected))
+            .map_err(ApiError::from)
+        })
+        .await?;
+    record.import(&stored.import);
+    Ok(ImportResult {
+        import: stored.into(),
+        mapping_used: mapping.into(),
+        rejected_rows: rejected.into_iter().map(RejectedRow::from).collect(),
+    })
+}
+
+/// The log line of a preview or an import: identifiers, counts, duration and
+/// a cause — nothing of the file (SP-003, Behavior 8).
+struct Record {
+    started: Instant,
+    fields: Vec<Field>,
+}
+
+impl Record {
+    fn start() -> Self {
+        Record {
+            started: Instant::now(),
+            fields: Vec::new(),
+        }
+    }
+
+    fn add(&mut self, field: Field) {
+        self.fields.push(field);
+    }
+
+    fn import(&mut self, import: &importing::Import) {
+        self.fields
+            .extend(Uuid::parse_str(&import.id).map(Field::Import));
+        self.add(Field::Added(import.added_count));
+        self.add(Field::Skipped(import.skipped_count));
+        self.add(Field::Rejected(import.rejected_count));
+    }
+
+    fn write(mut self, done: Event, error: Option<&ApiError>) {
+        self.add(Field::DurationMs(
+            u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX),
+        ));
+        self.fields
+            .extend(error.map(|error| Field::Cause(error.cause())));
+        let event = error.map_or(done, |_| Event::ImportRefused);
+        logging::log(event, &self.fields);
+    }
+}
+
+/// The account exists, and the mapping, when there is one, has a valid form.
+async fn check(
+    application: &Application,
+    upload: &Upload,
+    record: &mut Record,
+) -> Result<Option<importing::ColumnMapping>, ApiError> {
+    let account_id = upload.account_id.clone();
+    let account = application
+        .run(move |application, unit| {
+            FindAccount {
+                accounts: unit,
+                current_owner: &application.current_owner,
+            }
+            .run(&account_id)
+            .map_err(ApiError::from)
+        })
+        .await?;
+    if account.is_none() {
+        return Err(ApiError::not_found());
+    }
+    // Only now: before, it was text sent by somebody.
+    record
+        .fields
+        .extend(Uuid::parse_str(&upload.account_id).map(Field::Account));
+    upload.mapping.as_deref().map(read_mapping).transpose()
+}
+
+fn read_mapping(text: &[u8]) -> Result<importing::ColumnMapping, ApiError> {
+    let invalid = || ApiError::unprocessable(ProblemCode::MappingInvalid, Cause::MappingInvalid);
+    if text.len() > MAX_MAPPING_BYTES {
+        return Err(invalid());
+    }
+    let sent: ColumnMapping = serde_json::from_slice(text).map_err(|_| invalid())?;
+    let mapping = importing::ColumnMapping {
+        header_row: sent.header_row,
+        date_column: sent.date_column,
+        description_column: sent.description_column,
+        amount_column: sent.amount_column.ok_or_else(invalid)?,
+    };
+    if sent.positive_is_spending || !mapping.has_distinct_columns() {
+        return Err(invalid());
+    }
+    Ok(mapping)
+}
+
+/// A parser that panics refuses the file and nothing else.
+fn reader_panicked() -> ApiError {
+    ApiError::unprocessable(ProblemCode::FileNotReadable, Cause::ReaderPanicked)
+}
+
+impl From<StatementRefused> for ApiError {
+    fn from(refused: StatementRefused) -> Self {
+        match refused {
+            StatementRefused::Unreadable(reason) => reason.into(),
+            StatementRefused::MappingInvalid => {
+                ApiError::unprocessable(ProblemCode::MappingInvalid, Cause::MappingInvalid)
+            }
+            StatementRefused::NoReadableRows => {
+                ApiError::unprocessable(ProblemCode::NoReadableRows, Cause::NoReadableRows)
+            }
+        }
+    }
+}
+
+impl From<StatementUnreadable> for ApiError {
+    fn from(reason: StatementUnreadable) -> Self {
+        let not_readable = |cause| ApiError::unprocessable(ProblemCode::FileNotReadable, cause);
+        let not_accepted = |cause| ApiError::unprocessable(ProblemCode::FileTypeNotAccepted, cause);
+        match reason {
+            StatementUnreadable::Empty => not_readable(Cause::FileEmpty),
+            StatementUnreadable::LineUnreadable => not_readable(Cause::LineUnreadable),
+            StatementUnreadable::TableNotFound => not_readable(Cause::TableNotFound),
+            StatementUnreadable::NoDataRow => not_readable(Cause::NoDataRow),
+            StatementUnreadable::Spreadsheet => not_accepted(Cause::FileIsSpreadsheet),
+            StatementUnreadable::NotText => not_accepted(Cause::FileNotText),
+            StatementUnreadable::TooManyLines => ApiError::file_too_large(Cause::TooManyLines),
+            StatementUnreadable::TooManyFields => ApiError::file_too_large(Cause::TooManyFields),
+            StatementUnreadable::FieldTooLong => ApiError::file_too_large(Cause::FieldTooLong),
+        }
+    }
+}
+
+impl From<ImportStatementFileError> for ApiError {
+    fn from(error: ImportStatementFileError) -> Self {
+        match error {
+            ImportStatementFileError::AccountUnknown => ApiError::not_found(),
+            ImportStatementFileError::Store(failure) => failure.into(),
+        }
+    }
+}
+
+impl From<importing::ColumnMapping> for ColumnMapping {
+    fn from(mapping: importing::ColumnMapping) -> Self {
+        ColumnMapping {
+            header_row: mapping.header_row,
+            date_column: mapping.date_column,
+            description_column: mapping.description_column,
+            amount_mode: AmountMode::Signed,
+            amount_column: Some(mapping.amount_column),
+            positive_is_spending: false,
+        }
+    }
+}
+
+impl From<importing::StatementPreview> for ImportPreview {
+    fn from(preview: importing::StatementPreview) -> Self {
+        ImportPreview {
+            file_kind: FileKind::Csv,
+            header_row: preview.header_row,
+            columns: preview.columns,
+            sample_rows: preview.sample_rows,
+            ignored_line_count: preview.ignored_line_count,
+            // No mapping is remembered yet (SP-007).
+            layout_changed: false,
+            proposed_mapping: preview.proposed_mapping.map(ColumnMapping::from),
+            interpreted_rows: preview
+                .interpreted_rows
+                .map(|rows| rows.into_iter().map(InterpretedRow::from).collect()),
+        }
+    }
+}
+
+impl From<importing::InterpretedRow> for InterpretedRow {
+    fn from(row: importing::InterpretedRow) -> Self {
+        let empty = InterpretedRow {
+            row_number: row.number,
+            ..InterpretedRow::default()
+        };
+        match row.reading {
+            Ok(reading) => InterpretedRow {
+                movement_date: Some(date_text(reading.movement_date)),
+                description: Some(reading.description),
+                amount_cents: Some(reading.amount.cents()),
+                direction: Some(match reading.amount.direction() {
+                    shared::Direction::In => Direction::In,
+                    shared::Direction::Out => Direction::Out,
+                }),
+                ..empty
+            },
+            Err(reason) => InterpretedRow {
+                reject_reason: Some(reason.into()),
+                ..empty
+            },
+        }
+    }
+}
+
+impl From<importing::RejectReason> for RejectReason {
+    fn from(reason: importing::RejectReason) -> Self {
+        match reason {
+            importing::RejectReason::DateUnreadable => RejectReason::DateUnreadable,
+            importing::RejectReason::AmountUnreadable => RejectReason::AmountUnreadable,
+            importing::RejectReason::DescriptionMissing => RejectReason::DescriptionMissing,
+        }
+    }
+}
+
+impl From<importing::RejectedRow> for RejectedRow {
+    fn from(row: importing::RejectedRow) -> Self {
+        RejectedRow {
+            row_number: row.number,
+            reason: row.reason.into(),
+            cells: row.cells,
+        }
+    }
+}
+
+impl From<importing::StoredImport> for Import {
+    fn from(stored: importing::StoredImport) -> Self {
+        let importing::StoredImport {
+            import,
+            account_name,
+        } = stored;
+        Import {
+            id: import.id,
+            account_id: import.account_id,
+            account_name,
+            file_name: import.file_name,
+            imported_at: instant_text(import.imported_at),
+            added_count: import.added_count,
+            skipped_count: import.skipped_count,
+            rejected_count: import.rejected_count,
+            // Just stored: every transaction added is there.
+            transaction_count: import.added_count,
+        }
+    }
+}

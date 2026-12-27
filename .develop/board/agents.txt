@@ -1,11 +1,11 @@
 po|done|
 deploy|done|
-reviewer|idle|
-security|idle|
-qa|idle|
 infra|idle|
 dev-ux|idle|
 dev-database|idle|
 architect|done|
-dev-backend|working|T-041 reading the statement
-dev-frontend|working|T-042 and import screens
+dev-backend|done|
+dev-frontend|done|
+reviewer|done|
+security|done|
+qa|done|

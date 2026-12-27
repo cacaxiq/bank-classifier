@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use axum::http::StatusCode;
 use bank_classifier::platform::contract;
 
-use crate::sp001_protection::Running;
+use crate::sp001_protection::{assert_problem, Running};
 
 fn contract_file() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../contracts/openapi.yaml")
@@ -41,10 +41,19 @@ async fn sp001_tc10_every_documented_path_is_served() {
             "/api/accounts",
             "/api/categories",
             "/api/health",
+            "/api/imports",
+            "/api/imports/preview",
             "/api/session"
         ]
     );
     for path in paths {
+        if path.starts_with("/api/imports") {
+            // Served, and only for a form with a file.
+            let refused = app.post(&path, &serde_json::json!({})).await;
+            let status = StatusCode::UNSUPPORTED_MEDIA_TYPE;
+            assert_problem(&refused, status, "validation_failed");
+            continue;
+        }
         let response = app.get(&path).await;
         assert!(response.status_code().is_success(), "{path}");
     }

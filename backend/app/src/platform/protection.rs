@@ -15,21 +15,28 @@ use super::http::{problem, ProblemCode};
 use super::logging::Cause;
 use super::token::StartupToken;
 
-/// Every route of the foundation accepts at most 16 kB, and only JSON.
-/// The upload routes get their own limits with the import spec.
+/// Every route accepts at most 16 kB, and only JSON, except the two that
+/// receive a statement file.
 pub const BODY_LIMIT_BYTES: usize = 16 * 1024;
 
 const HEALTH_PATH: &str = "/api/health";
+const UPLOAD_PATHS: [&str; 2] = ["/api/imports", "/api/imports/preview"];
 
 /// What a request is checked against.
 pub struct Guard {
     port: u16,
     token: StartupToken,
+    /// For the requests that carry a statement file.
+    upload_limit_bytes: usize,
 }
 
 impl Guard {
-    pub fn new(port: u16, token: StartupToken) -> Self {
-        Guard { port, token }
+    pub fn new(port: u16, token: StartupToken, upload_limit_bytes: usize) -> Self {
+        Guard {
+            port,
+            token,
+            upload_limit_bytes,
+        }
     }
 }
 
@@ -50,6 +57,10 @@ pub async fn protect(State(guard): State<Arc<Guard>>, request: Request, next: Ne
             ProblemCode::SessionRequired,
             Cause::SessionRequired,
         );
+    }
+
+    if receives_file(method, path) {
+        return pass_upload(request, guard.upload_limit_bytes, next).await;
     }
 
     let (parts, body) = request.into_parts();
@@ -73,7 +84,9 @@ pub async fn protect(State(guard): State<Arc<Guard>>, request: Request, next: Ne
             );
         }
     };
-    if !bytes.is_empty() && !is_json(single(&parts.headers, &CONTENT_TYPE)) {
+    if !bytes.is_empty()
+        && !is_media_type("application/json", single(&parts.headers, &CONTENT_TYPE))
+    {
         return problem(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
             ProblemCode::ValidationFailed,
@@ -83,6 +96,23 @@ pub async fn protect(State(guard): State<Arc<Guard>>, request: Request, next: Ne
 
     next.run(Request::from_parts(parts, Body::from(bytes)))
         .await
+}
+
+/// The body is not read here: the handler measures it while it receives the
+/// parts, and reading stops at the limit set on the request.
+async fn pass_upload(mut request: Request, limit_bytes: usize, next: Next) -> Response {
+    if !is_media_type(
+        "multipart/form-data",
+        single(request.headers(), &CONTENT_TYPE),
+    ) {
+        return problem(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            ProblemCode::ValidationFailed,
+            Cause::ContentTypeNotMultipart,
+        );
+    }
+    DefaultBodyLimit::max(limit_bytes).apply(&mut request);
+    next.run(request).await
 }
 
 /// Reading stops at the limit, whatever the request declared.
@@ -143,6 +173,10 @@ fn needs_token(method: &Method, path: &str) -> bool {
     is_api_path(path) && !(path == HEALTH_PATH && !changes_data(method))
 }
 
+fn receives_file(method: &Method, path: &str) -> bool {
+    method == Method::POST && UPLOAD_PATHS.contains(&path)
+}
+
 fn bearer_matches(authorization: Option<&str>, token: &StartupToken) -> bool {
     const SCHEME: &str = "bearer ";
     authorization.is_some_and(|value| {
@@ -153,12 +187,12 @@ fn bearer_matches(authorization: Option<&str>, token: &StartupToken) -> bool {
     })
 }
 
-fn is_json(content_type: Option<&str>) -> bool {
+fn is_media_type(expected: &str, content_type: Option<&str>) -> bool {
     content_type.is_some_and(|value| {
         value
             .split(';')
             .next()
-            .is_some_and(|media_type| media_type.trim().eq_ignore_ascii_case("application/json"))
+            .is_some_and(|media_type| media_type.trim().eq_ignore_ascii_case(expected))
     })
 }
 
@@ -217,6 +251,16 @@ mod tests {
     }
 
     #[test]
+    fn only_the_two_upload_routes_receive_a_file() {
+        assert!(receives_file(&Method::POST, "/api/imports"));
+        assert!(receives_file(&Method::POST, "/api/imports/preview"));
+        assert!(!receives_file(&Method::PUT, "/api/imports"));
+        assert!(!receives_file(&Method::GET, "/api/imports"));
+        assert!(!receives_file(&Method::POST, "/api/imports/"));
+        assert!(!receives_file(&Method::POST, "/api/accounts"));
+    }
+
+    #[test]
     fn bearer_token_must_equal_the_startup_token() {
         let token = StartupToken::generate();
         let value = token.expose();
@@ -233,6 +277,7 @@ mod tests {
 
     #[test]
     fn only_json_is_a_json_content_type() {
+        let is_json = |value| is_media_type("application/json", value);
         assert!(is_json(Some("application/json")));
         assert!(is_json(Some("Application/JSON; charset=utf-8")));
         assert!(!is_json(Some("text/plain")));

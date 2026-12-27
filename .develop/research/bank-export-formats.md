@@ -25,7 +25,7 @@ Seen in four exports covering one year, 476 rows.
 | Type | `Débito` or `Crédito`, always consistent with the sign |
 | Balance | after the row, may be negative; the chain balance[i] = balance[i+1] + amount[i] holds for every row |
 | Order | newest first |
-| After the rows | blank lines and one footer sentence with the bank address |
+| After the rows | one footer sentence with the bank address, then blank lines |
 | Descriptions | up to 47 characters, about a quarter with trailing or repeated spaces; 7 carry a dd/mm inside |
 | Leading words | COMPRA, TRF, TRF., DD, PAG, PAGSERV, LEV, IMPOSTO, VIS, COM.MAN.CONTA, SUBSCRICAO, JUR, MBW |
 
@@ -40,6 +40,7 @@ Seen in one export covering four months, 67 rows. Same encoding, line ends and d
 | Amount | last column, decimal point. **The sign is the opposite of the checking account:** purchases, taxes and fees are positive; payments of the bill and refunds are negative |
 | Network | `Visa` for purchases, `-` for everything else |
 | Balance, type | not present |
+| After the rows | the same footer sentence as the checking account |
 | Order | not strictly newest first |
 | Identity | no card or account number in the file |
 | Duplicates | rows that are identical in every column exist inside one file, with no balance to tell them apart |

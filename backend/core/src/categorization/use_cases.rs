@@ -12,6 +12,8 @@ use crate::shared::OwnerId;
 pub trait CategoryRepository {
     fn has_any(&self, owner: &OwnerId) -> Result<bool, StoreFailure>;
     fn insert(&self, category: &Category) -> Result<(), StoreFailure>;
+    /// The one category of what nothing categorizes; every owner has it.
+    fn uncategorized_id(&self, owner: &OwnerId) -> Result<String, StoreFailure>;
     /// By name.
     fn list(&self, owner: &OwnerId) -> Result<Vec<CategorySummary>, StoreFailure>;
 }

@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { formatCount, formatDate, formatMoney, formatMonth } from './index';
+import { formatCounted, formatFileSize, formatCount, formatDate, formatMoney, formatMonth } from './index';
 
 /** Every space of a number is a no-break space. */
 const fixed = (text: string) => text.replaceAll(' ', '\u00a0');
@@ -36,4 +36,23 @@ test('SP-002/TC-5: dates and months', () => {
   expect(formatMonth('2026-03')).toBe('março de 2026');
   expect(formatMonth('2025-01')).toBe('janeiro de 2025');
   expect(formatMonth('2025-12')).toBe('dezembro de 2025');
+});
+
+test('singular, plural and the values of a text', () => {
+  const forms = { one: 'linha {row}: 1 movimento', other: 'linha {row}: {count} movimentos' };
+  expect(formatCounted(1, forms, { row: '7' })).toBe('linha 7: 1 movimento');
+  expect(formatCounted(0, forms, { row: '7' })).toBe('linha 7: 0 movimentos');
+  expect(formatCounted(1036, forms, { row: '7' })).toBe('linha 7: 1\u00a0036 movimentos');
+});
+
+test.each([
+  [0, '0 kB'],
+  [1, '1 kB'],
+  [38_500, '38 kB'],
+  [1024 ** 2, '1,0 MB'],
+  [10 * 1024 ** 2, '10,0 MB'],
+  // Rounded up, so that a file over a limit never shows the limit.
+  [10 * 1024 ** 2 + 1, '10,1 MB'],
+])('a file of %i bytes is %s', (bytes, text) => {
+  expect(formatFileSize(bytes)).toBe(text.replace(' ', '\u00a0'));
 });

@@ -1,11 +1,12 @@
 use bank_classifier_core::importing::{
-    Account, AccountName, AccountRepository, AccountSummary, AccountType,
+    Account, AccountName, AccountRepository, AccountSummary, AccountType, Import, ImportRepository,
+    Transaction,
 };
 use bank_classifier_core::ports::StoreFailure;
 use bank_classifier_core::shared::OwnerId;
-use rusqlite::params;
+use rusqlite::{params, OptionalExtension};
 
-use crate::platform::application::instant_text;
+use crate::platform::application::{date_text, instant_text};
 use crate::platform::store::{failure, UnitOfWork};
 
 const CHECKING: &str = "checking";
@@ -45,6 +46,17 @@ impl AccountRepository for UnitOfWork<'_> {
             .map_err(failure)
     }
 
+    fn find_name(&self, owner: &OwnerId, id: &str) -> Result<Option<String>, StoreFailure> {
+        self.connection()
+            .query_row(
+                "SELECT name FROM accounts WHERE owner_id = ?1 AND id = ?2",
+                params![owner.as_str(), id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(failure)
+    }
+
     fn list(&self, owner: &OwnerId) -> Result<Vec<AccountSummary>, StoreFailure> {
         self.connection()
             .prepare(
@@ -74,5 +86,49 @@ impl AccountRepository for UnitOfWork<'_> {
                     .collect()
             })
             .map_err(failure)
+    }
+}
+
+impl ImportRepository for UnitOfWork<'_> {
+    fn insert(&self, import: &Import, transactions: &[Transaction]) -> Result<(), StoreFailure> {
+        let store = || -> rusqlite::Result<()> {
+            self.connection().execute(
+                "INSERT INTO imports
+                     (id, owner_id, account_id, file_name, imported_at, added_count,
+                      skipped_count, rejected_count)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                params![
+                    import.id,
+                    import.owner.as_str(),
+                    import.account_id,
+                    import.file_name,
+                    instant_text(import.imported_at),
+                    import.added_count,
+                    import.skipped_count,
+                    import.rejected_count,
+                ],
+            )?;
+            let mut statement = self.connection().prepare_cached(
+                "INSERT INTO transactions
+                     (id, owner_id, account_id, import_id, row_number, movement_date,
+                      description, normalized_description, amount_cents)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            )?;
+            for transaction in transactions {
+                statement.execute(params![
+                    transaction.id,
+                    transaction.owner.as_str(),
+                    transaction.account_id,
+                    transaction.import_id,
+                    transaction.row_number,
+                    date_text(transaction.movement_date),
+                    transaction.description,
+                    transaction.normalized_description,
+                    transaction.amount.cents(),
+                ])?;
+            }
+            Ok(())
+        };
+        store().map_err(failure)
     }
 }

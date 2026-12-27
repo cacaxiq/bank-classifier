@@ -36,6 +36,11 @@ h3 {
   overflow-wrap: anywhere;
 }
 
+/* A heading takes the focus only so that reading goes on from there. */
+:is(h1, h2):focus {
+  outline: none;
+}
+
 h1 {
   font-size: var(--text-3xl);
 }

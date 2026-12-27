@@ -8,6 +8,8 @@ use crate::shared::OwnerId;
 pub trait AccountRepository {
     fn is_name_taken(&self, owner: &OwnerId, name: &AccountName) -> Result<bool, StoreFailure>;
     fn insert(&self, account: &Account) -> Result<(), StoreFailure>;
+    /// The name of the account, or nothing when the owner has no such account.
+    fn find_name(&self, owner: &OwnerId, id: &str) -> Result<Option<String>, StoreFailure>;
     /// By name.
     fn list(&self, owner: &OwnerId) -> Result<Vec<AccountSummary>, StoreFailure>;
 }
@@ -68,5 +70,18 @@ pub struct ListAccounts<'a> {
 impl ListAccounts<'_> {
     pub fn run(&self) -> Result<Vec<AccountSummary>, StoreFailure> {
         self.accounts.list(&self.current_owner.current_owner())
+    }
+}
+
+/// The name of an account of the current owner, if it exists.
+pub struct FindAccount<'a> {
+    pub accounts: &'a dyn AccountRepository,
+    pub current_owner: &'a dyn CurrentOwner,
+}
+
+impl FindAccount<'_> {
+    pub fn run(&self, id: &str) -> Result<Option<String>, StoreFailure> {
+        self.accounts
+            .find_name(&self.current_owner.current_owner(), id)
     }
 }

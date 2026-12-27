@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { messages } from '../messages';
 import { Azulejo } from './Azulejo';
 
@@ -31,12 +31,23 @@ export function Page({
 }
 
 /** The screens with nothing behind them yet: a text beside a wall of tiles. */
-export function Welcome({ heading, children }: { heading: string; children: ReactNode }) {
+export function Welcome({
+  heading,
+  headingRef,
+  children,
+}: {
+  heading: string;
+  /** Given when the heading takes the focus. */
+  headingRef?: Ref<HTMLHeadingElement>;
+  children: ReactNode;
+}) {
   return (
     <div className="welcome page">
       <title>{messages.product.name}</title>
       <div className="welcome__content">
-        <h1>{heading}</h1>
+        <h1 ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
+          {heading}
+        </h1>
         {children}
       </div>
       <div className="welcome__tiles">

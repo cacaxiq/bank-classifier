@@ -1,20 +1,10 @@
-import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { messages } from '../src/messages';
+import { expectAccessible, expectToFit } from './checks';
 import { newDataDir, readToken, removeDataDir, startApplication } from './harness.mjs';
 import { expect, test as testOnAnyData, testOnFreshData as test } from './test';
 
 const copy = messages.firstRun;
-
-async function expectAccessible(page: Page) {
-  const { violations } = await new AxeBuilder({ page })
-    .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
-    .analyze();
-  expect(violations.map(({ id, nodes }) => `${id} (${nodes.length})`)).toEqual([]);
-}
-
-const expectToFit = async (page: Page, width: number) =>
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true });
 const nameField = (page: Page) => page.getByRole('textbox', { name: copy.name });
@@ -65,6 +55,7 @@ test('the first account with the keyboard only, errors included @a11y', async ({
   for (const stop of [
     page.getByRole('link', { name: messages.shell.skip }),
     page.getByRole('link', { name: messages.product.name }),
+    page.getByRole('link', { name: messages.navigation.entries.import }),
     nameField(page),
     page.getByRole('button', { name: copy.submit }),
   ]) {

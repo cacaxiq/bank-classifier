@@ -1,4 +1,5 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { App } from './App';
 import { messages } from './messages';
@@ -68,4 +69,37 @@ test('nothing is shown while the session is being checked', () => {
   render(<App />);
   expect(screen.getByRole('main').getAttribute('aria-busy')).toBe('true');
   expect(screen.queryByRole('heading')).toBeNull();
+});
+
+test.each([
+  ['gives no answer', 'unreachable', messages.notResponding],
+  ['has another token', 'refused', messages.openFromStart],
+])('SP-003/TC-5: the program that %s replaces the page in use, and the focus goes to the heading', async (_what, state, copy) => {
+  window.history.replaceState(null, '', `/#token=${TOKEN}`);
+  render(<App />);
+  await heading(messages.firstRun.title);
+  await userEvent.type(screen.getByRole('textbox'), 'Conta');
+  if (state === 'unreachable') {
+    fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+  } else {
+    fetchMock.mockImplementation(
+      async () => new Response(JSON.stringify({ code: 'session_required' }), { status: 401 }),
+    );
+  }
+  await userEvent.keyboard('{Enter}');
+  const title = await heading(copy.title);
+  expect(document.activeElement).toBe(title);
+  // Nothing to retry, and never the generic message.
+  expect(screen.queryByRole('button')).toBeNull();
+  expect(screen.queryByRole('navigation')).toBeNull();
+  expect(screen.queryByText(messages.errors.unexpected)).toBeNull();
+});
+
+test('a page opened after the program stopped has the focus on the heading and says what to do', async () => {
+  fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
+  render(<App />);
+  const title = await heading(messages.notResponding.title);
+  expect(document.activeElement).toBe(title);
+  expect(screen.getByText(messages.notResponding.newAddress)).toBeDefined();
+  expect(screen.getByText(messages.notResponding.importing)).toBeDefined();
 });

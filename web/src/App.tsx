@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router';
-import { checkSession, type SessionState } from './api/client';
+import { checkSession, onSessionLost, type SessionState } from './api/client';
 import { takeTokenFromAddress } from './api/startup-token';
 import { Shell } from './components/Shell';
 import { HomeScreen } from './screens/HomeScreen';
+import { ImportScreen } from './screens/ImportScreen';
 import { NotRespondingScreen } from './screens/NotRespondingScreen';
 import { OpenFromStartScreen } from './screens/OpenFromStartScreen';
 
@@ -30,8 +31,10 @@ export function App() {
       }
     }
     window.addEventListener('hashchange', addressChanged);
+    const stopListening = onSessionLost(setSession);
     return () => {
       current = -1;
+      stopListening();
       window.removeEventListener('hashchange', addressChanged);
     };
   }, []);
@@ -48,6 +51,7 @@ export function App() {
         <BrowserRouter>
           <Shell>
             <Routes>
+              <Route path="/importar" element={<ImportScreen />} />
               <Route path="*" element={<HomeScreen />} />
             </Routes>
           </Shell>

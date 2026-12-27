@@ -108,18 +108,23 @@ Hover, focus and pressed exist for everything that can be operated.
 |---|---|---|
 | `Button`, `ButtonLink`, `IconButton` | primary, secondary, quiet, danger; with icon; busy; disabled | A verb and its object. One primary per screen. Busy keeps the focus and ignores a second press. A link that looks like a button goes somewhere; a button does something |
 | `TextField`, `SelectField` | empty, filled, hint, error, disabled | Label above, hint under it, error below the field with what to do. The error is announced and linked |
-| `Table` | rows, loading, empty; `narrow="stack"` or `"scroll"` | Always a caption, hidden only when a heading says the same. One `rowHeader` column. `stack` makes each row a block in a narrow place and keeps the table's meaning; `scroll` is for the raw file |
+| `FileField` | empty, chosen, error, disabled | The browser's own input, invisible over a box that says the name and the size in pt-PT; the whole box can be pressed. The name breaks, never cut. Its own reading of what is chosen is replaced by the description, which has the name and the size |
+| `Table` | rows, loading, refreshing, empty; a column with a `tag`; a row with a note; `narrow="stack"` or `"scroll"` | Always a caption, hidden only when a heading says the same. One `rowHeader` column. `stack` makes each row a block in a narrow place and keeps the table's meaning; `scroll` is for the raw file, with cells of class `raw`: at most two lines, the whole text for a screen reader. `tag` marks the whole column in use and says what for. `rowNote` puts a reason, with the warning icon, in place of the cells. *Refreshing* keeps the old rows, faded only if the answer takes over 200 ms |
 | `Message` | info, success, warning, danger; with title; closable | Icon and spoken kind. *danger* interrupts, the others wait. Never disappears by itself |
 | `Dialog`, `ConfirmDialog` | idle, busy, failed | Render only while open. Escape closes, a click outside does not. The confirmation starts on "Cancelar" |
 | `Amount` | in, out | Receives text already formatted |
 | `Category` | spending ●, income ■, internal transfer ◇, uncategorised (dashed circle, italic) | The shape tells the kind, the text the name |
 | `Figures` | plain, in, out, featured | At most one featured. The value can be a link, for the drill-down of the report |
 | `Panel`, `EmptyState` | with heading and actions | Group with space first, with a panel second |
+| `Step` (`screens/import`) | — | A numbered `Panel` that takes the focus on its heading when it appears and starts at the top of the window. Its actions (`step__actions`) stay in reach at the bottom of the window while the step is taller, except in a window lower than 480 px |
+| `fields--2`, `fields--3` | — | Fields side by side from 832 px: labels, hints, controls and errors in line with each other, whatever each one has |
 | `Page`, `Welcome`, `Screen` | — | `Welcome` for the first run; `Screen` for what is shown before a session |
 | `Azulejo`, `Icon`, `Brand` | wall; quiet wall for the featured figure | Decorative, hidden from a screen reader. Drawn for this product, so no third-party licence |
 
-**Left for the spec that needs them**, from the same tokens: file field (SP-003), page controls "Anterior / Seguinte" (SP-004), choice between options (SP-006, SP-011), charts (T-031).
+**Left for the spec that needs them**, from the same tokens: page controls "Anterior / Seguinte" (SP-004), choice between options (SP-006, SP-011), charts (T-031).
 
 ## Copy
+
+Text that came from the file or from the person is always inside `<bdi>`; long words break (`long-text`).
 
 Portuguese of Portugal, formal and direct: "Indique", "Escolha", "Verifique"; *ficheiro*, *movimento*, *montante*, *conta à ordem*, *definições*. Sentence case. An error says what happened and then what to do. Numbers before nouns, with the plural from the catalogue. Names the person gave go between «». Reusable texts are in `web/src/messages/pt-PT.ts`.

@@ -1,0 +1,27 @@
+{
+  "date": [
+    "data lancamento",
+    "data de lancamento",
+    "data do lancamento",
+    "data movimento",
+    "data do movimento",
+    "data mov",
+    "data operacao",
+    "data da operacao",
+    "data transacao",
+    "data da transacao",
+    "data"
+  ],
+  "description": [
+    "descricao",
+    "descricao do movimento",
+    "descritivo",
+    "designacao"
+  ],
+  "amount": [
+    "montante",
+    "valor",
+    "importancia",
+    "valor do movimento"
+  ]
+}

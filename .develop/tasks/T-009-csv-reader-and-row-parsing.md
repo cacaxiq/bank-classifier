@@ -4,7 +4,7 @@ title: CSV reader and row parsing
 spec: SP-003
 story: S-001
 owner: dev-backend
-status: pending         # pending | in-progress | in-review | in-qa | done | blocked
+status: done
 depends_on: [T-041]
 date: 2026-12-26
 ---
@@ -36,3 +36,24 @@ S-001/AC-3 (reading), S-001/AC-9, S-001/AC-12 (reading); SP-003/TC-3, TC-7 (read
 
 ## Delivery notes
 <!-- filled in by the dev: what was done, files, how to run the tests, open items -->
+
+### Done
+
+- `backend/core/src/importing/row.rs`: date, amount (text to cents, one decimal convention per file), description, the order of the checks, `RejectReason`. The file name was cleaned in T-041 (`file_name.rs`).
+- `backend/app/src/importing/text_encoding.rs` (the five steps of Behavior 2) and `csv_reader.rs` (`CsvReader`, the adapter of `StatementReader`). Reasons are the closed set `StatementUnreadable`, mapped to log causes in `imports_http.rs`.
+- `backend/app/src/testing/statements.rs` (compiled only with `test-support`): `Statement::checking()` and `Statement::card()`, in the seven encodings, joined from separate invented values.
+- An open quote makes the line be read again with quotes as plain characters, which is what lets the row itself be imported (TC-7). The `csv` crate alone reads to the end of the line and rejects it.
+
+### Tests
+
+- Tables of accepted and refused dates and amounts, limits, quotes, seven encodings, two property tests of 3 000 cases each with a repeatable generator (no new dependency), and the fixture-folder test (seen failing with a file placed there). Counts and commands for the whole suite are in T-010.
+
+### Not verified
+- None.
+
+### Skipped or deviated
+- A row whose columns moved (text beyond the header) takes no part in deciding the decimal convention: its cell under the amount is not an amount.
+- The research file says "blank lines" before the footer; the five real files have none there, and the card export has a footer too. The builders keep blank lines for the checking account (the harder case) and have a footer in both. For the owner of [[bank-export-formats]].
+
+### Only the user can do
+- None.

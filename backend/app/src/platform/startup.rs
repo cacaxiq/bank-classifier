@@ -116,13 +116,24 @@ pub(crate) fn prepare(
         .port();
 
     // 6. The store, its migrations, and the starting data of a new owner.
-    let application = Application::new(Store::open(data_dir, MIGRATIONS)?);
+    let application = Application::new(
+        Store::open(data_dir, MIGRATIONS)?,
+        settings.statement_limits,
+    );
     starting_data::load(&application)?;
 
     // 7. The token, the protection with the port obtained, the session files.
     let token = StartupToken::generate();
     let extra = extra(&application.store);
-    let router = http::router(Guard::new(port, token.clone()), application, extra);
+    let router = http::router(
+        Guard::new(
+            port,
+            token.clone(),
+            settings.statement_limits.request_bytes(),
+        ),
+        application,
+        extra,
+    );
     let session_files = SessionFiles::write(data_dir, port, token.clone())?;
     Ok(Prepared {
         router,

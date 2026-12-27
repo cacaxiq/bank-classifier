@@ -4,13 +4,19 @@
 //! the person's data (architecture section 6, F5): the helper takes a
 //! temporary folder and refuses anything else.
 
+pub mod statements;
+
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use axum::Router;
+use bank_classifier_core::importing::StatementReader;
 
-use crate::platform::settings::{default_data_dir, Platform, Settings, DATA_DIR_VARIABLE};
+use crate::importing::csv_reader::CsvReader;
+use crate::platform::settings::{
+    default_data_dir, Platform, Settings, StatementLimits, DATA_DIR_VARIABLE,
+};
 use crate::platform::store::Store;
 use crate::platform::Prepared;
 
@@ -43,10 +49,24 @@ pub fn start_in(temporary_folder: &Path) -> TestApp {
 /// The same, with routes that exist only in the test, built on the open store
 /// and behind the same protection and log as the others.
 pub fn start_with(temporary_folder: &Path, extra: impl FnOnce(&Store) -> Router) -> TestApp {
+    start(temporary_folder, StatementLimits::default(), extra)
+}
+
+/// The same, with other limits for the statement files.
+pub fn start_with_limits(temporary_folder: &Path, limits: StatementLimits) -> TestApp {
+    start(temporary_folder, limits, |_| Router::new())
+}
+
+fn start(
+    temporary_folder: &Path,
+    statement_limits: StatementLimits,
+    extra: impl FnOnce(&Store) -> Router,
+) -> TestApp {
     assert_temporary(temporary_folder);
     let settings = Settings {
         port: None,
         data_dir: temporary_folder.to_path_buf(),
+        statement_limits,
     };
     let prepared = crate::platform::prepare(&settings, extra)
         .unwrap_or_else(|refusal| panic!("the test application did not start: {refusal:?}"));
@@ -79,6 +99,19 @@ pub fn assert_temporary(folder: &Path) {
         folder.starts_with(std::env::temp_dir()),
         "a test must run on a folder inside the temporary folder"
     );
+}
+
+/// The lines with content of a statement file, each with its line number, as
+/// the reader of the product gives them.
+pub fn read_lines(file: &[u8]) -> Option<Vec<(u32, Vec<String>)>> {
+    let limits = StatementLimits::default();
+    let lines = CsvReader { limits }.read(file).ok()?;
+    Some(
+        lines
+            .into_iter()
+            .map(|line| (line.number, line.fields))
+            .collect(),
+    )
 }
 
 /// A port nothing is listening on right now, for a test that fixes the port.

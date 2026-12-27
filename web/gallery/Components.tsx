@@ -1,11 +1,11 @@
 // Every base component in every state. Invented data only.
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import { Amount } from '../src/components/Amount';
 import { Azulejo } from '../src/components/Azulejo';
 import { Button, ButtonLink, IconButton } from '../src/components/Button';
 import { Category } from '../src/components/Category';
 import { ConfirmDialog, Dialog } from '../src/components/Dialog';
-import { SelectField, TextField } from '../src/components/Field';
+import { FileField, SelectField, TextField } from '../src/components/Field';
 import { Figures } from '../src/components/Figures';
 import { Message } from '../src/components/Message';
 import { EmptyState, Panel } from '../src/components/Panel';
@@ -25,6 +25,17 @@ const RAW_FILE = [
   ['04-03-2026', '04-03-2026', 'TRF ORDENADO EMPRESA X', '1500.00', 'Crédito', '1234.23'],
 ];
 
+const LONG_NAME = 'Movimentos_da_conta_à_ordem_de_01-01-2026_a_31-03-2026_exportado_de_novo (2).csv';
+const file = (name: string, size: number) => new File([new Uint8Array(size)], name);
+
+function ChosenFile({
+  initial,
+  ...field
+}: Omit<ComponentProps<typeof FileField>, 'file' | 'onChoose'> & { initial?: File }) {
+  const [chosen, setChosen] = useState(initial);
+  return <FileField {...field} file={chosen} onChoose={setChosen} />;
+}
+
 export function Components() {
   const [dialog, setDialog] = useState<'confirm' | 'busy' | 'failed' | 'form' | null>(null);
   const close = () => setDialog(null);
@@ -34,6 +45,10 @@ export function Components() {
       <nav className="gallery__views" aria-label="Composições">
         <a href="?view=first-run">Primeira utilização</a>
         <a href="?view=accounts">Contas</a>
+        <a href="?view=import-file">Importar: ficheiro</a>
+        <a href="?view=import-columns">Importar: colunas</a>
+        <a href="?view=import-unknown">Importar: colunas por indicar</a>
+        <a href="?view=import-result">Importar: resultado</a>
         <a href="?view=transactions">Movimentos</a>
         <a href="?theme=light">Tema claro</a>
         <a href="?theme=dark">Tema escuro</a>
@@ -98,6 +113,15 @@ export function Components() {
           <SelectField label="Conta bloqueada" disabled>
             <option>Conta à ordem CGD</option>
           </SelectField>
+          <ChosenFile label="Ficheiro por escolher" hint={messages.import.file.hint} />
+          <ChosenFile label="Ficheiro escolhido" initial={file('extrato.csv', 38_500)} />
+          <ChosenFile label="Ficheiro com nome comprido" initial={file(LONG_NAME, 1_300_000)} />
+          <ChosenFile
+            label="Ficheiro com erro"
+            initial={file('fotografia.csv', 0)}
+            error={messages.import.problems.file_not_readable}
+          />
+          <ChosenFile label="Ficheiro bloqueado" initial={file('extrato.csv', 38_500)} disabled />
         </div>
       </Panel>
 

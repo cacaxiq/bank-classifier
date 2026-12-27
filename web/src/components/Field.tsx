@@ -1,4 +1,6 @@
 import { useId, type ComponentProps, type ReactNode } from 'react';
+import { formatFileSize } from '../format';
+import { messages } from '../messages';
 import { Icon } from './Icon';
 
 type Common = {
@@ -57,6 +59,54 @@ export function TextField({
   return (
     <Frame id={id} label={label} hint={hint} error={error}>
       <input type="text" autoComplete="off" {...input} {...describe(id, { label, hint, error })} />
+    </Frame>
+  );
+}
+
+/**
+ * The browser's own file input, invisible over a field that says in pt-PT
+ * what is chosen: its own text would be in the language of the browser.
+ */
+export function FileField({
+  label,
+  hint,
+  error,
+  file,
+  onChoose,
+  ...input
+}: Common &
+  Omit<ComponentProps<'input'>, Described | 'type' | 'value' | 'onChange'> & {
+    file: File | undefined;
+    onChoose: (file: File | undefined) => void;
+  }) {
+  const id = useId();
+  const described = describe(id, { label, hint, error });
+  return (
+    <Frame id={id} label={label} hint={hint} error={error}>
+      <div className={file ? 'file file--chosen' : 'file'}>
+        <input
+          {...input}
+          {...described}
+          type="file"
+          className="file__input"
+          aria-describedby={[described['aria-describedby'], `${id}-file`].filter(Boolean).join(' ')}
+          onChange={(event) => onChoose(event.target.files?.[0])}
+        />
+        <Icon name="file" />
+        <span className="file__chosen" id={`${id}-file`}>
+          {file ? (
+            <>
+              <bdi className="file__name">{file.name}</bdi>{' '}
+              <span className="file__size">{formatFileSize(file.size)}</span>
+            </>
+          ) : (
+            messages.file.none
+          )}
+        </span>
+        <span className="file__action" aria-hidden="true">
+          {file ? messages.file.change : messages.file.choose}
+        </span>
+      </div>
     </Frame>
   );
 }

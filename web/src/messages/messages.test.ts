@@ -29,7 +29,7 @@ test('the catalogue holds the wording fixed by SP-002', () => {
   expect(messages.accounts.title).toBe('Contas');
   expect(messages.accounts.types.checking).toBe('Conta à ordem');
   expect(messages.errors.unexpected).toBe(
-    'Não foi possível concluir a operação. Tente de novo; se o problema continuar, reinicie a aplicação.',
+    'Não foi possível concluir a operação. Tente de novo; se o problema continuar, feche a aplicação, inicie-a outra vez e abra o novo endereço.',
   );
 });
 
@@ -38,5 +38,14 @@ test('the catalogue holds the wording fixed by SP-001', () => {
   expect(messages.openFromStart.title).toBe(
     'Abra a aplicação a partir do endereço mostrado no arranque.',
   );
-  expect(messages.notResponding.title).toBe('A aplicação deixou de responder — volte a iniciá-la.');
+});
+
+test('the catalogue holds the wording fixed by SP-003', () => {
+  expect(messages.notResponding).toEqual({
+    title: 'A aplicação deixou de responder.',
+    newAddress:
+      'Inicie-a de novo e abra o endereço que aparece no terminal. O endereço muda em cada arranque, por isso esta página já não volta a funcionar: pode fechá-la.',
+    importing:
+      'Se estava a importar um ficheiro, confirme se os movimentos já entraram antes de o importar outra vez.',
+  });
 });

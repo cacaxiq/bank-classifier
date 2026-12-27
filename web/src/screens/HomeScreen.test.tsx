@@ -34,6 +34,7 @@ beforeEach(() => {
     return json(201, created);
   });
   vi.stubGlobal('fetch', async (address: string, options: RequestInit = {}) => {
+    if (address === '/api/session') return new Response(null, { status: 204 });
     expect(address).toBe('/api/accounts');
     return options.method === 'POST' ? answers.create(JSON.parse(String(options.body))) : answers.list();
   });

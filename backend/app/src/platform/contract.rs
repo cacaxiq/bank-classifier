@@ -6,7 +6,7 @@ use utoipa::{Modify, OpenApi, ToResponse};
 
 use super::http::{self, Health, HealthStatus, Problem, ProblemCode};
 use crate::categorization::http as categorization;
-use crate::importing::http as importing;
+use crate::importing::{http as importing, imports_http as imports};
 
 /// Name of the bearer scheme in the document.
 const STARTUP_TOKEN: &str = "startupToken";
@@ -49,6 +49,8 @@ impl Modify for StartupTokenScheme {
         http::session,
         importing::list_accounts,
         importing::create_account,
+        imports::preview_statement_file,
+        imports::import_statement_file,
         categorization::list_categories
     ),
     components(
@@ -60,6 +62,17 @@ impl Modify for StartupTokenScheme {
             importing::Account,
             importing::AccountInput,
             importing::AccountType,
+            imports::StatementUpload,
+            imports::ColumnMapping,
+            imports::AmountMode,
+            imports::ImportPreview,
+            imports::FileKind,
+            imports::InterpretedRow,
+            imports::Direction,
+            imports::RejectReason,
+            imports::ImportResult,
+            imports::Import,
+            imports::RejectedRow,
             categorization::Category,
             categorization::CategoryKind
         ),

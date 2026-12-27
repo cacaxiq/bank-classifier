@@ -1,0 +1,71 @@
+// Statement files with the structure of real exports (see
+// .develop/research/bank-export-formats.md) and invented values. They are
+// joined here and written to a temporary folder: none is in the repository.
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+export const ACCOUNT_NUMBER = '00000000000';
+export const OPENING_BALANCE = '98765.43';
+const ACCOUNT_LINES = [
+  'Banco Inventado, Rua de Lado Nenhum',
+  'Saldos e movimentos',
+  '',
+  `EXTRATO DA CONTA À ORDEM Nº ;${ACCOUNT_NUMBER}`,
+  'Rede: ;Todas',
+  'Moeda: ;EUR',
+  `Saldo inicial: ;${OPENING_BALANCE}`,
+  `Saldo final: ;${OPENING_BALANCE}`,
+  'Data de: ;01-03-2026',
+  'Data até: ;31-03-2026',
+  '',
+  '',
+];
+export const FOOTER = 'Banco Inventado, sociedade de lado nenhum';
+export const HEADER = ['Data lançamento', 'Data valor', 'Descrição', 'Montante', 'Tipo', 'Saldo'];
+
+/** Day of March 2026, description and amount, as the bank writes them. */
+export const MOVEMENTS = [
+  ['28', 'COMPRA 4821 GINASIO   INVENTADO  ', '-29.90'],
+  ['05', 'FARMÁCIA SÃO JOÃO', '-1234.56'],
+  ['02', 'TRF ORDENADO EMPRESA X ', '1500.00'],
+];
+export const ROW_BALANCE = '4321.01';
+const bankRow = ([day, description, amount]) => [
+  `${day}-03-2026`,
+  '01-04-2026',
+  description,
+  amount,
+  amount.startsWith('-') ? 'Débito' : 'Crédito',
+  ROW_BALANCE,
+];
+
+/** The export of the checking account: the table begins at line 13. */
+export function bankExport(movements = MOVEMENTS, extraRows = []) {
+  const table = [HEADER, ...movements.map(bankRow), ...extraRows].map((cells) => cells.join(';'));
+  const text = [...ACCOUNT_LINES, ...table, '', FOOTER, ''].join('\r\n');
+  // UTF-16 little endian without a byte-order mark.
+  return Buffer.from(text, 'utf16le');
+}
+
+/** A plain table, in the encoding given. */
+export function table(rows, encoding = 'utf8') {
+  return Buffer.from(rows.map((cells) => cells.join(';')).join('\n'), encoding);
+}
+
+/** The first bytes of an image. */
+export const IMAGE = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+
+/** A temporary folder for files the browser chooses. */
+export function filesFolder() {
+  const folder = mkdtempSync(path.join(tmpdir(), 'bank-classifier-files-'));
+  return {
+    /** Returns the path of the new file. */
+    save(name, content) {
+      const file = path.join(folder, name);
+      writeFileSync(file, content);
+      return file;
+    },
+    remove: () => rmSync(folder, { recursive: true, force: true }),
+  };
+}

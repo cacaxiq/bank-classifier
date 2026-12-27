@@ -21,6 +21,32 @@ export function formatCount(count: number): string {
   return grouped(String(count));
 }
 
+type Values = Readonly<Record<string, string>>;
+
+/** Puts the values in the places a text of the catalogue marks: `{row}`. */
+export function fillText(text: string, values: Values): string {
+  return text.replace(/\{(\w+)\}/g, (place, name: string) => values[name] ?? place);
+}
+
+/** The singular or the plural of a text, with its `{count}`. */
+export function formatCounted(
+  count: number,
+  forms: { readonly one: string; readonly other: string },
+  values: Values = {},
+): string {
+  return fillText(count === 1 ? forms.one : forms.other, { ...values, count: formatCount(count) });
+}
+
+/** The size of a file, rounded up: `38 kB`, `1,3 MB`. */
+export function formatFileSize(bytes: number): string {
+  const kilobytes = Math.ceil(bytes / 1024);
+  if (kilobytes < 1024) {
+    return `${kilobytes}${NO_BREAK_SPACE}kB`;
+  }
+  const tenths = String(Math.ceil((bytes * 10) / 1024 ** 2));
+  return `${grouped(tenths.slice(0, -1))},${tenths.slice(-1)}${NO_BREAK_SPACE}MB`;
+}
+
 /** A stored date, `2026-03-05`, as `05/03/2026`. */
 export function formatDate(date: string): string {
   return date.split('-').reverse().join('/');

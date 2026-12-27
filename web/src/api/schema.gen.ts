@@ -56,6 +56,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/imports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Imports the file with the mapping sent */
+        post: operations["importStatementFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/imports/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reads the file and returns what is needed to map it. Stores nothing */
+        post: operations["previewStatementFile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/session": {
         parameters: {
             query?: never;
@@ -96,6 +130,8 @@ export interface components {
         };
         /** @enum {string} */
         AccountType: "checking" | "credit_card";
+        /** @enum {string} */
+        AmountMode: "signed";
         Category: {
             /** @description Only with kind `spending`: bills, installments, loans. */
             fixed_commitment: boolean;
@@ -111,11 +147,102 @@ export interface components {
         };
         /** @enum {string} */
         CategoryKind: "income" | "spending" | "internal_transfer" | "uncategorized";
+        /**
+         * @description How the columns of the file are read. A column is named as in `columns` of
+         *     the preview.
+         */
+        ColumnMapping: {
+            /** @description Always present with amount_mode `signed`. */
+            amount_column?: string;
+            amount_mode: components["schemas"]["AmountMode"];
+            date_column: string;
+            description_column: string;
+            /**
+             * Format: int32
+             * @description Line number of the header in the file; the lines above it are ignored.
+             */
+            header_row: number;
+            /** @description Positive amounts in the file are money out. Only `false` is accepted. */
+            positive_is_spending: boolean;
+        };
+        /** @enum {string} */
+        Direction: "in" | "out";
+        /** @enum {string} */
+        FileKind: "csv";
         Health: {
             status: components["schemas"]["HealthStatus"];
         };
         /** @enum {string} */
         HealthStatus: "ok";
+        Import: {
+            account_id: string;
+            account_name: string;
+            /** Format: int32 */
+            added_count: number;
+            file_name: string;
+            id: string;
+            /** Format: date-time */
+            imported_at: string;
+            /** Format: int32 */
+            rejected_count: number;
+            /** Format: int32 */
+            skipped_count: number;
+            /**
+             * Format: int32
+             * @description Transactions of this import that exist now.
+             */
+            transaction_count: number;
+        };
+        ImportPreview: {
+            /** @description The names of the columns, each different from the others. */
+            columns: string[];
+            file_kind: components["schemas"]["FileKind"];
+            /**
+             * Format: int32
+             * @description Line number of the header in the file.
+             */
+            header_row: number;
+            /**
+             * Format: int32
+             * @description Lines with content outside the table; their text is never returned.
+             */
+            ignored_line_count: number;
+            /**
+             * @description How the rows of `sample_rows` will be read. Present when a mapping
+             *     applies: the one sent, otherwise the proposed one.
+             */
+            interpreted_rows?: components["schemas"]["InterpretedRow"][];
+            /** @description A remembered mapping exists and a mapped column is missing. */
+            layout_changed: boolean;
+            /** @description Present when the names of the three columns are recognised. */
+            proposed_mapping?: components["schemas"]["ColumnMapping"];
+            /**
+             * @description The first 10 rows as text. A row has at least one cell per column, and
+             *     more when the file has.
+             */
+            sample_rows: string[][];
+        };
+        ImportResult: {
+            import: components["schemas"]["Import"];
+            mapping_used: components["schemas"]["ColumnMapping"];
+            /** @description Told once and never stored. */
+            rejected_rows: components["schemas"]["RejectedRow"][];
+        };
+        /** @description Either `reject_reason`, or all the other fields. */
+        InterpretedRow: {
+            /** Format: int64 */
+            amount_cents?: number;
+            description?: string;
+            direction?: components["schemas"]["Direction"];
+            /** Format: date */
+            movement_date?: string;
+            reject_reason?: components["schemas"]["RejectReason"];
+            /**
+             * Format: int32
+             * @description Line number in the file.
+             */
+            row_number: number;
+        };
         /**
          * @description An error, as `application/problem+json` (RFC 9457). The server sends no
          *     interface text: `title` is the HTTP reason phrase, `code` is what the
@@ -132,7 +259,32 @@ export interface components {
          * @description The stable codes the interface translates. Later specs add theirs.
          * @enum {string}
          */
-        ProblemCode: "session_required" | "request_refused" | "not_found" | "validation_failed" | "name_taken" | "unexpected_error";
+        ProblemCode: "session_required" | "request_refused" | "not_found" | "validation_failed" | "name_taken" | "file_too_large" | "file_not_readable" | "file_type_not_accepted" | "mapping_required" | "mapping_invalid" | "no_readable_rows" | "unexpected_error";
+        /**
+         * @description Why a row is not imported.
+         * @enum {string}
+         */
+        RejectReason: "date_unreadable" | "amount_unreadable" | "description_missing";
+        RejectedRow: {
+            /** @description The cells of the row as text. */
+            cells: string[];
+            reason: components["schemas"]["RejectReason"];
+            /**
+             * Format: int32
+             * @description Line number in the file.
+             */
+            row_number: number;
+        };
+        StatementUpload: {
+            account_id: string;
+            /**
+             * Format: binary
+             * @description CSV, at most 10 MB.
+             */
+            file: string;
+            /** @description JSON text of a ColumnMapping. Required to import. */
+            mapping?: string;
+        };
     };
     responses: {
         /** @description Error */
@@ -240,6 +392,62 @@ export interface operations {
                 };
             };
             503: components["responses"]["ProblemResponse"];
+        };
+    };
+    importStatementFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["StatementUpload"];
+            };
+        };
+        responses: {
+            /** @description The import, and the rows left out */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResult"];
+                };
+            };
+            401: components["responses"]["ProblemResponse"];
+            404: components["responses"]["ProblemResponse"];
+            413: components["responses"]["ProblemResponse"];
+            422: components["responses"]["ProblemResponse"];
+        };
+    };
+    previewStatementFile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["StatementUpload"];
+            };
+        };
+        responses: {
+            /** @description How the file is read */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportPreview"];
+                };
+            };
+            401: components["responses"]["ProblemResponse"];
+            404: components["responses"]["ProblemResponse"];
+            413: components["responses"]["ProblemResponse"];
+            422: components["responses"]["ProblemResponse"];
         };
     };
     checkSession: {

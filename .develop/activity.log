@@ -74,3 +74,18 @@
 2026-12-27T02:09:24Z|architect|team|SP-003|Import planned: 15 specs, 85/85 criteria covered
 2026-12-27T02:09:24Z|team|dev-backend|SP-003|T-041, T-009, T-037, T-010 assigned
 2026-12-27T02:09:25Z|team|dev-frontend|SP-003|T-042, T-011, T-043 assigned
+2026-12-27T02:28:21Z|dev-backend|dev-frontend|SP-003|Import API ready: 5 real files read, 543 rows, 0 rejected
+2026-12-27T02:38:10Z|dev-frontend|team|SP-003|Import journey works end to end
+2026-12-27T02:40:29Z|team|reviewer|SP-003|Import ready for review, security and QA
+2026-12-27T02:46:37Z|reviewer|team|SP-003|Review approved: 13 of 13 planted faults caught
+2026-12-27T02:46:37Z|reviewer|architect|medium|Finding 16 (SP-003): An unquoted separator in a description plus an empty last cell reads a wrong amount
+2026-12-27T02:46:37Z|reviewer|architect|medium|Finding 17 (SP-003): A card statement imported before SP-011 enters with the signs reversed and cannot be deleted
+2026-12-27T02:46:38Z|reviewer|architect|low|Finding 18 (SP-003): A file without a header loses its first row; ambiguous column names
+2026-12-27T02:47:44Z|security|team|SP-003|Security approved: 22 hostile and 3000 random files, no failure
+2026-12-27T02:47:44Z|security|infra|low|Finding 19 (SP-003): The scan's exception for the board page is wider than needed
+2026-12-27T02:47:44Z|security|architect|low|Finding 20 (SP-003): With unknown headers the account line can appear in the preview
+2026-12-27T02:48:23Z|team|||Finding 19 resolved
+2026-12-27T02:48:23Z|infra|security|SP-003|Finding 19 fixed: only 9 exact values pass
+2026-12-27T02:50:42Z|qa|team|SP-003|QA approved: 16/16 criteria, 5 real files match
+2026-12-27T02:50:43Z|qa|architect|medium|Finding 21 (SP-003): Importing the same file twice doubles everything without a warning
+2026-12-27T02:50:43Z|qa|architect|medium|Finding 22 (SP-003): Without a header the first row is lost; a Débito column alone reads as money in

@@ -29,6 +29,23 @@ regexes = [
 ]
 [[rules.allowlists]]
 paths = ['''(^|/)Cargo\.lock$''', '''(^|/)pnpm-lock\.yaml$''']
+[[rules.allowlists]]
+# The team's board bundles a 3D library: these exact decimals of its code read
+# as cards. Any other number in the page is still refused.
+condition = "AND"
+regexTarget = "match"
+paths = ['''(^|/)\.develop/(team/)?board/index\.html$''']
+regexes = [
+  '''^0482516061458583$''',
+  '''^0767994186031903$''',
+  '''^0951212405381588$''',
+  '''^1271005818144368$''',
+  '''^1413297634984383$''',
+  '''^2519364065950405$''',
+  '''^3183098861837907$''',
+  '''^5707963267948966$''',
+  '''^7071067811865476$''',
+]
 
 [[rules]]
 id = "portuguese-tax-or-phone-number"

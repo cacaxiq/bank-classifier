@@ -1,13 +1,16 @@
-import { useId, type ReactNode } from 'react';
+import { useId, type ReactNode, type Ref } from 'react';
 import { Azulejo } from './Azulejo';
 
 /** A block of a screen with its own second-level heading. */
 export function Panel({
   heading,
+  headingRef,
   actions,
   children,
 }: {
   heading?: string;
+  /** Given when the heading takes the focus. */
+  headingRef?: Ref<HTMLHeadingElement>;
   actions?: ReactNode;
   children: ReactNode;
 }) {
@@ -16,7 +19,9 @@ export function Panel({
     <section className="panel" aria-labelledby={heading ? id : undefined}>
       {heading && (
         <div className="panel__head">
-          <h2 id={id}>{heading}</h2>
+          <h2 id={id} ref={headingRef} tabIndex={headingRef ? -1 : undefined}>
+            {heading}
+          </h2>
           {actions}
         </div>
       )}

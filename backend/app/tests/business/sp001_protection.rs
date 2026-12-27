@@ -1,10 +1,14 @@
 //! SP-001/TC-3, TC-4 and TC-5: who may talk to the API, and what every
 //! response carries.
 
+use std::path::Path;
+
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, HOST, ORIGIN};
 use axum::http::{Method, StatusCode};
+use axum_test::multipart::MultipartForm;
 use axum_test::{TestRequest, TestResponse, TestServer};
-use bank_classifier::testing::{start_in, TestApp};
+use bank_classifier::platform::settings::StatementLimits;
+use bank_classifier::testing::{start_in, start_with_limits, TestApp};
 use serde_json::Value;
 use tempfile::TempDir;
 
@@ -19,8 +23,16 @@ pub struct Running {
 
 impl Running {
     pub fn start() -> Self {
-        let folder = data_folder();
-        let app = start_in(folder.path());
+        Self::on(data_folder(), start_in)
+    }
+
+    /// With other limits for the statement files.
+    pub fn start_with_limits(limits: StatementLimits) -> Self {
+        Self::on(data_folder(), |folder| start_with_limits(folder, limits))
+    }
+
+    fn on(folder: TempDir, start: impl FnOnce(&Path) -> TestApp) -> Self {
+        let app = start(folder.path());
         let server = TestServer::new(app.router.clone());
         Running {
             app,
@@ -29,18 +41,18 @@ impl Running {
         }
     }
 
-    fn origin(&self) -> String {
+    pub fn origin(&self) -> String {
         format!("http://127.0.0.1:{}", self.app.port)
     }
 
     /// A request as the browser of the person sends it, without the token.
-    fn anonymous(&self, method: Method, path: &str) -> TestRequest {
+    pub fn anonymous(&self, method: Method, path: &str) -> TestRequest {
         self.server
             .method(method, path)
             .add_header(HOST, format!("127.0.0.1:{}", self.app.port))
     }
 
-    fn with_token(&self, method: Method, path: &str) -> TestRequest {
+    pub fn with_token(&self, method: Method, path: &str) -> TestRequest {
         self.anonymous(method, path)
             .add_header(AUTHORIZATION, format!("Bearer {}", self.app.token))
     }
@@ -54,6 +66,14 @@ impl Running {
         self.with_token(Method::POST, path)
             .add_header(ORIGIN, self.origin())
             .json(body)
+            .await
+    }
+
+    /// Sends a form as the interface does.
+    pub async fn post_form(&self, path: &str, form: MultipartForm) -> TestResponse {
+        self.with_token(Method::POST, path)
+            .add_header(ORIGIN, self.origin())
+            .multipart(form)
             .await
     }
 }

@@ -9,3 +9,7 @@ mod sp001_startup;
 mod sp002_api;
 mod sp002_startup;
 mod sp002_store;
+mod sp003_import;
+mod sp003_private;
+mod sp003_real_samples;
+mod sp003_upload;
