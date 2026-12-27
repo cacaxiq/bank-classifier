@@ -2,7 +2,7 @@
 id: SP-009
 title: Group transactions by merchant or description
 type: feature
-status: in progress
+status: accepted
 order: 20
 wave: 14
 depends_on: [SP-006, SP-012]

@@ -21,3 +21,6 @@ Append-only. One line per accepted change, newest last. Never rewrite a line; a 
 | 2026-12-27 | C-018 | feature | — | Months that look complete and are not | 3cab093 | local |
 | 2026-12-27 | C-019 | feature | S-004 | Manage categories | 3cab093 | local |
 | 2026-12-27 | C-020 | feature | S-008 | Delete an account or all data | 3cab093 | local |
+| 2026-12-27 | C-021 | feature | — | Last corrections | d8f3ed4 | local |
+| 2026-12-27 | C-022 | feature | S-006 | Group movements by merchant | d8f3ed4 | local |
+| 2026-12-27 | C-023 | feature | S-002 | Excel files and other formats | d8f3ed4 | local |

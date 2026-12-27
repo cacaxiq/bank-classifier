@@ -8,4 +8,4 @@ dev-backend|idle|
 dev-database|idle|
 dev-frontend|idle|
 infra|idle|
-deploy|working|The last version
+deploy|done|

@@ -2,7 +2,7 @@
 id: SP-021
 title: Last corrections, from the reports of cycle 09
 type: fix
-status: in progress
+status: accepted
 order: 19
 wave: 14
 depends_on: [SP-008, SP-013, SP-014, SP-020]

@@ -2,7 +2,7 @@
 id: SP-005
 title: Excel files, header row, debit and credit columns, more CSV formats
 type: feature
-status: in progress
+status: accepted
 order: 21
 wave: 14
 depends_on: [SP-003, SP-004, SP-007, SP-011]
