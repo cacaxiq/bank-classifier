@@ -1,6 +1,9 @@
+use std::collections::HashMap;
+
 use bank_classifier_core::categorization::{
-    AssignmentRepository, AssignmentSource, Category, CategoryAssignment, CategoryKind,
-    CategoryRepository, CategorySummary, Rule, RuleDirection, RuleOrigin, RuleRepository,
+    AssignedTransaction, AssignmentRepository, AssignmentSource, Category, CategoryAssignment,
+    CategoryKind, CategoryRepository, CategorySummary, Rule, RuleDirection, RuleOrigin,
+    RuleRepository, TransactionText,
 };
 use bank_classifier_core::ports::StoreFailure;
 use bank_classifier_core::shared::{normalize, OwnerId};
@@ -20,6 +23,10 @@ const BOTH: &str = "both";
 
 const STARTING: &str = "starting";
 const OWN: &str = "own";
+
+const MANUAL: &str = "manual";
+const RULE: &str = "rule";
+const DEFAULT: &str = "default";
 
 /// A kind as it is stored, here and in the read model.
 pub fn kind_text(kind: CategoryKind) -> &'static str {
@@ -112,6 +119,17 @@ impl CategoryRepository for UnitOfWork<'_> {
             })
             .map_err(failure)
     }
+
+    fn names(&self, owner: &OwnerId) -> Result<HashMap<String, String>, StoreFailure> {
+        self.connection()
+            .prepare_cached("SELECT id, name FROM categories WHERE owner_id = ?1")
+            .and_then(|mut statement| {
+                statement
+                    .query_map([owner.as_str()], |row| Ok((row.get(0)?, row.get(1)?)))?
+                    .collect()
+            })
+            .map_err(failure)
+    }
 }
 
 impl RuleRepository for UnitOfWork<'_> {
@@ -184,26 +202,85 @@ impl RuleRepository for UnitOfWork<'_> {
 
 impl AssignmentRepository for UnitOfWork<'_> {
     fn assign_missing(&self, assignments: &[CategoryAssignment]) -> Result<(), StoreFailure> {
-        let store = || -> rusqlite::Result<()> {
-            let mut statement = self.connection().prepare_cached(
-                "INSERT INTO category_assignments (transaction_id, category_id, source, rule_id)
-                 VALUES (?1, ?2, ?3, ?4)
-                 ON CONFLICT (transaction_id) DO NOTHING",
-            )?;
-            for assignment in assignments {
-                let (source, rule_id) = match &assignment.source {
-                    AssignmentSource::Rule { rule_id } => ("rule", Some(rule_id)),
-                    AssignmentSource::Default => ("default", None),
-                };
-                statement.execute(params![
-                    assignment.transaction_id,
-                    assignment.category_id,
-                    source,
-                    rule_id,
-                ])?;
-            }
-            Ok(())
-        };
-        store().map_err(failure)
+        write_assignments(
+            self,
+            "INSERT INTO category_assignments (transaction_id, category_id, source, rule_id)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (transaction_id) DO NOTHING",
+            assignments,
+        )
     }
+
+    fn replace(&self, assignments: &[CategoryAssignment]) -> Result<(), StoreFailure> {
+        write_assignments(
+            self,
+            "INSERT INTO category_assignments (transaction_id, category_id, source, rule_id)
+             VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (transaction_id) DO UPDATE
+             SET category_id = excluded.category_id, source = excluded.source,
+                 rule_id = excluded.rule_id",
+            assignments,
+        )
+    }
+
+    fn current(
+        &self,
+        transactions: Vec<TransactionText>,
+    ) -> Result<Vec<AssignedTransaction>, StoreFailure> {
+        let read = || -> rusqlite::Result<Vec<AssignedTransaction>> {
+            let mut statement = self.connection().prepare_cached(
+                "SELECT category_id, source, rule_id FROM category_assignments
+                 WHERE transaction_id = ?1",
+            )?;
+            transactions
+                .into_iter()
+                .map(|text| {
+                    let (category_id, source) =
+                        statement.query_row([&text.transaction_id], |row| {
+                            // The schema allows only the three sources, and a
+                            // rule only with `rule`.
+                            let source = match row.get_ref(1)?.as_str()? {
+                                MANUAL => AssignmentSource::Manual,
+                                RULE => AssignmentSource::Rule {
+                                    rule_id: row.get(2)?,
+                                },
+                                _ => AssignmentSource::Default,
+                            };
+                            Ok((row.get(0)?, source))
+                        })?;
+                    Ok(AssignedTransaction {
+                        text,
+                        category_id,
+                        source,
+                    })
+                })
+                .collect()
+        };
+        read().map_err(failure)
+    }
+}
+
+fn write_assignments(
+    unit: &UnitOfWork<'_>,
+    sql: &'static str,
+    assignments: &[CategoryAssignment],
+) -> Result<(), StoreFailure> {
+    let write = || -> rusqlite::Result<()> {
+        let mut statement = unit.connection().prepare_cached(sql)?;
+        for assignment in assignments {
+            let (source, rule_id) = match &assignment.source {
+                AssignmentSource::Manual => (MANUAL, None),
+                AssignmentSource::Rule { rule_id } => (RULE, Some(rule_id)),
+                AssignmentSource::Default => (DEFAULT, None),
+            };
+            statement.execute(params![
+                assignment.transaction_id,
+                assignment.category_id,
+                source,
+                rule_id,
+            ])?;
+        }
+        Ok(())
+    };
+    write().map_err(failure)
 }

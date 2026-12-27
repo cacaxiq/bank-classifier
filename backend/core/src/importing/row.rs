@@ -6,7 +6,9 @@ use time::{Date, Month};
 use super::statement::StatementLine;
 use crate::shared::Money;
 
-const MAX_INTEGER_DIGITS: usize = 12;
+/// Thousands separators not counted. With 9, no number of rows that can be
+/// imported overflows a sum of cents (SP-015, Behavior 7).
+const MAX_INTEGER_DIGITS: usize = 9;
 
 /// Why a row is not imported.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -290,8 +292,8 @@ mod tests {
             ("- 1 234,56 €", -123_456),
             ("1\u{a0}234,56\u{202f}€", 123_456),
             ("€10,00", 1_000),
-            ("999999999999,99", 99_999_999_999_999),
-            ("999.999.999.999,99", 99_999_999_999_999),
+            ("-999.999.999,99", -99_999_999_999),
+            ("999 999 999", 99_999_999_900),
         ] {
             let read = parse_amount(text, DecimalMark::Comma);
             assert_eq!(read, Some(Money::from_cents(cents)), "{text:?}");
@@ -319,7 +321,8 @@ mod tests {
             "abc",
             "10 EUR",
             "−5,00",
-            "1000000000000",
+            "1000000000",
+            "-1.000.000.000,00",
             "١,00",
         ] {
             assert_eq!(parse_amount(text, DecimalMark::Comma), None, "{text:?}");
@@ -335,20 +338,12 @@ mod tests {
             ("1500", 150_000),
             ("0.00", 0),
             ("+7.00 €", 700),
-            ("999999999999.99", 99_999_999_999_999),
+            ("999 999 999.99", 99_999_999_999),
         ] {
             let read = parse_amount(text, DecimalMark::Point);
             assert_eq!(read, Some(Money::from_cents(cents)), "{text:?}");
         }
-        for text in [
-            "",
-            "1.500",
-            "1.234.56",
-            "1,5",
-            ".5",
-            "5.",
-            "1000000000000.00",
-        ] {
+        for text in ["", "1.500", "1.234.56", "1,5", ".5", "5.", "1000000000.00"] {
             assert_eq!(parse_amount(text, DecimalMark::Point), None, "{text:?}");
         }
     }

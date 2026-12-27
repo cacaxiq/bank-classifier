@@ -40,6 +40,26 @@ pub fn open_to_others(folder: &Path) -> io::Result<bool> {
     }
 }
 
+/// Takes an existing file back from other accounts. Nothing is done when there
+/// is no such file, or on a system without such permissions.
+pub fn make_owner_only(file: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        const OWNER_ONLY: u32 = 0o600;
+        let metadata = match fs::metadata(file) {
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),
+            metadata => metadata?,
+        };
+        if metadata.is_file() && metadata.permissions().mode() & 0o777 != OWNER_ONLY {
+            fs::set_permissions(file, fs::Permissions::from_mode(OWNER_ONLY))?;
+        }
+    }
+    #[cfg(not(unix))]
+    let _ = file;
+    Ok(())
+}
+
 /// Options that create a file readable by the owner only from the start, so
 /// its content is never readable by others.
 pub fn owner_only_options() -> fs::OpenOptions {

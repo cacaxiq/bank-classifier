@@ -11,7 +11,7 @@ owners: [dev-database, dev-backend, dev-ux]
 priority: 2
 estimate: M
 change: C-008
-version: 3
+version: 4
 external:
 date: 2026-12-27
 ---
@@ -116,3 +116,5 @@ In the same cycle as [[SP-006-correct-a-category-and-teach-a-rule]]: T-046 can s
 - **Version 2 — 2026-12-27.** What changed: TC-11 added, a test for behavior that exists and that QA proved by hand in cycle 03. Task updated: T-045. Change record: to be opened by the orchestrator. The spec had not started.
 
 - **Version 3 — 2026-12-27.** What changed: built in the same cycle as SP-006, after it in the order (6, wave 5); Behavior 7 and TC-12 added, the lower limit of an amount (security C11, cycle 04); Behavior 5 no longer describes the case without SP-004, which is built. Not split: SP-006 needs nothing of it, and everything in it is small. Tasks updated: T-044, T-045. Change record: to be opened by the orchestrator. The spec had not started.
+
+- **Version 4 — 2026-12-27.** What changed, after the checks of cycle 05: Behavior 1, the safety copy is written as `bank-classifier.sqlite.before-migration.partial` and renamed when whole, so a failed copy never costs the earlier one, and a leftover is removed at the next start; `cache_spill` is off during an update ([[architecture]] §4.2). Behavior 4, the invisible characters include U+1BCA0–1BCA3 and U+1D173–1D17A.

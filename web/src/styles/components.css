@@ -174,6 +174,7 @@
 }
 .field__label {
   font-weight: var(--weight-strong);
+  text-wrap: balance;
 }
 .field__hint {
   color: var(--color-text-muted);
@@ -905,8 +906,18 @@
   overflow: hidden;
   border-radius: var(--radius-control);
 }
-.empty > p {
+.empty__text {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-2);
   color: var(--color-text-muted);
+}
+.empty__title {
+  color: var(--color-text);
+  font-family: var(--font-display);
+  font-size: var(--text-xl);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-heading);
 }
 
 /* Dialog */
@@ -960,8 +971,30 @@
   }
 }
 @media (max-width: 30rem) {
+  /* Side by side while they fit, for the text to have the height; when they do
+     not, the main one is above. */
   .dialog__actions {
-    flex-direction: column-reverse;
+    flex-wrap: wrap-reverse;
+    gap: var(--space-2);
+  }
+  .dialog__actions > .button {
+    flex: 1 1 auto;
+    padding-inline: var(--space-2);
+    font-size: var(--text-sm);
+  }
+}
+/* In reach while the dialog is taller than the window, unless it is a low one. */
+@media (min-height: 30rem) {
+  .dialog {
+    scroll-padding-bottom: 5.5rem;
+  }
+  .dialog__actions {
+    position: sticky;
+    z-index: 1;
+    bottom: 0;
+    margin: 0 calc(-1 * var(--space-5)) calc(-1 * var(--space-5));
+    padding: var(--space-3) var(--space-5) var(--space-5);
+    background: var(--color-surface);
   }
 }
 
@@ -1133,6 +1166,24 @@
   order: -1;
   height: 6rem;
   overflow: hidden;
+}
+.welcome__tiles > .azulejo--strip {
+  display: none;
+}
+/* A frieze: small tiles, all of them whole, and a line that ends it, without
+   which the white ones would melt into the panel. */
+@media (min-width: 40rem) and (max-width: 51.99rem) {
+  .welcome__tiles {
+    height: auto;
+    border-bottom: 4px solid var(--color-tile-cobalt);
+  }
+  .welcome__tiles > .azulejo {
+    display: none;
+  }
+  .welcome__tiles > .azulejo--strip {
+    display: block;
+    height: auto;
+  }
 }
 @media (min-width: 52rem) {
   .welcome {
@@ -1353,4 +1404,305 @@
     flex-basis: 100%;
     text-align: center;
   }
+}
+
+/* Choice: every option in sight, the whole of each one can be pressed */
+.choice {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.choice > legend {
+  padding: 0;
+}
+.choice__options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+}
+.choice__option {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--size-control);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+@media (max-width: 30rem) {
+  .choice__options {
+    display: grid;
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
+  }
+  .choice__option {
+    flex-direction: column;
+    justify-content: center;
+    gap: var(--space-1);
+    padding-inline: var(--space-1);
+    font-size: var(--text-sm);
+  }
+}
+.choice__option:hover {
+  border-color: var(--color-text);
+}
+.choice__option > input {
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0;
+  accent-color: var(--color-primary);
+  cursor: inherit;
+}
+.choice__option:has(:checked) {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+  font-weight: var(--weight-strong);
+}
+.choice__option:has(:focus-visible) {
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+.choice__option > input:focus-visible {
+  outline: none;
+}
+.choice__option:has(:disabled) {
+  border-color: var(--color-border);
+  background: var(--color-surface-sunken);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+
+/* Rule proposal: the form, and what the rule would change */
+.rule-form {
+  display: grid;
+  gap: var(--space-4);
+}
+.preview {
+  position: relative;
+  display: grid;
+  gap: var(--space-2);
+  align-content: center;
+  min-height: 6rem;
+  padding: var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-sunken);
+}
+/* The old numbers stay readable. Only when the new ones take long enough to
+   be noticed is it said that they are on their way. */
+.preview > .spinner {
+  position: absolute;
+  top: var(--space-3);
+  right: var(--space-3);
+  color: var(--color-text-muted);
+  animation:
+    spin 800ms linear infinite,
+    appear var(--motion-fast) ease-out 300ms backwards;
+}
+.preview__applies,
+.preview__held {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.preview__applies {
+  font-size: var(--text-lg);
+  font-weight: var(--weight-strong);
+}
+.preview__applies > .icon {
+  margin-top: 0.2rem;
+  color: var(--color-success);
+}
+/* The name of a movement can be very long: two lines are enough to know it. */
+.clamped {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.corrected {
+  padding-left: var(--space-3);
+  border-left: 3px solid var(--color-primary);
+}
+.corrected > .note {
+  font-size: var(--text-sm);
+}
+.preview__examples {
+  display: grid;
+  gap: var(--space-1);
+  margin-left: calc(1.25rem + var(--space-2));
+  font-size: var(--text-sm);
+}
+.preview__examples ul {
+  display: grid;
+  gap: var(--space-1);
+  padding: 0;
+  list-style: none;
+}
+.preview__examples li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--space-3);
+}
+.preview__examples .note {
+  white-space: nowrap;
+}
+@media (max-width: 30rem) {
+  .preview {
+    padding: var(--space-3);
+  }
+  .preview__examples {
+    margin-left: 0;
+  }
+  .preview__examples li {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+}
+.preview__held {
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-border);
+}
+.preview__held > .icon {
+  margin-top: 0.125rem;
+  color: var(--color-warning);
+}
+.preview__held > div {
+  display: grid;
+  gap: var(--space-1);
+}
+.preview__held ul {
+  display: grid;
+  gap: var(--space-1);
+  padding-left: var(--space-4);
+}
+
+/* The category of a row, which can be changed there. What still has none has
+   the boundary of a field; the others show it when they are pointed at. */
+.table .table__cell--control {
+  width: 35%;
+  padding-block: var(--space-1);
+}
+/* The name of the column stands over the names, not over the boundary. */
+.table thead .table__cell--control {
+  padding-block: var(--space-3);
+  padding-left: calc(2 * var(--space-3));
+}
+.pick {
+  display: grid;
+  min-width: 0;
+}
+.pick__field {
+  position: relative;
+  display: grid;
+  align-items: center;
+}
+.pick__field > .category__mark {
+  position: absolute;
+  left: var(--space-3);
+  pointer-events: none;
+}
+.category--income > .category__mark {
+  fill: var(--color-money-in);
+  stroke: var(--color-money-in);
+}
+.pick__control {
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  min-height: var(--size-control);
+  padding: var(--space-2) 2.25rem var(--space-2) 2rem;
+  overflow: hidden;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--color-text);
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.pick__field.category--uncategorized > .pick__control {
+  border-color: var(--color-border-control);
+  background: var(--color-surface);
+  color: var(--color-text-muted);
+  font-style: italic;
+}
+.pick__control:hover,
+.pick__field.category--uncategorized > .pick__control:hover {
+  border-color: var(--color-text);
+}
+.pick__control:focus-visible {
+  outline-offset: 1px;
+}
+.pick__control[aria-busy='true'] {
+  cursor: progress;
+}
+.pick__control :is(option, optgroup) {
+  background: var(--color-surface);
+  color: var(--color-text);
+  font-style: normal;
+}
+.pick__field > :is(.icon, .spinner) {
+  position: absolute;
+  right: var(--space-3);
+  color: var(--color-text-muted);
+  pointer-events: none;
+}
+.pick__note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-3) var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+.pick__note > .icon {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+/* What the list is limited to */
+.filter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-primary-soft);
+  overflow-wrap: anywhere;
+}
+/* Follows her down the list, which is where she is working. */
+.notice {
+  display: grid;
+  gap: var(--space-2);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+}
+@media (min-height: 30rem) {
+  .notice {
+    position: sticky;
+    z-index: 1;
+    top: var(--space-3);
+    max-height: 40dvh;
+    overflow-y: auto;
+    box-shadow: var(--shadow-raised);
+  }
+  /* What takes the focus is not left under it. */
+  :root:has(.notice) {
+    scroll-padding-top: 6.5rem;
+  }
+  :root:has(.notice > .message--warning) {
+    scroll-padding-top: calc(40dvh + 2 * var(--space-3));
+  }
+}
+.notes__action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
 }

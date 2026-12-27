@@ -50,6 +50,8 @@ It looks at staged content, changed tracked files, untracked files that are not 
 
 `sh scripts/pipeline <earlier commit>` — the same checks, then the earlier version runs. Not for versions before SP-002: they do not write `session.address`, so the smoke check fails.
 
+An earlier version refuses a store that a later one has updated (`store_newer_than_program`) and does not touch it. To go back: stop the product, then put `bank-classifier.sqlite.before-migration` in the place of `bank-classifier.sqlite`, both in the data folder. Everything entered since the update is lost, so keep a copy of the newer file first.
+
 ## Logs and health
 
 JSON lines on standard output — in the terminal, or in `pipeline.log` of the data folder (replaced at each start). `GET /api/health` answers `{"status":"ok"}`. No metrics: nothing would read them.

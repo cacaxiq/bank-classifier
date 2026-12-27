@@ -5,7 +5,7 @@ use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi, ToResponse};
 
 use super::http::{self, Health, HealthStatus, Problem, ProblemCode};
-use crate::categorization::http as categorization;
+use crate::categorization::{http as categorization, rules_http as rules};
 use crate::importing::{http as importing, imports_http as imports};
 use crate::reporting::http as reporting;
 
@@ -53,6 +53,9 @@ impl Modify for StartupTokenScheme {
         imports::preview_statement_file,
         imports::import_statement_file,
         categorization::list_categories,
+        rules::correct_category,
+        rules::preview_rule,
+        rules::create_rule,
         reporting::list_transactions,
         reporting::get_summary
     ),
@@ -78,6 +81,18 @@ impl Modify for StartupTokenScheme {
             imports::RejectedRow,
             categorization::Category,
             categorization::CategoryKind,
+            rules::CorrectionInput,
+            rules::Correction,
+            rules::RuleProposal,
+            rules::RulePreviewInput,
+            rules::RulePreview,
+            rules::HeldBack,
+            rules::RuleExample,
+            rules::RuleInput,
+            rules::Rule,
+            rules::RuleOrigin,
+            rules::RuleDirection,
+            rules::RuleOutcome,
             reporting::Month,
             reporting::CountedAs,
             reporting::Transaction,
@@ -101,8 +116,8 @@ pub fn openapi_yaml() -> String {
         .expect("the generated document is plain data")
 }
 
-/// The query parameters of the document: operation, name and schema.
-pub fn query_parameters() -> Vec<(String, String, serde_json::Value)> {
+/// The parameters in the addresses of the document, path and query: operation, name and schema.
+pub fn address_parameters() -> Vec<(String, String, serde_json::Value)> {
     let document = serde_json::to_value(Api::openapi()).expect("plain data");
     let mut found = Vec::new();
     for operations in document["paths"].as_object().into_iter().flatten() {

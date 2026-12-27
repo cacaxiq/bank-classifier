@@ -4,18 +4,19 @@ use std::fs::File;
 use std::future::IntoFuture;
 use std::io::{self, IsTerminal, Write};
 use std::net::{SocketAddr, TcpListener};
-use std::path::Path;
 use std::pin::pin;
 use std::process::ExitCode;
 use std::time::Duration;
 
 use axum::Router;
 use bank_classifier_core::categorization::LoadStartingDataError;
+use bank_classifier_core::ports::StoreFailure;
 
 use super::application::Application;
 use super::logging::{self, Cause, Event, Field};
 use super::migrations::{MigrationError, MIGRATIONS};
 use super::protection::Guard;
+use super::refusal_text::refusal_text;
 use super::session::{self, SessionFiles};
 use super::settings::{Settings, LISTEN_ADDRESS};
 use super::store::Store;
@@ -32,6 +33,17 @@ pub(crate) struct Refusal {
     pub cause: Cause,
     /// The migration that failed, when that is the cause.
     pub migration: Option<u32>,
+    /// What the store answered, when an update of it failed.
+    pub failure: Option<StoreFailure>,
+}
+
+impl Refusal {
+    fn fields(&self) -> Vec<Field> {
+        let mut fields = vec![Field::Cause(self.cause)];
+        fields.extend(self.migration.map(Field::Migration));
+        fields.extend(self.failure.map(Field::Failure));
+        fields
+    }
 }
 
 impl From<Cause> for Refusal {
@@ -39,6 +51,7 @@ impl From<Cause> for Refusal {
         Refusal {
             cause,
             migration: None,
+            failure: None,
         }
     }
 }
@@ -47,9 +60,16 @@ impl From<MigrationError> for Refusal {
     fn from(error: MigrationError) -> Self {
         match error {
             MigrationError::Store(failure) => Cause::from(failure).into(),
-            MigrationError::Migration(version) => Refusal {
+            MigrationError::NewerStore => Cause::StoreNewerThanProgram.into(),
+            MigrationError::Copy(failure) => Refusal {
+                cause: Cause::MigrationCopyFailed,
+                migration: None,
+                failure: Some(failure),
+            },
+            MigrationError::Migration { version, failure } => Refusal {
                 cause: Cause::MigrationFailed,
                 migration: Some(version),
+                failure: Some(failure),
             },
         }
     }
@@ -146,7 +166,7 @@ pub(crate) fn prepare(
 }
 
 /// Runs the process until it is asked to stop. Every refusal is logged with
-/// its code and ends with a non-zero exit code.
+/// its code, explained in the terminal and ends with a non-zero exit code.
 pub fn run() -> ExitCode {
     run_with(no_extra_routes)
 }
@@ -157,15 +177,10 @@ pub(crate) fn run_with(extra: impl FnOnce(&Store) -> Router) -> ExitCode {
     match start(extra) {
         Ok(()) => ExitCode::SUCCESS,
         Err(refusal) => {
-            let mut fields = vec![Field::Cause(refusal.cause)];
-            fields.extend(refusal.migration.map(Field::Migration));
-            logging::log(Event::StartRefused, &fields);
-            if refusal.cause == Cause::AlreadyRunning {
-                // The settings were valid, or the lock would not have been tried.
-                if let Ok(settings) = Settings::from_environment() {
-                    show_in_terminal(&already_running_text(&settings.data_dir));
-                }
-            }
+            logging::log(Event::StartRefused, &refusal.fields());
+            // Read again: the refusal may be about them.
+            let settings = Settings::from_environment().ok();
+            show_in_terminal(&refusal_text(refusal.cause, settings.as_ref()));
             ExitCode::from(2)
         }
     }
@@ -295,17 +310,6 @@ fn started_text(port: u16, token: &StartupToken) -> String {
     format!("Abra este endereço no navegador para usar o Classificador Bancário:\n{address}\n")
 }
 
-/// What a second start says. The address is shown only when both session
-/// files are there and nobody else could have written them.
-fn already_running_text(data_dir: &Path) -> String {
-    const RUNNING: &str = "O Classificador Bancário já está a correr.";
-    let trusted = matches!(files::open_to_others(data_dir), Ok(false));
-    match session::running_address(data_dir).filter(|_| trusted) {
-        Some(address) => format!("{RUNNING} Abra este endereço no navegador:\n{address}\n"),
-        None => format!("{RUNNING}\n"),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -321,37 +325,5 @@ mod tests {
                 token.expose()
             )
         );
-    }
-
-    #[test]
-    fn a_second_start_shows_the_address_of_the_running_instance() {
-        let folder = tempfile::tempdir().unwrap();
-        #[cfg(unix)]
-        let set_mode = |mode| {
-            use std::os::unix::fs::PermissionsExt;
-            let permissions = std::fs::Permissions::from_mode(mode);
-            std::fs::set_permissions(folder.path(), permissions).unwrap();
-        };
-        #[cfg(unix)]
-        set_mode(0o700);
-        let only_the_sentence = "O Classificador Bancário já está a correr.\n";
-        assert_eq!(already_running_text(folder.path()), only_the_sentence);
-
-        let token = StartupToken::generate();
-        let _files = SessionFiles::write(folder.path(), 4321, token.clone()).unwrap();
-        assert_eq!(
-            already_running_text(folder.path()),
-            format!(
-                "O Classificador Bancário já está a correr. Abra este endereço no navegador:\n\
-                 http://127.0.0.1:4321/#token={}\n",
-                token.expose()
-            )
-        );
-
-        #[cfg(unix)]
-        for mode in [0o704, 0o702, 0o740, 0o720] {
-            set_mode(mode);
-            assert_eq!(already_running_text(folder.path()), only_the_sentence);
-        }
     }
 }

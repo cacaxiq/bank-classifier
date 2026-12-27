@@ -9,6 +9,7 @@ mod interface;
 pub mod logging;
 mod migrations;
 mod protection;
+mod refusal_text;
 mod session;
 pub mod settings;
 mod startup;

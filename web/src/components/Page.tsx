@@ -52,6 +52,8 @@ export function Welcome({
       </div>
       <div className="welcome__tiles">
         <Azulejo columns={6} rows={7} />
+        {/* In place of the wall while the tiles are a strip: see `.azulejo--strip`. */}
+        <Azulejo columns={14} rows={2} strip />
       </div>
     </div>
   );

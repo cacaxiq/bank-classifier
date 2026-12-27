@@ -7,6 +7,8 @@ export type Answer<Value> = {
   asking: boolean;
   failed: boolean;
   again: () => void;
+  /** Changes the last answer in place, with what is already known. */
+  update: (change: (value: Value) => Value) => void;
 };
 
 /**
@@ -17,11 +19,12 @@ export function useAnswer<Value>(ask: () => Promise<Value>): Answer<Value> {
   const [value, setValue] = useState<Value>();
   const [state, setState] = useState<'asking' | 'answered' | 'failed'>('asking');
   const question = useRef(0);
+  const latest = useRef(ask);
 
   const again = useCallback(() => {
     const current = ++question.current;
     setState('asking');
-    ask().then(
+    latest.current().then(
       (answer) => {
         if (current === question.current) {
           setValue(answer);
@@ -34,16 +37,21 @@ export function useAnswer<Value>(ask: () => Promise<Value>): Answer<Value> {
         }
       },
     );
-  }, [ask]);
+  }, []);
+  const update = useCallback(
+    (change: (value: Value) => Value) => setValue((last) => (last === undefined ? last : change(last))),
+    [],
+  );
 
   useEffect(() => {
+    latest.current = ask;
     again();
     const stopListening = onImportStored(again);
     return () => {
       question.current += 1;
       stopListening();
     };
-  }, [again]);
+  }, [ask, again]);
 
-  return { value, asking: state === 'asking', failed: state === 'failed', again };
+  return { value, asking: state === 'asking', failed: state === 'failed', again, update };
 }

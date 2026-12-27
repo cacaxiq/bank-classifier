@@ -14,6 +14,8 @@ pub struct CategoryAssignment {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AssignmentSource {
+    /// The person; no rule ever changes it.
+    Manual,
     /// This rule; the category is the one of the rule.
     Rule { rule_id: String },
     /// Nothing decided: the uncategorized category.
@@ -25,13 +27,30 @@ pub trait AssignmentRepository {
     /// Gives a category to transactions that have none; one that has a
     /// category keeps it.
     fn assign_missing(&self, assignments: &[CategoryAssignment]) -> Result<(), StoreFailure>;
+    /// Gives a category to transactions whatever they have now.
+    fn replace(&self, assignments: &[CategoryAssignment]) -> Result<(), StoreFailure>;
+    /// What each of these transactions has now, in the same order. They are
+    /// transactions of the owner who asks.
+    fn current(
+        &self,
+        transactions: Vec<TransactionText>,
+    ) -> Result<Vec<AssignedTransaction>, StoreFailure>;
 }
 
 /// What a rule looks at in a transaction.
 pub struct TransactionText {
     pub transaction_id: String,
+    /// As it is shown.
+    pub description: String,
     pub normalized_description: String,
     pub direction: Direction,
+}
+
+/// A transaction with the category it has now.
+pub struct AssignedTransaction {
+    pub text: TransactionText,
+    pub category_id: String,
+    pub source: AssignmentSource,
 }
 
 /// What Categorization asks of Importing about transactions.
@@ -41,6 +60,14 @@ pub trait TransactionLookup {
         &self,
         owner: &OwnerId,
         transaction_ids: &[String],
+    ) -> Result<Vec<TransactionText>, StoreFailure>;
+
+    /// The transactions of the owner whose normalized description contains
+    /// this normalized text.
+    fn containing(
+        &self,
+        owner: &OwnerId,
+        normalized_text: &str,
     ) -> Result<Vec<TransactionText>, StoreFailure>;
 }
 
@@ -62,24 +89,7 @@ impl AssignCategories<'_> {
             .transactions
             .find(&event.owner, &event.transaction_ids)?
             .into_iter()
-            .map(|transaction| {
-                let deciding =
-                    matcher.deciding(&transaction.normalized_description, transaction.direction);
-                let (category_id, source) = match deciding {
-                    Some(rule) => (
-                        rule.category_id.clone(),
-                        AssignmentSource::Rule {
-                            rule_id: rule.id.clone(),
-                        },
-                    ),
-                    None => (uncategorized.clone(), AssignmentSource::Default),
-                };
-                CategoryAssignment {
-                    transaction_id: transaction.transaction_id,
-                    category_id,
-                    source,
-                }
-            })
+            .map(|transaction| matcher.assign(&transaction, &uncategorized))
             .collect();
         self.assignments.assign_missing(&assignments)
     }

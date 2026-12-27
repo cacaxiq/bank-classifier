@@ -1,6 +1,8 @@
 //! The figures of a period (architecture 5.2). Never stored: calculated from
 //! the transactions at every reading (ADR 0006).
 
+use time::Date;
+
 use super::{CategorizedTransactionReader, CountedAs};
 use crate::categorization::CategoryKind;
 use crate::ports::{CurrentOwner, StoreFailure};
@@ -28,6 +30,9 @@ pub struct CategoryAmount {
     pub direction: Direction,
     pub transaction_count: u32,
     pub sum: Money,
+    /// Of the oldest and of the newest transaction.
+    pub first_date: Date,
+    pub last_date: Date,
 }
 
 /// One line of a side.
@@ -35,6 +40,7 @@ pub struct CategoryAmount {
 pub struct CategoryTotal {
     pub category_id: String,
     pub category_name: String,
+    pub kind: CategoryKind,
     /// Positive on both sides, unless refunds are more than the spending.
     pub total: Money,
     /// Of the total of the side. The lines of a side add up to exactly
@@ -55,6 +61,10 @@ pub struct MovementTotals {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Summary {
+    /// Of the oldest and of the newest transaction in scope, internal
+    /// transfers included; absent when there is none.
+    pub first_movement_date: Option<Date>,
+    pub last_movement_date: Option<Date>,
     pub income: Money,
     pub spending: Money,
     pub balance: Money,
@@ -95,6 +105,8 @@ impl Summary {
                 .filter(|line| line.fixed_commitment),
         );
         Summary {
+            first_movement_date: amounts.iter().map(|amount| amount.first_date).min(),
+            last_movement_date: amounts.iter().map(|amount| amount.last_date).max(),
             income: Money::from_cents(income),
             spending: Money::from_cents(spending),
             balance: Money::from_cents(income - spending),
@@ -149,6 +161,7 @@ fn side(amounts: &[CategoryAmount], counted_as: CountedAs, sign: i64) -> Vec<Cat
             None => lines.push(CategoryTotal {
                 category_id: amount.category_id.clone(),
                 category_name: amount.category_name.clone(),
+                kind: amount.kind,
                 total: Money::from_cents(cents),
                 share_basis_points: 0,
                 transaction_count: amount.transaction_count,
@@ -217,6 +230,10 @@ fn basis_points(value: i128) -> i64 {
 mod tests {
     use super::*;
 
+    fn march(day: u8) -> Date {
+        Date::from_calendar_date(2026, time::Month::March, day).unwrap()
+    }
+
     fn amount(name: &str, kind: CategoryKind, cents: i64, count: u32) -> CategoryAmount {
         let sum = Money::from_cents(cents);
         CategoryAmount {
@@ -227,6 +244,8 @@ mod tests {
             direction: sum.direction(),
             transaction_count: count,
             sum,
+            first_date: march(5),
+            last_date: march(5),
         }
     }
 
@@ -276,6 +295,21 @@ mod tests {
         };
         assert_eq!(summary.internal_transfers, expected);
         assert_eq!(summary.uncategorized.transaction_count, 0);
+    }
+
+    #[test]
+    fn the_dates_covered_include_internal_transfers() {
+        let transfers = CategoryAmount {
+            first_date: march(1),
+            last_date: march(31),
+            ..amount("Cartão", CategoryKind::InternalTransfer, -700, 2)
+        };
+        let shopping = amount("Compras", CategoryKind::Spending, -100, 1);
+        let summary = Summary::of(&[shopping, transfers]);
+        assert_eq!(summary.first_movement_date, Some(march(1)));
+        assert_eq!(summary.last_movement_date, Some(march(31)));
+        assert_eq!(Summary::of(&[]).first_movement_date, None);
+        assert_eq!(Summary::of(&[]).last_movement_date, None);
     }
 
     #[test]

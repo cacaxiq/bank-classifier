@@ -131,6 +131,45 @@ export function CheckboxField({
   );
 }
 
+/**
+ * One of a few options, all of them in sight. The browser's own radio
+ * buttons: one stop of the keyboard, and the arrows choose.
+ */
+export function ChoiceField<Value extends string>({
+  label,
+  options,
+  value,
+  disabled,
+  onChoose,
+}: {
+  label: string;
+  options: readonly { value: Value; label: string }[];
+  value: Value;
+  disabled?: boolean;
+  onChoose: (value: Value) => void;
+}) {
+  const name = useId();
+  return (
+    <fieldset className="field choice" disabled={disabled}>
+      <legend className="field__label">{label}</legend>
+      <div className="choice__options">
+        {options.map((option) => (
+          <label key={option.value} className="choice__option">
+            <input
+              type="radio"
+              name={name}
+              value={option.value}
+              checked={option.value === value}
+              onChange={() => onChoose(option.value)}
+            />
+            <span>{option.label}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 /** Its options are `option` and `optgroup` elements. */
 export function SelectField({
   label,

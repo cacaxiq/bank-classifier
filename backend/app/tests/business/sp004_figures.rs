@@ -102,12 +102,19 @@ async fn s001_ac6_the_figures_equal_the_file_to_the_cent() {
         }
     }
     let line = |name: &str, total: i64, share: i64, count: u32, fixed: bool| {
-        json!({ "category_name": name, "total_cents": total, "share_basis_points": share,
+        let kind = match name {
+            "Salário" => "income",
+            "Por categorizar" => "uncategorized",
+            _ => "spending",
+        };
+        json!({ "category_name": name, "category_kind": kind, "total_cents": total, "share_basis_points": share,
                 "transaction_count": count, "fixed_commitment": fixed })
     };
     assert_eq!(
         summary,
         json!({
+            "first_movement_date": "2026-03-05",
+            "last_movement_date": "2026-03-05",
             "income_cents": 150_110,
             "spending_cents": 8_711,
             "balance_cents": 141_399,

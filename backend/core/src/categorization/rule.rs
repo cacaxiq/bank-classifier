@@ -1,6 +1,6 @@
 use time::OffsetDateTime;
 
-use crate::shared::OwnerId;
+use crate::shared::{Direction, OwnerId};
 
 /// "The description contains this text", for a direction, gives a category.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,6 +20,8 @@ pub struct Rule {
 impl Rule {
     /// Of the normalized text, in characters.
     pub const MIN_TEXT_LENGTH: usize = 3;
+    /// Of the text and of the normalized text, in characters.
+    pub const MAX_TEXT_LENGTH: usize = 100;
 }
 
 /// The movements a rule looks at.
@@ -34,6 +36,15 @@ impl RuleDirection {
     /// Whether every movement `other` looks at is also looked at by `self`.
     pub fn covers(self, other: RuleDirection) -> bool {
         self == RuleDirection::Both || self == other
+    }
+}
+
+impl From<Direction> for RuleDirection {
+    fn from(direction: Direction) -> Self {
+        match direction {
+            Direction::In => RuleDirection::In,
+            Direction::Out => RuleDirection::Out,
+        }
     }
 }
 

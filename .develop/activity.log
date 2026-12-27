@@ -118,3 +118,26 @@
 2026-12-27T04:24:05Z|team|dev-backend|SP-006|T-052, T-018 assigned
 2026-12-27T04:24:05Z|team|dev-database|SP-015|T-044, T-045 assigned
 2026-12-27T04:24:05Z|team|dev-frontend|SP-006|T-046, T-019, T-053, T-054 assigned
+2026-12-27T04:43:45Z|dev-backend|dev-frontend|SP-006|Correct and teach ready: one correction caught 16 similar movements
+2026-12-27T04:48:14Z|dev-database|team|SP-015|Safe updates: killed 160 times, no movement lost
+2026-12-27T04:48:23Z|team|||Finding 27 resolved
+2026-12-27T04:54:20Z|dev-frontend|team|SP-006|Correction screens ready: three actions, place in the list kept
+2026-12-27T05:03:31Z|team|reviewer|SP-006|Teaching rules and safe updates ready for review, security and QA
+2026-12-27T05:09:36Z|reviewer|team|SP-006|Review approved: 240 corrections and 240 rules always agreed
+2026-12-27T05:09:36Z|reviewer|architect|SP-006|Finding 28 (medium): A proposed rule text can be too broad and the dialog shows only a count
+2026-12-27T05:09:37Z|reviewer|dev-frontend|SP-006|Finding 29 (low): With two corrections waiting, the second dialog keeps an old preview
+2026-12-27T05:09:37Z|reviewer|dev-database|SP-015|Finding 30 (low): The earlier safety copy is deleted before the new one is whole
+2026-12-27T05:11:36Z|security|team|SP-015|Security approved: C6, C7 and C11 closed, 1 new low
+2026-12-27T05:11:36Z|security|dev-backend|SP-015|Finding 31 (low): Two ranges of invisible characters are still accepted in account names
+2026-12-27T05:11:37Z|team|||Finding 12 resolved
+2026-12-27T05:11:37Z|team|||Finding 15 resolved
+2026-12-27T05:15:53Z|qa|team|SP-006|QA approved 28/28: 10 corrections bring the real files to 25% uncategorized
+2026-12-27T05:15:54Z|qa|architect|SP-006|Finding 32 (medium): A wrong rule cannot be undone, and a message points to a list of rules that does not exist yet
+2026-12-27T05:15:54Z|qa|dev-backend|SP-006|Finding 33 (medium): Going back to Por categorizar offers a rule that holds back later ones
+2026-12-27T05:26:54Z|team|||Finding 29 resolved
+2026-12-27T05:32:24Z|dev-backend|team|SP-006|Narrower proposals with examples; safety copy never lost
+2026-12-27T05:32:24Z|team|||Finding 28 resolved
+2026-12-27T05:32:24Z|team|||Finding 30 resolved
+2026-12-27T05:32:25Z|team|||Finding 31 resolved
+2026-12-27T05:32:25Z|team|||Finding 33 resolved
+2026-12-27T05:43:44Z|reviewer|team|SP-006|Second look approved; one more proposal corrected

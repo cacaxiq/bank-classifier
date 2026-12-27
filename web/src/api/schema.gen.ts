@@ -107,6 +107,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/rules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Creates a rule, the newest, and applies it to what was not set by hand */
+        post: operations["createRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/rules/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What a new rule would match, take and leave with older rules. Changes nothing */
+        post: operations["previewRule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/session": {
         parameters: {
             query?: never;
@@ -134,6 +168,23 @@ export interface paths {
         /** The transactions that match, newest movement first */
         get: operations["listTransactions"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transactions/{transactionId}/category": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Sets the category of a transaction by hand and proposes a rule */
+        put: operations["correctCategory"];
         post?: never;
         delete?: never;
         options?: never;
@@ -192,6 +243,7 @@ export interface components {
          */
         CategoryTotal: {
             category_id: string;
+            category_kind: components["schemas"]["CategoryKind"];
             category_name: string;
             fixed_commitment: boolean;
             /**
@@ -227,6 +279,15 @@ export interface components {
             /** @description Positive amounts in the file are money out. Only `false` is accepted. */
             positive_is_spending: boolean;
         };
+        /** @description The transaction as it is now, set by hand, and the rule to offer. */
+        Correction: {
+            /** @description Absent when the category chosen is the uncategorized one. */
+            rule_proposal?: components["schemas"]["RuleProposal"];
+            transaction: components["schemas"]["Transaction"];
+        };
+        CorrectionInput: {
+            category_id: string;
+        };
         /**
          * @description The transactions behind a total: `income` is income categories and
          *     uncategorized money in, `spending` is spending categories and uncategorized
@@ -243,6 +304,16 @@ export interface components {
         };
         /** @enum {string} */
         HealthStatus: "ok";
+        /** @description Matching transactions that one older rule decides. */
+        HeldBack: {
+            category_id: string;
+            category_name: string;
+            /** @description The older rule. */
+            rule_id: string;
+            text: string;
+            /** Format: int32 */
+            transaction_count: number;
+        };
         Import: {
             account_id: string;
             account_name: string;
@@ -347,7 +418,7 @@ export interface components {
          * @description The stable codes the interface translates. Later specs add theirs.
          * @enum {string}
          */
-        ProblemCode: "session_required" | "request_refused" | "not_found" | "validation_failed" | "name_taken" | "file_too_large" | "file_not_readable" | "file_type_not_accepted" | "mapping_required" | "mapping_invalid" | "no_readable_rows" | "money_in_unconfirmed" | "unexpected_error";
+        ProblemCode: "session_required" | "request_refused" | "not_found" | "validation_failed" | "name_taken" | "file_too_large" | "file_not_readable" | "file_type_not_accepted" | "mapping_required" | "mapping_invalid" | "no_readable_rows" | "money_in_unconfirmed" | "rule_text_too_short" | "unexpected_error";
         /**
          * @description Why a row is not imported.
          * @enum {string}
@@ -362,6 +433,103 @@ export interface components {
              * @description Line number in the file.
              */
             row_number: number;
+        };
+        Rule: {
+            category_id: string;
+            category_name: string;
+            /**
+             * Format: int32
+             * @description Transactions whose category comes from this rule.
+             */
+            decided_count: number;
+            direction: components["schemas"]["RuleDirection"];
+            id: string;
+            origin: components["schemas"]["RuleOrigin"];
+            /**
+             * Format: int32
+             * @description The age: the lowest is the oldest, and the oldest rule wins.
+             */
+            sequence: number;
+            text: string;
+        };
+        /**
+         * @description The transactions a rule looks at: money in, money out or both.
+         * @enum {string}
+         */
+        RuleDirection: "in" | "out" | "both";
+        /** @description A description a rule would take. */
+        RuleExample: {
+            /**
+             * Format: int32
+             * @description Transactions with exactly this description.
+             */
+            count: number;
+            description: string;
+        };
+        RuleInput: {
+            /** @description Not the uncategorized one. */
+            category_id: string;
+            direction: components["schemas"]["RuleDirection"];
+            /**
+             * @description Looked for in the descriptions, whatever the case and the accents.
+             *     Without the spaces around it.
+             */
+            text: string;
+        };
+        /**
+         * @description Delivered with the product, or made by the person.
+         * @enum {string}
+         */
+        RuleOrigin: "starting" | "own";
+        RuleOutcome: {
+            /**
+             * Format: int32
+             * @description Transactions whose category changed.
+             */
+            changed_count: number;
+            /** @description The oldest rule first; empty when nothing is held back. */
+            held_back: components["schemas"]["HeldBack"][];
+            rule: components["schemas"]["Rule"];
+        };
+        /**
+         * @description What a new rule would do. Transactions set by hand are never counted;
+         *     `match_count` is `applies_count` plus the counts of `held_back`.
+         */
+        RulePreview: {
+            /**
+             * Format: int32
+             * @description Those that no older rule matches.
+             */
+            applies_count: number;
+            /**
+             * @description The different descriptions counted in `applies_count`, the most
+             *     numerous first and then in alphabetical order; empty when it is 0.
+             */
+            examples: components["schemas"]["RuleExample"][];
+            /** @description The oldest rule first. */
+            held_back: components["schemas"]["HeldBack"][];
+            /** Format: int32 */
+            match_count: number;
+        };
+        RulePreviewInput: {
+            /**
+             * @description The category of the rule, when it is known. One that no rule can give
+             *     is refused as when creating the rule; it changes nothing else.
+             */
+            category_id?: string;
+            direction: components["schemas"]["RuleDirection"];
+            text: string;
+        };
+        RuleProposal: {
+            /** @description The one of the transaction. */
+            direction: components["schemas"]["RuleDirection"];
+            /** @description All zeros when the text is too short for a rule. */
+            preview: components["schemas"]["RulePreview"];
+            /**
+             * @description The part of the description that names the place, at most 100
+             *     characters. It can have fewer than the 3 a rule needs.
+             */
+            text: string;
         };
         StatementUpload: {
             account_id: string;
@@ -388,6 +556,12 @@ export interface components {
              * @description Income minus spending.
              */
             balance_cents: number;
+            /**
+             * Format: date
+             * @description Of the oldest transaction in scope, internal transfers included; absent
+             *     when there is none.
+             */
+            first_movement_date?: string;
             /** Format: int64 */
             fixed_commitments_cents: number;
             /**
@@ -402,6 +576,12 @@ export interface components {
             /** Format: int64 */
             income_cents: number;
             internal_transfers: components["schemas"]["MovementTotals"];
+            /**
+             * Format: date
+             * @description Of the newest transaction in scope, internal transfers included; absent
+             *     when there is none.
+             */
+            last_movement_date?: string;
             /** Format: int64 */
             other_spending_cents: number;
             /** @description Only categories with transactions, the largest total first. */
@@ -643,6 +823,58 @@ export interface operations {
             422: components["responses"]["ProblemResponse"];
         };
     };
+    createRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleInput"];
+            };
+        };
+        responses: {
+            /** @description The rule, and what it changed */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleOutcome"];
+                };
+            };
+            401: components["responses"]["ProblemResponse"];
+            422: components["responses"]["ProblemResponse"];
+        };
+    };
+    previewRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RulePreviewInput"];
+            };
+        };
+        responses: {
+            /** @description The counts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RulePreview"];
+                };
+            };
+            401: components["responses"]["ProblemResponse"];
+            422: components["responses"]["ProblemResponse"];
+        };
+    };
     checkSession: {
         parameters: {
             query?: never;
@@ -694,6 +926,35 @@ export interface operations {
                 };
             };
             401: components["responses"]["ProblemResponse"];
+            422: components["responses"]["ProblemResponse"];
+        };
+    };
+    correctCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                transactionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectionInput"];
+            };
+        };
+        responses: {
+            /** @description The transaction, and the rule to offer */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Correction"];
+                };
+            };
+            401: components["responses"]["ProblemResponse"];
+            404: components["responses"]["ProblemResponse"];
             422: components["responses"]["ProblemResponse"];
         };
     };

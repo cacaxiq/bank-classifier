@@ -1,7 +1,9 @@
 import type { Page } from '@playwright/test';
 import { messages } from '../src/messages';
-import { expectAccessible, expectToFit } from './checks';
+import { expectAccessible, expectToFit, inEveryLook } from './checks';
 import { newDataDir, readToken, removeDataDir, startApplication } from './harness.mjs';
+import { button, expectResult, read } from './importing';
+import { bankExport, inMemory, MOVEMENTS } from './statement.mjs';
 import { expect, test as testOnAnyData, testOnFreshData as test } from './test';
 
 const copy = messages.firstRun;
@@ -131,6 +133,33 @@ test('both screens, light and dark, 1280 and 320 px @a11y', async ({ page, appli
   await page.reload();
   await everyLook(messages.accounts.title);
   await expect(page.getByRole('cell')).toHaveText([messages.accounts.types.credit_card, '0']);
+});
+
+test('SP-015/TC-9: the start offers the import once, until there is a movement @a11y', async ({
+  page,
+  application,
+  startupAddress,
+}) => {
+  const created = await page.request.post(`${application.origin}/api/accounts`, {
+    headers: { Authorization: `Bearer ${readToken(application.folder)}`, Origin: application.origin },
+    data: { name: 'Conta à ordem CGD', type: 'checking' },
+  });
+  expect(created.status()).toBe(201);
+  await page.goto(startupAddress);
+  const { noTransactions } = messages.accounts;
+  const importFile = page.getByRole('main').getByRole('link', { name: messages.accounts.import });
+  await inEveryLook(page, async () => {
+    await expect(page.getByText(noTransactions.title)).toBeVisible();
+    await expect(page.getByText(noTransactions.text)).toBeVisible();
+    await expect(importFile).toHaveCount(1);
+  });
+  await importFile.click();
+  await read(page, inMemory('extrato.csv', bankExport()));
+  await button(page, messages.import.columns.submit).click();
+  await expectResult(page, `${MOVEMENTS.length} movimentos importados.`);
+  await page.getByRole('link', { name: messages.product.name }).click();
+  await expect(heading(page, messages.transactions.title)).toBeVisible();
+  await expect(page.getByText(noTransactions.title)).toHaveCount(0);
 });
 
 testOnAnyData('S-001/AC-1: the account is still there after closing the program and starting it again', async ({

@@ -175,7 +175,7 @@ impl TransactionLookup for UnitOfWork<'_> {
     ) -> Result<Vec<TransactionText>, StoreFailure> {
         let find = || -> rusqlite::Result<Vec<TransactionText>> {
             let mut statement = self.connection().prepare_cached(
-                "SELECT normalized_description, amount_cents FROM transactions
+                "SELECT description, normalized_description, amount_cents FROM transactions
                  WHERE id = ?1 AND owner_id = ?2",
             )?;
             let mut found = Vec::with_capacity(transaction_ids.len());
@@ -184,8 +184,9 @@ impl TransactionLookup for UnitOfWork<'_> {
                     .query_row([id, owner.as_str()], |row| {
                         Ok(TransactionText {
                             transaction_id: id.clone(),
-                            normalized_description: row.get(0)?,
-                            direction: Money::from_cents(row.get(1)?).direction(),
+                            description: row.get(0)?,
+                            normalized_description: row.get(1)?,
+                            direction: Money::from_cents(row.get(2)?).direction(),
                         })
                     })
                     .optional()?;
@@ -194,5 +195,30 @@ impl TransactionLookup for UnitOfWork<'_> {
             Ok(found)
         };
         find().map_err(failure)
+    }
+
+    fn containing(
+        &self,
+        owner: &OwnerId,
+        normalized_text: &str,
+    ) -> Result<Vec<TransactionText>, StoreFailure> {
+        self.connection()
+            .prepare_cached(
+                "SELECT id, description, normalized_description, amount_cents FROM transactions
+                 WHERE owner_id = ?1 AND instr(normalized_description, ?2) > 0",
+            )
+            .and_then(|mut statement| {
+                statement
+                    .query_map([owner.as_str(), normalized_text], |row| {
+                        Ok(TransactionText {
+                            transaction_id: row.get(0)?,
+                            description: row.get(1)?,
+                            normalized_description: row.get(2)?,
+                            direction: Money::from_cents(row.get(3)?).direction(),
+                        })
+                    })?
+                    .collect()
+            })
+            .map_err(failure)
     }
 }

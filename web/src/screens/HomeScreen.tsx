@@ -1,7 +1,7 @@
 import { ButtonLink } from '../components/Button';
 import { Loading } from '../components/Loading';
 import { Page } from '../components/Page';
-import { Panel } from '../components/Panel';
+import { EmptyState, Panel } from '../components/Panel';
 import { Table } from '../components/Table';
 import { formatCount } from '../format';
 import { messages } from '../messages';
@@ -31,14 +31,7 @@ export function HomeScreen() {
     return <TransactionsScreen />;
   }
   return (
-    <Page
-      heading={copy.title}
-      actions={
-        <ButtonLink to="/importar" icon="upload">
-          {copy.import}
-        </ButtonLink>
-      }
-    >
+    <Page heading={copy.title}>
       <Panel>
         <Table
           caption={copy.title}
@@ -56,6 +49,18 @@ export function HomeScreen() {
             },
           ]}
         />
+      </Panel>
+      <Panel>
+        <EmptyState
+          title={copy.noTransactions.title}
+          action={
+            <ButtonLink to="/importar" icon="upload">
+              {copy.import}
+            </ButtonLink>
+          }
+        >
+          {copy.noTransactions.text}
+        </EmptyState>
       </Panel>
     </Page>
   );

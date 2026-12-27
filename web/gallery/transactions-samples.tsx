@@ -1,11 +1,23 @@
 // The screen "Movimentos" with invented movements and nothing behind it. The
 // summary is added up here from the same movements, so the two always agree.
-import type { CategoryTotal, Summary, Transaction, TransactionPage } from '../src/api/client';
+import type { ReactNode } from 'react';
+import type {
+  Category,
+  CategoryTotal,
+  HeldBack,
+  RulePreview,
+  Summary,
+  Transaction,
+  TransactionPage,
+} from '../src/api/client';
 import { ButtonLink } from '../src/components/Button';
+import { Message } from '../src/components/Message';
 import { Page } from '../src/components/Page';
 import { EmptyState, Panel } from '../src/components/Panel';
 import { Shell } from '../src/components/Shell';
 import { messages } from '../src/messages';
+import { RuleCreatedMessage } from '../src/screens/rules/RuleCreatedMessage';
+import { RuleDialog } from '../src/screens/rules/RuleDialog';
 import { SummaryPanel } from '../src/screens/transactions/SummaryPanel';
 import { TransactionsPanel } from '../src/screens/transactions/TransactionsPanel';
 import { wholeNavigation } from './samples';
@@ -73,15 +85,16 @@ function movements(months: number, times: number, entries = MONTH): Transaction[
 }
 
 function sideOf(items: readonly Transaction[], sign: 1 | -1): CategoryTotal[] {
-  const totals = new Map<string, { cents: number; count: number }>();
-  for (const { category_name, amount_cents } of items) {
+  const totals = new Map<string, { cents: number; count: number; kind: Kind }>();
+  for (const { category_name, category_kind: kind, amount_cents } of items) {
     const { cents, count } = totals.get(category_name) ?? { cents: 0, count: 0 };
-    totals.set(category_name, { cents: cents + sign * amount_cents, count: count + 1 });
+    totals.set(category_name, { cents: cents + sign * amount_cents, count: count + 1, kind });
   }
   const whole = [...totals.values()].reduce((sum, { cents }) => sum + cents, 0);
   return [...totals]
-    .map(([name, { cents, count }]) => ({
+    .map(([name, { cents, count, kind }]) => ({
       category_id: name,
+      category_kind: kind,
       category_name: name,
       total_cents: cents,
       share_basis_points: Math.round((cents * 10_000) / whole),
@@ -103,7 +116,10 @@ function summaryOf(items: readonly Transaction[]): Summary {
     in_cents: sum(part(kind, 'in')),
     out_cents: -sum(part(kind, 'out')),
   });
+  const dates = items.map(({ movement_date }) => movement_date).sort();
   return {
+    first_movement_date: dates[0],
+    last_movement_date: dates.at(-1),
     income_cents: sum(income),
     spending_cents: -sum(spending),
     balance_cents: sum(income) + sum(spending),
@@ -117,10 +133,25 @@ function summaryOf(items: readonly Transaction[]): Summary {
   };
 }
 
-const periodOf = (items: readonly Transaction[]) => {
-  const dates = items.map(({ movement_date }) => movement_date).sort();
-  return { from: dates[0]!, to: dates.at(-1)! };
-};
+/** The categories a movement can change to, some without any movement. */
+const CATEGORIES: Category[] = [
+  ...new Map<string, Kind>([
+    ...MONTH.map(([, , , name, kind]) => [name, kind] as const),
+    ['Educação', 'spending'],
+    ['Outros rendimentos', 'income'],
+    ['Transferência entre contas próprias', 'internal_transfer'],
+  ]),
+]
+  .map(([name, kind]) => ({
+    id: name,
+    name,
+    kind,
+    fixed_commitment: false,
+    is_system: kind === 'uncategorized',
+    transaction_count: 0,
+    rule_count: 0,
+  }))
+  .sort((one, other) => one.name.localeCompare(other.name, 'pt'));
 
 const pageOf = (items: readonly Transaction[], offset: number): TransactionPage & { offset: number } => ({
   items: items.slice(offset, offset + LIMIT),
@@ -139,24 +170,40 @@ function Screen({
   items,
   offset = 0,
   failed = false,
+  only,
+  saving,
+  notice,
+  children,
 }: {
   /** Undefined while loading. */
   items?: readonly Transaction[];
   offset?: number;
   failed?: boolean;
+  /** The category the list is limited to. */
+  only?: string;
+  saving?: Record<string, string>;
+  notice?: ReactNode;
+  children?: ReactNode;
 }) {
+  const shown = only === undefined ? items : items?.filter(({ category_id }) => category_id === only);
   return (
     <Shell navigation={wholeNavigation}>
       <Page heading={copy.title} actions={importFile}>
-        <SummaryPanel summary={items && summaryOf(items)} uncategorizedId={UNCATEGORIZED} period={items && periodOf(items)} />
+        <SummaryPanel summary={items && summaryOf(items)} />
         <TransactionsPanel
-          page={items && pageOf(items, offset)}
+          page={shown && { ...pageOf(shown, offset), categoryId: only }}
           limit={LIMIT}
+          categoryId={only}
+          categories={items && CATEGORIES}
+          saving={saving}
+          notice={notice}
+          onCorrect={nothing}
           asking={!items}
           failed={failed}
           onRetry={nothing}
           onOffset={nothing}
         />
+        {children}
       </Page>
     </Shell>
   );
@@ -187,4 +234,106 @@ export const NoTransactionsSample = () => (
       </Panel>
     </Page>
   </Shell>
+);
+
+/** Some of a month set by hand, one of them on its way. */
+const LEISURE = {
+  category_id: 'Lazer e cultura',
+  category_name: 'Lazer e cultura',
+  category_kind: 'spending',
+  source: 'manual',
+} as const;
+const corrected = movements(1, 1).map((item, index) =>
+  item.category_kind === 'uncategorized' && index % 2 === 0 ? { ...item, ...LEISURE } : item,
+);
+const held = (text: string, category: string, count: number): HeldBack => ({
+  rule_id: text,
+  text,
+  category_id: category,
+  category_name: category,
+  transaction_count: count,
+});
+const HELD = [held('GINASIO', 'Saúde', 12), held('INVENTADO', 'Subscrições', 1)];
+const previewOf = (
+  applies: number,
+  held_back: HeldBack[] = [],
+  examples: RulePreview['examples'] = [],
+): RulePreview => ({
+  examples,
+  match_count: applies + held_back.reduce((total, { transaction_count }) => total + transaction_count, 0),
+  applies_count: applies,
+  held_back,
+});
+
+export const CorrectedSample = () => (
+  <Screen
+    items={corrected}
+    saving={{ [corrected.find(({ source }) => source === 'default')!.id]: 'Educação' }}
+    notice={<RuleCreatedMessage outcome={{ changed_count: 12, held_back: [] }} onClose={nothing} />}
+  />
+);
+export const NothingYetSample = () => (
+  <Screen
+    items={corrected}
+    notice={<RuleCreatedMessage outcome={{ changed_count: 0, held_back: [] }} onClose={nothing} />}
+  />
+);
+export const NotSavedSample = () => (
+  <Screen
+    items={corrected}
+    notice={
+      <Message kind="danger" onClose={nothing}>
+        <p>{copy.category.notSaved}</p>
+      </Message>
+    }
+  />
+);
+export const HeldBackSample = () => (
+  <Screen
+    items={corrected}
+    notice={<RuleCreatedMessage outcome={{ changed_count: 3, held_back: HELD }} onClose={nothing} />}
+  />
+);
+export const FilteredSample = () => <Screen items={movements(3, 1)} only={UNCATEGORIZED} />;
+export const AllCategorizedSample = () => (
+  <Screen items={movements(1, 1).filter(({ category_kind }) => category_kind !== 'uncategorized')} only={UNCATEGORIZED} />
+);
+
+const EXAMPLES: RulePreview['examples'] = [
+  { description: 'COMPRA 4821 GINASIO INVENTADO', count: 4 },
+  { description: 'COMPRA 1234 GINASIO INVENTADO MATOSINHOS', count: 2 },
+  { description: 'DD GINASIO INVENTADO MENSALIDADE', count: 1 },
+  { description: 'PAG 9876 GINASIO INVENTADO LOJA', count: 1 },
+  { description: 'REEMBOLSO GINASIO INVENTADO', count: 1 },
+];
+const proposal = (text: string, preview: RulePreview, description = `COMPRA 4821 ${text}`) => (
+  <RuleDialog
+    description={description}
+    proposal={{ text, direction: 'out', preview }}
+    category={{ id: 'Lazer e cultura', name: 'Lazer e cultura' }}
+    onDeclined={nothing}
+    onCreated={nothing}
+  />
+);
+const Proposed = ({ children }: { children: ReactNode }) => (
+  <Screen items={movements(3, 1)} only={UNCATEGORIZED}>
+    {children}
+  </Screen>
+);
+export const RuleSample = () => <Proposed>{proposal('GINASIO INVENTADO', previewOf(11, [], EXAMPLES))}</Proposed>;
+export const RuleHeldBackSample = () => <Proposed>{proposal('GINASIO INVENTADO', previewOf(3, HELD, EXAMPLES.slice(2)))}</Proposed>;
+export const RuleAloneSample = () => <Proposed>{proposal('GINASIO INVENTADO', previewOf(0))}</Proposed>;
+export const RuleShortSample = () => <Proposed>{proposal('12', previewOf(0), '12')}</Proposed>;
+export const RuleLongSample = () => (
+  <Proposed>
+    {proposal(
+      LONG.slice(0, 100),
+      previewOf(
+        1036,
+        [held(LONG.slice(0, 100), 'Transferência entre contas próprias', 1)],
+        [LONG, `${LONG}K`, `${LONG}L`].map((description, index) => ({ description, count: 340 - index })),
+      ),
+      LONG,
+    )}
+  </Proposed>
 );

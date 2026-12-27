@@ -35,7 +35,7 @@ beforeEach(() => {
   });
   vi.stubGlobal('fetch', async (address: string, options: RequestInit = {}) => {
     if (address === '/api/session') return new Response(null, { status: 204 });
-    expect(address).toBe('/api/accounts');
+    if (address !== '/api/accounts') return problem(500, 'unexpected_error');
     return options.method === 'POST' ? answers.create(JSON.parse(String(options.body))) : answers.list();
   });
   render(
@@ -157,4 +157,36 @@ test('a list that cannot be read says so, and can be asked for again', async () 
   await waitFor(() => expect(screen.getByRole('table')).toBeDefined());
   expect(screen.getByText('Cartão de crédito')).toBeDefined();
   expect(screen.getAllByRole('cell').at(-1)?.textContent).toBe('0');
+});
+
+test('SP-015/TC-9: without movements it says so and offers the import once; with movements the block is gone', async () => {
+  cleanup();
+  accounts = [account('Conta à ordem CGD'), account('Poupança')];
+  const show = () =>
+    render(
+      <MemoryRouter>
+        <Shell>
+          <HomeScreen />
+        </Shell>
+      </MemoryRouter>,
+    );
+  show();
+  await screen.findByText('Ainda não há movimentos.');
+  expect(
+    screen.getByText('Importe o extrato que descarregou do seu banco para ver para onde vai o dinheiro.'),
+  ).toBeDefined();
+  expect(screen.getAllByRole('rowheader')).toHaveLength(2);
+  const actions = within(screen.getByRole('main')).getAllByRole('link');
+  expect(actions.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+    ['Importar ficheiro', '/importar'],
+  ]);
+  // The tiles say nothing to a screen reader.
+  expect(document.querySelector('.empty .azulejo')?.getAttribute('aria-hidden')).toBe('true');
+
+  cleanup();
+  accounts = [account('Conta à ordem CGD', { transaction_count: 1 })];
+  show();
+  // What the movements answer does not matter here: the block is not there.
+  await screen.findByRole('heading', { level: 1, name: messages.transactions.title });
+  expect(screen.queryByText('Ainda não há movimentos.')).toBeNull();
 });

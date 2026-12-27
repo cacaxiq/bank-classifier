@@ -4,7 +4,7 @@ title: Rule proposal dialog, preview block and held-back message
 spec: SP-006
 story: S-003
 owner: dev-frontend
-status: pending         # pending | in-progress | in-review | in-qa | done | blocked
+status: done
 depends_on: [T-052]
 date: 2026-12-27
 ---
@@ -38,3 +38,33 @@ S-003/AC-2, AC-5, AC-8, AC-9, AC-10 (as seen); SP-006/TC-3 (rule), TC-4 (as seen
 
 ## Delivery notes
 <!-- filled in by the dev: what was done, files, how to run the tests, open items -->
+
+### Done
+
+- `web/src/screens/rules/`: `RuleDialog`, `RulePreviewBlock`, `RuleCreatedMessage`. `ChoiceField` in `Field.tsx`, `FilledText` for texts with `<bdi>`. The numbers are asked for 250 ms after typing stops; late answers are dropped. The buttons of every `Dialog` stay in reach when it is taller than the window.
+- `api/client.ts`: `correctCategory`, `previewRule`, `createRule`. Block `rules` in the catalogue. Gallery: five views of the dialog, two of the message.
+
+### Tests
+
+- `RuleDialog.test.tsx`: 15. Seen to fail with a fault put in: late answer kept, Enter held. Gallery: axe on each view, the dialog by keyboard. Results of the whole suite in T-054.
+
+### Not verified
+- Firefox and WebKit: not installed here, so the "three engines" are met only in Chromium.
+- A real screen reader, a real phone, and the native list of macOS.
+
+### Skipped or deviated
+- Wording added, for states the spec does not word: "Aplica-se também aos movimentos que importar depois." (no other movement matches), "Escreva pelo menos 3 caracteres para ver que movimentos mudam.", "Não foi possível ver que movimentos mudam."; the singulars of every sentence.
+- The message is of kind *warning* when something is held back, *success* otherwise.
+
+### Only the user can do
+- None.
+
+### After review and QA of cycle 05
+
+- The dialog shows "Movimento corrigido" with its description and, under the number that changes, up to five descriptions, how many of each when more than one, and "E mais N.". Two lines for each at most. "Criar regra" is always in sight, also at 320 by 568 px: the gallery test measures it.
+- A rule that changes nothing now: "Regra guardada. Vai aplicar-se aos próximos movimentos que importar."; with movements held back, "Regra guardada. Nenhum movimento mudou." and the reason. The preview uses the same words when nothing matches.
+- Held back: "Uma regra mais antiga tem sempre prioridade. Se quiser mudar esses movimentos, corrija-os um a um na lista." ("esse movimento, corrija-o na lista" for one). It takes the place of the sentence about the list of rules.
+- A text of signs only, which the API now refuses: "O texto da regra tem de ter letras ou algarismos.", beside the field, without a request.
+- **Deviates from the text of SP-006 Behavior 6 and S-003/AC-10** (the two sentences above), on the orchestrator's instruction after QA findings 1 and 4: the spec and [[flows]] need the new wording. SP-010 brings back the way to the list of rules.
+- The optional `category_id` of the preview is not sent: no dialog opens for the category it would refuse.
+- Tests first; seen to fail with the fault put back. Results in T-054.

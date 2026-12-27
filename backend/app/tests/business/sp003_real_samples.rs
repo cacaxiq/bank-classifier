@@ -1,5 +1,5 @@
 //! Optional: the private exports in `BANK_CLASSIFIER_SAMPLES_DIR`, read by
-//! the product into a temporary store (SP-003 and SP-004, "Tests").
+//! the product into a temporary store (SP-003, SP-004 and SP-006, "Tests").
 //!
 //! Nothing of a file is ever printed: a message has the position of the file
 //! in the folder, line numbers and counts. For the same reason every check is
@@ -7,13 +7,16 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
+use std::process::Stdio;
 
 use axum::http::StatusCode;
 use axum_test::multipart::{MultipartForm, Part};
 use bank_classifier::testing::read_lines;
+use bank_classifier_core::categorization::rule_text_of;
 use rusqlite::Connection;
-use serde_json::Value;
+use serde_json::{json, Value};
 
+use crate::process::{command, data_folder, RunningProcess};
 use crate::sp001_protection::Running;
 use crate::sp003_upload::new_account;
 
@@ -47,6 +50,85 @@ async fn real_samples() {
     check_together(&checking).await;
     checking.reverse();
     check_together(&checking).await;
+    teach_a_rule(&checking);
+    teach_everything(&checking);
+}
+
+/// On the real process, with every checking file: corrects one movement and
+/// creates the rule proposed. The counts told must be the counts found
+/// (S-003/AC-2 and AC-3).
+fn teach_a_rule(files: &[(usize, Vec<u8>)]) {
+    let folder = data_folder();
+    let process = RunningProcess::start(folder.path());
+    let input = json!({ "name": "Conta", "type": "checking" });
+    let (_, account) = process.send_json("POST", "/api/accounts", &input);
+    for (_, file) in files {
+        process.import(account["id"].as_str().unwrap_or_default(), file);
+    }
+    let (_, categories) = process.send_json("GET", "/api/categories", &Value::Null);
+    let category = |matches: fn(&Value) -> bool| {
+        let mut all = categories.as_array().into_iter().flatten();
+        let found = all.find(|one| matches(one));
+        found.map_or(Value::Null, |one| one["id"].clone())
+    };
+    let uncategorized = category(|one| one["kind"] == "uncategorized");
+    let chosen = category(|one| one["name"] == "Outras despesas");
+    let id = |value: &Value| value.as_str().unwrap_or_default().to_string();
+    let count_in = |query: &str| {
+        let address = format!("/api/transactions?limit=1&{query}");
+        let (_, page) = process.send_json("GET", &address, &Value::Null);
+        page["total_count"].as_u64().unwrap_or(u64::MAX)
+    };
+    let without_category = format!("category_id={}", id(&uncategorized));
+    let (total, before) = (count_in(""), count_in(&without_category));
+
+    // The description that repeats most, whatever its numbers.
+    let mut alike: HashMap<String, (usize, String)> = HashMap::new();
+    for offset in (0..before).step_by(200) {
+        let address = format!("/api/transactions?limit=200&offset={offset}&{without_category}");
+        let (_, page) = process.send_json("GET", &address, &Value::Null);
+        for item in page["items"].as_array().into_iter().flatten() {
+            let text = id(&item["description"]).to_lowercase();
+            let name = text.replace(|one: char| one.is_ascii_digit(), "");
+            let entry = alike.entry(name).or_insert((0, id(&item["id"])));
+            entry.0 += 1;
+        }
+    }
+    let Some((repeated, corrected)) = alike.into_values().max() else {
+        println!("nothing is uncategorized");
+        return;
+    };
+    let address = format!("/api/transactions/{corrected}/category");
+    let input = json!({ "category_id": chosen });
+    let (status, correction) = process.send_json("PUT", &address, &input);
+    assert!(status == 200, "the correction is refused: {status}");
+    let proposal = &correction["rule_proposal"];
+    let count = |value: &Value| value.as_u64().unwrap_or(u64::MAX);
+    let matching = count(&proposal["preview"]["match_count"]);
+    let applies = count(&proposal["preview"]["applies_count"]);
+    let rule = json!({
+        "text": proposal["text"], "direction": proposal["direction"], "category_id": chosen
+    });
+    let (status, outcome) = process.send_json("POST", "/api/rules", &rule);
+    assert!(status == 201, "the rule is refused: {status}");
+    let changed = count(&outcome["changed_count"]);
+    let after = count_in(&without_category);
+    let held_back: u64 = outcome["held_back"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|one| count(&one["transaction_count"]))
+        .sum();
+    assert!(changed == applies && matching == applies + held_back);
+    assert!(
+        after == before - 1 - changed,
+        "{before}, {changed}, {after}"
+    );
+    println!(
+        "{} files, {total} movements: of {repeated} alike 1 corrected, {matching} others matched, \
+         {changed} changed, {held_back} held back; uncategorized {before} before, {after} after",
+        files.len()
+    );
 }
 
 /// All the files of one checking account, in this order: each movement is
@@ -90,6 +172,98 @@ async fn check_together(files: &[(usize, Vec<u8>)]) {
     println!(
         "{} files together: {added} added, {skipped} skipped, {different} different movements",
         files.len()
+    );
+}
+
+/// On the real process, with every checking file: corrects movements until all
+/// have a category, each time one whose proposed text is that of the most
+/// others, and accepts every rule as it is proposed. How good the proposals
+/// are, in counts.
+fn teach_everything(files: &[(usize, Vec<u8>)]) {
+    let folder = data_folder();
+    // Nobody reads its log here, and one that fills would stop the process.
+    let mut quiet = command(folder.path());
+    quiet.stdout(Stdio::null());
+    let process = RunningProcess::spawn(quiet, folder.path());
+    let account = process.new_account("Conta");
+    for (_, file) in files {
+        process.import(&account, file);
+    }
+    let get = |address: &str| process.send_json("GET", address, &Value::Null).1;
+    let categories = get("/api/categories");
+    let category = |matches: fn(&Value) -> bool| {
+        let mut all = categories.as_array().into_iter().flatten();
+        let found = all.find(|one| matches(one));
+        found.and_then(|one| one["id"].as_str()).unwrap_or_default()
+    };
+    let uncategorized = category(|one| one["kind"] == "uncategorized");
+    let chosen = category(|one| one["name"] == "Outras despesas");
+    let left = || {
+        let mut found = Vec::new();
+        loop {
+            let address = format!(
+                "/api/transactions?limit=200&offset={}&category_id={uncategorized}",
+                found.len()
+            );
+            let page = get(&address);
+            let items = page["items"].as_array().cloned().unwrap_or_default();
+            if items.is_empty() {
+                return found;
+            }
+            found.extend(items);
+        }
+    };
+    let total = get("/api/transactions?limit=1")["total_count"]
+        .as_u64()
+        .unwrap_or(0) as usize;
+
+    let (mut corrections, mut catching, mut refused) = (0, 0, 0);
+    let mut reached = Vec::new();
+    loop {
+        let remaining = left();
+        for percent in [25, 10, 0] {
+            let is_new = !reached.iter().any(|(known, _)| *known == percent);
+            if is_new && remaining.len() * 100 <= total * percent {
+                reached.push((percent, corrections));
+            }
+        }
+        if remaining.is_empty() {
+            break;
+        }
+        let texts: Vec<_> = remaining
+            .iter()
+            .map(|item| {
+                let description = item["description"].as_str().unwrap_or_default();
+                (rule_text_of(description), item["direction"].to_string())
+            })
+            .collect();
+        let alike = |text| texts.iter().filter(|other| *other == text).count();
+        // The first in the list, of those with as many.
+        let next = (0..texts.len())
+            .rev()
+            .max_by_key(|index| alike(&texts[*index]));
+        let id = next.and_then(|index| remaining[index]["id"].as_str());
+        let address = format!("/api/transactions/{}/category", id.unwrap_or_default());
+        let input = json!({ "category_id": chosen });
+        let (status, correction) = process.send_json("PUT", &address, &input);
+        assert!(status == 200, "the correction is refused: {status}");
+        corrections += 1;
+        let proposal = &correction["rule_proposal"];
+        let rule = json!({
+            "text": proposal["text"], "direction": proposal["direction"], "category_id": chosen
+        });
+        let (status, outcome) = process.send_json("POST", "/api/rules", &rule);
+        if status == 201 {
+            catching += usize::from(outcome["changed_count"] != 0);
+            let agrees = outcome["changed_count"] == proposal["preview"]["applies_count"];
+            assert!(agrees, "the preview and the rule differ");
+        } else {
+            refused += 1;
+        }
+    }
+    println!(
+        "{total} movements, corrections to have 25%, 10% and 0% left: {reached:?}; {catching} \
+         rules caught more than the movement corrected, {refused} proposals were refused"
     );
 }
 

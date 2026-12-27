@@ -33,21 +33,12 @@ impl Private {
         let mut command = command(folder.path());
         command.env("TMPDIR", temporary.path());
         let process = RunningProcess::spawn(command, folder.path());
-        let (port, token) = (process.port, process.token());
-        let input = json!({ "name": ACCOUNT_NAME, "type": "checking" }).to_string();
-        let answer = process.send(&format!(
-            "POST /api/accounts HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\
-             Origin: http://127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\n\
-             Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{input}",
-            input.len()
-        ));
-        let (_, body) = answer.split_once("\r\n\r\n").unwrap();
-        let account: Value = serde_json::from_str(body.lines().next().unwrap()).unwrap();
+        let account = process.new_account(ACCOUNT_NAME);
         Private {
             process,
             folder,
             temporary,
-            account: account["id"].as_str().unwrap().to_string(),
+            account,
         }
     }
 

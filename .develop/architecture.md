@@ -4,7 +4,7 @@ title: Architecture — Bank Classifier
 status: approved
 date: 2026-12-26
 author: architect
-version: 9
+version: 10
 backend_variant: rust   # decided by the user on 2026-12-26 (OQ-1); section 10.1
 ---
 
@@ -27,6 +27,8 @@ Design for the MVP in [[prd]] (stories S-001 to S-008). Sections 1–7 name no t
 **Revision 8 (2026-12-27).** Answers the reports of cycle 03 and prepares SP-004. What changed: a file that is mostly money in is confirmed before it is imported ([[0016-a-file-that-is-mostly-money-in-is-confirmed]] — sections 1.1, 1.3, 3.2, 5.1, 12); duplicates are skipped from SP-004 on instead of SP-007; the header without known names, ambiguous names and rows whose columns moved ([[0014-text-encoding-and-table-found-by-content]], "Amendments" — sections 3.2, 5.1). Contexts, data model, stack and delivery did not change; no migration. Built by SP-004 and SP-005.
 
 **Revision 9 (2026-12-27).** Answers the reports of cycle 04. What changed: the summary gives the kind of each category line and the dates it covers (3.2); the difference between income and spending is called "Receitas menos despesas" everywhere (1.1); an amount has at most 9 digits before the decimals (5.1); the row number joins the read model with the next migration (4.3); a store far above the target is left for publication (7.5); the choice of another date column ([[0012-duplicates-by-count-without-the-row-balance]]). The order of the specs changed ([[plan]]). Contexts, data model, stack and delivery did not change; no migration. Built by SP-006, SP-007 and SP-015.
+
+**Revision 10 (2026-12-27).** §4.2: `cache_spill` off and no transaction statements in a migration file, both found necessary while building T-044. §5: the rule preview carries `examples` and accepts an optional `category_id`; `rule_proposal` is optional.
 
 **The three questions this document answers**
 
@@ -299,7 +301,7 @@ paths:
     post:
       operationId: previewRule
       description: What a rule with this text and direction would match, take and leave with older rules. Changes nothing. Without rule_id the candidate is the newest rule; with it, the candidate is evaluated at the age of that rule.
-      requestBody: { content: { application/json: { schema: { type: object, required: [text, direction], properties: { text: { type: string, minLength: 3, maxLength: 100 }, direction: { $ref: '#/components/schemas/RuleDirection' }, rule_id: { $ref: '#/components/schemas/Id' } } } } } }
+      requestBody: { content: { application/json: { schema: { type: object, required: [text, direction], properties: { text: { type: string, minLength: 3, maxLength: 100 }, direction: { $ref: '#/components/schemas/RuleDirection' }, category_id: { type: string, description: Optional; a rule to the uncategorized category is refused }, rule_id: { $ref: '#/components/schemas/Id' } } } } } }
       responses: { '200': { content: { application/json: { schema: { $ref: '#/components/schemas/RulePreview' } } } }, '404': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
   /rules/{ruleId}:
     patch:
@@ -432,12 +434,12 @@ components:
     TransactionPage: { type: object, required: [items, total_count, sum_cents], properties: { items: { type: array, items: { $ref: '#/components/schemas/Transaction' } }, total_count: { type: integer }, sum_cents: { type: integer } } }
     Correction:
       type: object
-      required: [transaction, rule_proposal]
+      required: [transaction]   # rule_proposal is absent when the category is "Por categorizar"
       properties:
         transaction: { $ref: '#/components/schemas/Transaction' }
         rule_proposal: { type: object, required: [text, direction, preview], properties: { text: { type: string }, direction: { $ref: '#/components/schemas/RuleDirection' }, preview: { $ref: '#/components/schemas/RulePreview' } } }
     HeldBack: { type: object, description: Matching transactions that one older rule decides, required: [rule_id, text, category_id, category_name, transaction_count], properties: { rule_id: { type: string }, text: { type: string }, category_id: { type: string }, category_name: { type: string }, transaction_count: { type: integer } } }
-    RulePreview: { type: object, description: 'Transactions set by hand are never counted; match_count = applies_count + the sum of held_back', required: [match_count, applies_count, held_back], properties: { match_count: { type: integer }, applies_count: { type: integer }, held_back: { type: array, description: Oldest rule first, items: { $ref: '#/components/schemas/HeldBack' } } } }
+    RulePreview: { type: object, description: 'Transactions set by hand are never counted; match_count = applies_count + the sum of held_back', required: [match_count, applies_count, examples, held_back], properties: { match_count: { type: integer }, applies_count: { type: integer }, examples: { type: array, maxItems: 5, description: 'Distinct descriptions that would change, the most numerous first', items: { type: object, required: [description, count], properties: { description: { type: string }, count: { type: integer } } } }, held_back: { type: array, description: Oldest rule first, items: { $ref: '#/components/schemas/HeldBack' } } } }
     CategoryInput: { type: object, required: [name, kind], properties: { name: { type: string, minLength: 1, maxLength: 60 }, kind: { enum: [income, spending, internal_transfer] }, fixed_commitment: { type: boolean, default: false } } }
     CategoryChange: { type: object, properties: { name: { type: string, minLength: 1, maxLength: 60 }, kind: { enum: [income, spending, internal_transfer] }, fixed_commitment: { type: boolean } } }
     Category:
@@ -566,6 +568,7 @@ Transaction 1─1 CategoryAssignment *─1 Category   ├ owned by Categorizatio
 - Schema changes are numbered, forward-only migration scripts applied at start-up, reviewed as plain SQL. **Before a pending migration is applied to a store that already exists, the store file is copied beside it** (`<store>.before-migration`, same folder, owner-only permissions, one generation: replaced by the next copy, removed by "delete all"). A migration that fails leaves the store as it was and the process does not start (F5). Rules of the runner, built by SP-015 before any second migration:
   - **One transaction for all that is pending**, so the store is never half updated and a repeated start copies the same original again.
   - **Foreign keys are off while migrations run, and checked before the commit.** With them on, dropping a parent table to rebuild it deletes its dependents through `ON DELETE CASCADE`, without an error; and the setting is ignored inside a transaction, so a migration file cannot protect itself. The runner turns them off before the transaction, runs `PRAGMA foreign_key_check` after each migration, refuses the update when it finds a row, and turns them on again. Consequence for who writes a migration: a `DELETE` in it cascades to nothing, so dependents are deleted explicitly; a table is rebuilt as new table, copy, drop, rename, with its indexes and the views that read it dropped before and created again.
+  - **`cache_spill` is off while migrations run**, and a migration file holds no `BEGIN`, `COMMIT` or `ROLLBACK`; a test refuses one that does. With the cache allowed to spill, an update that was undone could leave copies of data in free pages of the file (measured in T-044, cycle 05). A `COMMIT` inside a file would end the single transaction early.
   - **A store with a migration this program does not know is refused** (`store_newer_than_program`), untouched.
   - Every migration comes with a test that applies it to a store holding accounts, imports, transactions and assignments, and compares the rows of every table and the sum of the amounts before and after.
   - The log says which migration failed and the code of the failure behind it.

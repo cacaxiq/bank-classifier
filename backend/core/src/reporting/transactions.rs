@@ -101,6 +101,22 @@ impl ListTransactions<'_> {
     }
 }
 
+/// One transaction of the current owner, as it is listed.
+pub struct GetTransaction<'a> {
+    pub transactions: &'a dyn CategorizedTransactionReader,
+    pub current_owner: &'a dyn CurrentOwner,
+}
+
+impl GetTransaction<'_> {
+    pub fn run(
+        &self,
+        transaction_id: &str,
+    ) -> Result<Option<CategorizedTransaction>, StoreFailure> {
+        let owner = self.current_owner.current_owner();
+        self.transactions.find(&owner, transaction_id)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -8,13 +8,20 @@ const MARKS: Record<Kind, string> = {
   uncategorized: 'M6 1A5 5 0 1 1 6 11A5 5 0 1 1 6 1Z',
 };
 
+/** The mark alone, for a place whose text is not ours to draw: a select. */
+export function CategoryMark({ kind }: { kind: Kind }) {
+  return (
+    <svg className="category__mark" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
+      <path d={MARKS[kind]} strokeDasharray={kind === 'uncategorized' ? '2 2' : undefined} />
+    </svg>
+  );
+}
+
 /** The name of a category with the mark of its kind. */
 export function Category({ name, kind }: { name: string; kind: Kind }) {
   return (
     <span className={`category category--${kind}`}>
-      <svg className="category__mark" viewBox="0 0 12 12" aria-hidden="true" focusable="false">
-        <path d={MARKS[kind]} strokeDasharray={kind === 'uncategorized' ? '2 2' : undefined} />
-      </svg>
+      <CategoryMark kind={kind} />
       <span>{name}</span>
     </span>
   );

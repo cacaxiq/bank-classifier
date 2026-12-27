@@ -69,6 +69,14 @@ impl Running {
             .await
     }
 
+    /// Sends a changed value as the interface does.
+    pub async fn put(&self, path: &str, body: &Value) -> TestResponse {
+        self.with_token(Method::PUT, path)
+            .add_header(ORIGIN, self.origin())
+            .json(body)
+            .await
+    }
+
     /// Sends a form as the interface does.
     pub async fn post_form(&self, path: &str, form: MultipartForm) -> TestResponse {
         self.with_token(Method::POST, path)

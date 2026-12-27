@@ -1,10 +1,11 @@
 //! Which rule decides the category of a transaction (ADR 0011).
 
+use super::assignment::{AssignmentSource, CategoryAssignment, TransactionText};
 use super::rule::{Rule, RuleDirection};
 use crate::shared::{normalize, Direction};
 
 impl RuleDirection {
-    fn fits(self, direction: Direction) -> bool {
+    pub fn fits(self, direction: Direction) -> bool {
         match self {
             RuleDirection::Both => true,
             RuleDirection::In => direction == Direction::In,
@@ -39,6 +40,26 @@ impl RuleMatcher {
                 rule.direction.fits(direction) && normalized_description.contains(text)
             })
             .map(|(_, rule)| rule)
+    }
+
+    /// What the rules give a transaction: the category of the one that decides
+    /// or, without one, the uncategorized category.
+    pub fn assign(&self, transaction: &TransactionText, uncategorized: &str) -> CategoryAssignment {
+        let deciding = self.deciding(&transaction.normalized_description, transaction.direction);
+        let (category_id, source) = match deciding {
+            Some(rule) => (
+                rule.category_id.clone(),
+                AssignmentSource::Rule {
+                    rule_id: rule.id.clone(),
+                },
+            ),
+            None => (uncategorized.to_string(), AssignmentSource::Default),
+        };
+        CategoryAssignment {
+            transaction_id: transaction.transaction_id.clone(),
+            category_id,
+            source,
+        }
     }
 }
 

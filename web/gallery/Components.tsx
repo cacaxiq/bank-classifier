@@ -6,7 +6,7 @@ import { Button, ButtonLink, IconButton } from '../src/components/Button';
 import { Category } from '../src/components/Category';
 import { CategoryTotals } from '../src/components/CategoryTotals';
 import { ConfirmDialog, Dialog } from '../src/components/Dialog';
-import { CheckboxField, FileField, SelectField, TextField } from '../src/components/Field';
+import { CheckboxField, ChoiceField, FileField, SelectField, TextField } from '../src/components/Field';
 import { Figures } from '../src/components/Figures';
 import { Message } from '../src/components/Message';
 import { Pages } from '../src/components/Pages';
@@ -38,6 +38,16 @@ function ChosenFile({
   return <FileField {...field} file={chosen} onChoose={setChosen} />;
 }
 
+const DIRECTIONS = [
+  { value: 'in', label: 'Entradas' },
+  { value: 'out', label: 'Saídas' },
+  { value: 'both', label: 'Ambas' },
+] as const;
+function ChoiceSample({ label, disabled }: { label: string; disabled?: boolean }) {
+  const [value, setValue] = useState<(typeof DIRECTIONS)[number]['value']>('out');
+  return <ChoiceField label={label} options={DIRECTIONS} value={value} disabled={disabled} onChoose={setValue} />;
+}
+
 function PagesSample() {
   const [offset, setOffset] = useState(50);
   return <Pages offset={offset} limit={50} total={412} onChange={setOffset} />;
@@ -64,6 +74,17 @@ export function Components() {
         <a href="?view=transactions-empty">Movimentos: nenhum</a>
         <a href="?view=transactions-loading">Movimentos: a carregar</a>
         <a href="?view=transactions-failed">Movimentos: falha de página</a>
+        <a href="?view=transactions-corrected">Movimentos: corrigidos</a>
+        <a href="?view=transactions-not-saved">Movimentos: categoria por guardar</a>
+        <a href="?view=transactions-nothing-yet">Movimentos: regra para depois</a>
+        <a href="?view=transactions-held-back">Movimentos: regra mais antiga</a>
+        <a href="?view=transactions-filtered">Movimentos: só uma categoria</a>
+        <a href="?view=transactions-all-categorized">Movimentos: tudo com categoria</a>
+        <a href="?view=rule">Regra: proposta</a>
+        <a href="?view=rule-held-back">Regra: outra mais antiga</a>
+        <a href="?view=rule-alone">Regra: sem outros movimentos</a>
+        <a href="?view=rule-short">Regra: texto curto</a>
+        <a href="?view=rule-long">Regra: texto comprido</a>
         <a href="?theme=light">Tema claro</a>
         <a href="?theme=dark">Tema escuro</a>
       </nav>
@@ -139,6 +160,8 @@ export function Components() {
           <CheckboxField label={messages.import.columns.moneyIn.confirm} />
           <CheckboxField label="Confirmado" defaultChecked />
           <CheckboxField label="Confirmação bloqueada" disabled />
+          <ChoiceSample label="Aplica-se a" />
+          <ChoiceSample label="Escolha bloqueada" disabled />
         </div>
       </Panel>
 
@@ -269,11 +292,8 @@ export function Components() {
             </>
           }
         >
-          <TextField
-            label="Aplicar esta categoria a todos os movimentos cuja descrição contém"
-            defaultValue="GINASIO INVENTADO"
-          />
-          <Message kind="info">Esta regra corresponde a 11 outros movimentos existentes.</Message>
+          <TextField label="Texto da regra" defaultValue="GINASIO INVENTADO" />
+          <Message kind="info">Veja a proposta completa em «Regra: proposta».</Message>
         </Dialog>
       )}
     </main>

@@ -52,6 +52,7 @@ pub enum ProblemCode {
     MappingInvalid,
     NoReadableRows,
     MoneyInUnconfirmed,
+    RuleTextTooShort,
     UnexpectedError,
 }
 
@@ -250,6 +251,7 @@ pub fn router(guard: Guard, application: Application, extra: Router) -> Router {
         .merge(importing::http::routes())
         .merge(importing::imports_http::routes())
         .merge(categorization::http::routes())
+        .merge(categorization::rules_http::routes())
         .merge(reporting::http::routes())
         .with_state(application)
         .merge(extra)

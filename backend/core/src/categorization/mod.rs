@@ -2,18 +2,27 @@
 
 mod assignment;
 mod category;
+mod correction;
 mod matching;
+mod reevaluation;
 mod rule;
+mod rule_text;
 mod starting_data;
 mod use_cases;
 
 pub use assignment::{
-    AssignCategories, AssignmentRepository, AssignmentSource, CategoryAssignment,
-    TransactionLookup, TransactionText,
+    AssignCategories, AssignedTransaction, AssignmentRepository, AssignmentSource,
+    CategoryAssignment, TransactionLookup, TransactionText,
 };
 pub use category::{Category, CategoryKind, CategorySummary};
+pub use correction::{
+    CorrectCategory, CorrectCategoryError, CreateRule, HeldBack, NewRule, PreviewRule, RuleOutcome,
+    RulePreview, RuleProposal, RuleRefused,
+};
 pub use matching::RuleMatcher;
+pub use reevaluation::Example;
 pub use rule::{Rule, RuleDirection, RuleOrigin};
+pub use rule_text::{rule_text_of, RuleText, RuleTextInvalid};
 pub use starting_data::{
     StartingCategory, StartingData, StartingDataFlaw, StartingDataSource, StartingRule,
 };

@@ -19,6 +19,14 @@ export type TransactionPage = Schemas['TransactionPage'];
 export type Summary = Schemas['Summary'];
 export type Category = Schemas['Category'];
 export type CategoryTotal = Schemas['CategoryTotal'];
+export type Correction = Schemas['Correction'];
+export type RuleProposal = Schemas['RuleProposal'];
+export type RulePreview = Schemas['RulePreview'];
+export type RulePreviewInput = Schemas['RulePreviewInput'];
+export type RuleInput = Schemas['RuleInput'];
+export type RuleOutcome = Schemas['RuleOutcome'];
+export type RuleDirection = Schemas['RuleDirection'];
+export type HeldBack = Schemas['HeldBack'];
 /** A statement file and the account it belongs to. */
 export type Statement = { accountId: string; file: File };
 
@@ -43,16 +51,22 @@ async function send(path: string, options: RequestInit = {}): Promise<Response> 
 }
 
 /** The values of an address are only identifiers, months, fixed words and numbers. */
-const get = (path: PathWith<'get'>, query: Readonly<Record<string, number>> = {}) => {
-  const values = Object.entries(query).map(([name, value]) => `${name}=${value}`);
+const get = (path: PathWith<'get'>, query: Readonly<Record<string, number | string | undefined>> = {}) => {
+  const values = Object.entries(query).flatMap(([name, value]) =>
+    value === undefined ? [] : [`${name}=${encodeURIComponent(value)}`],
+  );
   return send(values.length > 0 ? `${path}?${values.join('&')}` : path);
 };
-const post = (path: PathWith<'post'>, body: unknown) =>
+const sendJson = (method: 'POST' | 'PUT', path: string, body: unknown) =>
   send(path, {
-    method: 'POST',
+    method,
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
+const post = (path: PathWith<'post'>, body: unknown) => sendJson('POST', path, body);
+/** `{name}` in the path is the identifier given. */
+const put = (path: PathWith<'put'>, id: string, body: unknown) =>
+  sendJson('PUT', path.replace(/\{\w+\}/, encodeURIComponent(id)), body);
 /** The browser writes the content type, with the boundary of the parts. */
 const upload = (
   path: PathWith<'post'>,
@@ -157,9 +171,19 @@ export async function importStatement(
 /** The categories, with the kind of each one. */
 export const listCategories = () => result<Category[]>(get('/categories'));
 
-/** One page of the movements, newest first. */
-export const listTransactions = (page: { limit: number; offset: number }) =>
+/** One page of the movements, newest first: all, or those of a category. */
+export const listTransactions = (page: { limit: number; offset: number; category_id?: string }) =>
   result<TransactionPage>(get('/transactions', page));
+
+/** The category chosen by hand. Answers with the rule to offer. */
+export const correctCategory = (transactionId: string, categoryId: string) =>
+  result<Correction>(put('/transactions/{transactionId}/category', transactionId, { category_id: categoryId }));
+
+/** What a new rule would change, and what older rules would keep. Stores nothing. */
+export const previewRule = (input: RulePreviewInput) => result<RulePreview>(post('/rules/preview', input));
+
+/** Creates the rule and applies it to what was not set by hand. */
+export const createRule = (input: RuleInput) => result<RuleOutcome>(post('/rules', input));
 
 /** The totals of everything imported. */
 export const getSummary = () => result<Summary>(get('/reports/summary'));

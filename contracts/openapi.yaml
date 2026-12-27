@@ -176,6 +176,52 @@ paths:
           $ref: '#/components/responses/ProblemResponse'
         '422':
           $ref: '#/components/responses/ProblemResponse'
+  /rules:
+    post:
+      tags:
+      - categorization
+      summary: Creates a rule, the newest, and applies it to what was not set by hand
+      operationId: createRule
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RuleInput'
+        required: true
+      responses:
+        '201':
+          description: The rule, and what it changed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuleOutcome'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '422':
+          $ref: '#/components/responses/ProblemResponse'
+  /rules/preview:
+    post:
+      tags:
+      - categorization
+      summary: What a new rule would match, take and leave with older rules. Changes nothing
+      operationId: previewRule
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RulePreviewInput'
+        required: true
+      responses:
+        '200':
+          description: The counts
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RulePreview'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '422':
+          $ref: '#/components/responses/ProblemResponse'
   /session:
     get:
       tags:
@@ -259,6 +305,38 @@ paths:
               schema:
                 $ref: '#/components/schemas/TransactionPage'
         '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '422':
+          $ref: '#/components/responses/ProblemResponse'
+  /transactions/{transactionId}/category:
+    put:
+      tags:
+      - categorization
+      summary: Sets the category of a transaction by hand and proposes a rule
+      operationId: correctCategory
+      parameters:
+      - name: transactionId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CorrectionInput'
+        required: true
+      responses:
+        '200':
+          description: The transaction, and the rule to offer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Correction'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
           $ref: '#/components/responses/ProblemResponse'
         '422':
           $ref: '#/components/responses/ProblemResponse'
@@ -363,6 +441,7 @@ components:
       required:
       - category_id
       - category_name
+      - category_kind
       - total_cents
       - share_basis_points
       - transaction_count
@@ -370,6 +449,8 @@ components:
       properties:
         category_id:
           type: string
+        category_kind:
+          $ref: '#/components/schemas/CategoryKind'
         category_name:
           type: string
         fixed_commitment:
@@ -423,6 +504,24 @@ components:
           type: boolean
           description: Positive amounts in the file are money out. Only `false` is accepted.
       additionalProperties: false
+    Correction:
+      type: object
+      description: The transaction as it is now, set by hand, and the rule to offer.
+      required:
+      - transaction
+      properties:
+        rule_proposal:
+          $ref: '#/components/schemas/RuleProposal'
+          description: Absent when the category chosen is the uncategorized one.
+        transaction:
+          $ref: '#/components/schemas/Transaction'
+    CorrectionInput:
+      type: object
+      required:
+      - category_id
+      properties:
+        category_id:
+          type: string
     CountedAs:
       type: string
       description: |-
@@ -454,6 +553,29 @@ components:
       type: string
       enum:
       - ok
+    HeldBack:
+      type: object
+      description: Matching transactions that one older rule decides.
+      required:
+      - rule_id
+      - text
+      - category_id
+      - category_name
+      - transaction_count
+      properties:
+        category_id:
+          type: string
+        category_name:
+          type: string
+        rule_id:
+          type: string
+          description: The older rule.
+        text:
+          type: string
+        transaction_count:
+          type: integer
+          format: int32
+          minimum: 0
     Import:
       type: object
       required:
@@ -649,6 +771,7 @@ components:
       - mapping_invalid
       - no_readable_rows
       - money_in_unconfirmed
+      - rule_text_too_short
       - unexpected_error
     RejectReason:
       type: string
@@ -676,6 +799,173 @@ components:
           format: int32
           description: Line number in the file.
           minimum: 0
+    Rule:
+      type: object
+      required:
+      - id
+      - text
+      - direction
+      - category_id
+      - category_name
+      - origin
+      - sequence
+      - decided_count
+      properties:
+        category_id:
+          type: string
+        category_name:
+          type: string
+        decided_count:
+          type: integer
+          format: int32
+          description: Transactions whose category comes from this rule.
+          minimum: 0
+        direction:
+          $ref: '#/components/schemas/RuleDirection'
+        id:
+          type: string
+        origin:
+          $ref: '#/components/schemas/RuleOrigin'
+        sequence:
+          type: integer
+          format: int32
+          description: 'The age: the lowest is the oldest, and the oldest rule wins.'
+          minimum: 1
+        text:
+          type: string
+    RuleDirection:
+      type: string
+      description: 'The transactions a rule looks at: money in, money out or both.'
+      enum:
+      - in
+      - out
+      - both
+    RuleExample:
+      type: object
+      description: A description a rule would take.
+      required:
+      - description
+      - count
+      properties:
+        count:
+          type: integer
+          format: int32
+          description: Transactions with exactly this description.
+          minimum: 1
+        description:
+          type: string
+    RuleInput:
+      type: object
+      required:
+      - text
+      - direction
+      - category_id
+      properties:
+        category_id:
+          type: string
+          description: Not the uncategorized one.
+        direction:
+          $ref: '#/components/schemas/RuleDirection'
+        text:
+          type: string
+          description: |-
+            Looked for in the descriptions, whatever the case and the accents.
+            Without the spaces around it.
+          maxLength: 100
+          minLength: 3
+    RuleOrigin:
+      type: string
+      description: Delivered with the product, or made by the person.
+      enum:
+      - starting
+      - own
+    RuleOutcome:
+      type: object
+      required:
+      - rule
+      - changed_count
+      - held_back
+      properties:
+        changed_count:
+          type: integer
+          format: int32
+          description: Transactions whose category changed.
+          minimum: 0
+        held_back:
+          type: array
+          items:
+            $ref: '#/components/schemas/HeldBack'
+          description: The oldest rule first; empty when nothing is held back.
+        rule:
+          $ref: '#/components/schemas/Rule'
+    RulePreview:
+      type: object
+      description: |-
+        What a new rule would do. Transactions set by hand are never counted;
+        `match_count` is `applies_count` plus the counts of `held_back`.
+      required:
+      - match_count
+      - applies_count
+      - held_back
+      - examples
+      properties:
+        applies_count:
+          type: integer
+          format: int32
+          description: Those that no older rule matches.
+          minimum: 0
+        examples:
+          type: array
+          items:
+            $ref: '#/components/schemas/RuleExample'
+          description: |-
+            The different descriptions counted in `applies_count`, the most
+            numerous first and then in alphabetical order; empty when it is 0.
+          maxItems: 5
+        held_back:
+          type: array
+          items:
+            $ref: '#/components/schemas/HeldBack'
+          description: The oldest rule first.
+        match_count:
+          type: integer
+          format: int32
+          minimum: 0
+    RulePreviewInput:
+      type: object
+      required:
+      - text
+      - direction
+      properties:
+        category_id:
+          type: string
+          description: |-
+            The category of the rule, when it is known. One that no rule can give
+            is refused as when creating the rule; it changes nothing else.
+        direction:
+          $ref: '#/components/schemas/RuleDirection'
+        text:
+          type: string
+          maxLength: 100
+          minLength: 3
+    RuleProposal:
+      type: object
+      required:
+      - text
+      - direction
+      - preview
+      properties:
+        direction:
+          $ref: '#/components/schemas/RuleDirection'
+          description: The one of the transaction.
+        preview:
+          $ref: '#/components/schemas/RulePreview'
+          description: All zeros when the text is too short for a rule.
+        text:
+          type: string
+          description: |-
+            The part of the description that names the place, at most 100
+            characters. It can have fewer than the 3 a rule needs.
     StatementUpload:
       type: object
       required:
@@ -718,6 +1008,12 @@ components:
           type: integer
           format: int64
           description: Income minus spending.
+        first_movement_date:
+          type: string
+          format: date
+          description: |-
+            Of the oldest transaction in scope, internal transfers included; absent
+            when there is none.
         fixed_commitments_cents:
           type: integer
           format: int64
@@ -738,6 +1034,12 @@ components:
           format: int64
         internal_transfers:
           $ref: '#/components/schemas/MovementTotals'
+        last_movement_date:
+          type: string
+          format: date
+          description: |-
+            Of the newest transaction in scope, internal transfers included; absent
+            when there is none.
         other_spending_cents:
           type: integer
           format: int64

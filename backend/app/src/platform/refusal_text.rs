@@ -1,0 +1,235 @@
+//! What the terminal says when the product does not start (SP-015, Behavior
+//! 3): what happened, whether anything was changed, and what to do.
+//!
+//! The one place for these texts. They hold nothing of the store, no message
+//! of a library and no token but the one of the instance already running.
+
+use std::path::Path;
+
+use super::logging::Cause;
+use super::settings::Settings;
+use super::{files, session};
+
+/// The text for the cause of a refused start. `settings` are those of the
+/// start, or none when they are what was refused.
+pub fn refusal_text(cause: Cause, settings: Option<&Settings>) -> String {
+    let data_dir = settings.map(|settings| settings.data_dir.as_path());
+    let with_folder = |text: &str| match data_dir {
+        Some(folder) => format!("{text}\nPasta de dados: {}\n", folder.display()),
+        None => format!("{text}\n"),
+    };
+    let alone = |text: &str| format!("{text}\n");
+    // Without a `_`: a new cause does not compile before somebody decides.
+    match cause {
+        Cause::StoreUnavailable | Cause::StoreFailed | Cause::StoreConstraintFailed => with_folder(
+            "O Classificador Bancário não conseguiu abrir os seus dados. O ficheiro pode estar \
+             danificado ou a ser usado por outro programa, ou o disco pode estar cheio. O \
+             ficheiro não foi apagado. Feche os outros programas, confirme que há espaço no \
+             disco e tente de novo. Se continuar, guarde uma cópia do ficheiro \
+             bank-classifier.sqlite e substitua-o por uma cópia de segurança sua.",
+        ),
+        Cause::MigrationFailed => alone(
+            "Não foi possível atualizar os seus dados para esta versão. Ficaram como estavam \
+             antes. Volte a usar a versão anterior da aplicação e comunique o problema, com a \
+             última linha do registo mostrada acima.",
+        ),
+        Cause::MigrationCopyFailed => with_folder(
+            "Antes de atualizar os seus dados, a aplicação faz uma cópia deles, e não o \
+             conseguiu. Nada foi alterado. Confirme que há espaço no disco e que pode escrever \
+             na pasta de dados e tente de novo.",
+        ),
+        Cause::StoreNewerThanProgram => alone(
+            "Os seus dados foram gravados por uma versão mais recente da aplicação. Nada foi \
+             alterado. Use essa versão ou uma posterior.",
+        ),
+        Cause::DataFolderUnavailable | Cause::TokenFileUnavailable => with_folder(
+            "Não foi possível usar a pasta de dados. Confirme que a pasta existe, que pode \
+             escrever nela e que há espaço no disco e tente de novo.",
+        ),
+        Cause::PortUnavailable if settings.is_some_and(|settings| settings.port.is_some()) => {
+            alone(
+                "A porta definida em BANK_CLASSIFIER_PORT está a ser usada por outro programa. \
+                 Retire essa definição, para que seja escolhida uma porta livre, ou indique \
+                 outra.",
+            )
+        }
+        Cause::PortUnavailable => {
+            alone("Não foi possível obter uma porta livre neste computador. Tente de novo.")
+        }
+        Cause::ListenAddressNotLoopback => alone(
+            "A definição BANK_CLASSIFIER_ADDRESS só aceita 127.0.0.1: a aplicação só pode ser \
+             usada neste computador. Corrija-a ou retire-a.",
+        ),
+        Cause::SettingInvalid => alone(
+            "Uma definição não é válida. BANK_CLASSIFIER_PORT tem de ser um número entre 1 e \
+             65535 e BANK_CLASSIFIER_DATA_DIR um caminho completo. Corrija-as ou retire-as.",
+        ),
+        Cause::AlreadyRunning => already_running(data_dir),
+        Cause::StartingDataInvalid
+        | Cause::ServerFailed
+        // These stop a request, or nothing at all, never a start.
+        | Cause::HostNotAllowed
+        | Cause::OriginNotAllowed
+        | Cause::SessionRequired
+        | Cause::BodyTooLarge
+        | Cause::ContentTypeNotJson
+        | Cause::NotFound
+        | Cause::DataFolderReadableByOthers
+        | Cause::StoreReadableByOthers
+        | Cause::StopDeadlineReached
+        | Cause::HandlerPanicked
+        | Cause::BodyUnreadable
+        | Cause::NameTaken
+        | Cause::ValidationFailed
+        | Cause::RuleTextTooShort
+        | Cause::CategoryUnknown
+        | Cause::FileTooLarge
+        | Cause::ContentTypeNotMultipart
+        | Cause::PartMissing
+        | Cause::PartRepeated
+        | Cause::TooManyParts
+        | Cause::MappingRequired
+        | Cause::MappingInvalid
+        | Cause::FileEmpty
+        | Cause::FileIsSpreadsheet
+        | Cause::FileNotText
+        | Cause::TooManyLines
+        | Cause::TooManyFields
+        | Cause::FieldTooLong
+        | Cause::LineUnreadable
+        | Cause::TableNotFound
+        | Cause::NoDataRow
+        | Cause::ReaderPanicked
+        | Cause::NoReadableRows
+        | Cause::MoneyInUnconfirmed => alone(
+            "Não foi possível iniciar a aplicação. Tente de novo; se continuar, comunique o \
+             problema, com a última linha do registo mostrada acima.",
+        ),
+    }
+}
+
+/// What a second start says. The address is shown only when both session
+/// files are there and nobody else could have written them.
+fn already_running(data_dir: Option<&Path>) -> String {
+    const RUNNING: &str = "O Classificador Bancário já está a correr.";
+    let address = data_dir
+        .filter(|folder| matches!(files::open_to_others(folder), Ok(false)))
+        .and_then(session::running_address);
+    match address {
+        Some(address) => format!("{RUNNING} Abra este endereço no navegador:\n{address}\n"),
+        None => format!("{RUNNING}\n"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::platform::session::SessionFiles;
+    use crate::platform::settings::StatementLimits;
+    use crate::platform::token::StartupToken;
+
+    fn settings(data_dir: &Path, port: Option<u16>) -> Settings {
+        Settings {
+            port,
+            data_dir: data_dir.to_path_buf(),
+            statement_limits: StatementLimits::default(),
+        }
+    }
+
+    // SP-015/TC-7
+    #[test]
+    fn sp015_tc7_every_cause_that_stops_a_start_is_explained() {
+        let settings = settings(Path::new("/dados/da/pessoa"), None);
+        const OPEN: &str = "O Classificador Bancário não conseguiu abrir os seus dados.";
+        const FOLDER: &str = "Não foi possível usar a pasta de dados.";
+        const OTHER: &str = "Não foi possível iniciar a aplicação.";
+        for (cause, start, shows_folder) in [
+            (Cause::StoreUnavailable, OPEN, true),
+            (Cause::StoreFailed, OPEN, true),
+            (Cause::StoreConstraintFailed, OPEN, true),
+            (
+                Cause::MigrationFailed,
+                "Não foi possível atualizar os seus dados para esta versão. Ficaram como \
+                 estavam antes.",
+                false,
+            ),
+            (
+                Cause::MigrationCopyFailed,
+                "Antes de atualizar os seus dados, a aplicação faz uma cópia deles",
+                true,
+            ),
+            (
+                Cause::StoreNewerThanProgram,
+                "Os seus dados foram gravados por uma versão mais recente da aplicação. Nada \
+                 foi alterado.",
+                false,
+            ),
+            (Cause::DataFolderUnavailable, FOLDER, true),
+            (Cause::TokenFileUnavailable, FOLDER, true),
+            (
+                Cause::ListenAddressNotLoopback,
+                "A definição BANK_CLASSIFIER_ADDRESS só aceita 127.0.0.1",
+                false,
+            ),
+            (
+                Cause::SettingInvalid,
+                "Uma definição não é válida. BANK_CLASSIFIER_PORT",
+                false,
+            ),
+            (Cause::StartingDataInvalid, OTHER, false),
+            (Cause::ServerFailed, OTHER, false),
+        ] {
+            let text = refusal_text(cause, Some(&settings));
+            assert!(text.starts_with(start), "{cause:?}: {text}");
+            let folder = "\nPasta de dados: /dados/da/pessoa\n";
+            assert_eq!(text.ends_with(folder), shows_folder, "{cause:?}");
+            assert_eq!(text.contains("/dados"), shows_folder, "{cause:?}");
+            assert!(text.ends_with('\n') && !text.contains("  "), "{cause:?}");
+        }
+    }
+
+    // SP-015/TC-7
+    #[test]
+    fn sp015_tc7_a_taken_port_is_explained_by_whether_it_was_set() {
+        let folder = Path::new("/dados");
+        let of = |port| refusal_text(Cause::PortUnavailable, Some(&settings(folder, port)));
+        assert!(of(Some(4321)).starts_with("A porta definida em BANK_CLASSIFIER_PORT"));
+        assert!(of(None).starts_with("Não foi possível obter uma porta livre"));
+    }
+
+    #[test]
+    fn a_second_start_shows_the_address_of_the_running_instance() {
+        let folder = tempfile::tempdir().unwrap();
+        let text = || {
+            let settings = settings(folder.path(), None);
+            refusal_text(Cause::AlreadyRunning, Some(&settings))
+        };
+        #[cfg(unix)]
+        let set_mode = |mode| {
+            use std::os::unix::fs::PermissionsExt;
+            let permissions = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(folder.path(), permissions).unwrap();
+        };
+        #[cfg(unix)]
+        set_mode(0o700);
+        let only_the_sentence = "O Classificador Bancário já está a correr.\n";
+        assert_eq!(text(), only_the_sentence);
+
+        let token = StartupToken::generate();
+        let _files = SessionFiles::write(folder.path(), 4321, token.clone()).unwrap();
+        assert_eq!(
+            text(),
+            format!(
+                "O Classificador Bancário já está a correr. Abra este endereço no navegador:\n\
+                 http://127.0.0.1:4321/#token={}\n",
+                token.expose()
+            )
+        );
+
+        #[cfg(unix)]
+        for mode in [0o704, 0o702, 0o740, 0o720] {
+            set_mode(mode);
+            assert_eq!(text(), only_the_sentence);
+        }
+    }
+}

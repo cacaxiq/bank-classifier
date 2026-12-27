@@ -117,11 +117,11 @@ test('S-001/AC-4, AC-5, AC-6, AC-10, SP-004/TC-7: from an empty start to the tot
   await expect(list).toHaveCount(50);
   for (const [index, [day, text, amount, category]] of NAMED.entries()) {
     await expect(list.nth(index).getByRole('rowheader')).toHaveText(text);
-    await expect(list.nth(index).getByRole('cell')).toHaveText([
-      `${day}/03/2026`,
-      new RegExp(`${formatMoney(cents(amount))}$`),
-      category,
-    ]);
+    const [date, money] = [list.nth(index).getByRole('cell').nth(0), list.nth(index).getByRole('cell').nth(1)];
+    await expect(date).toHaveText(`${day}/03/2026`);
+    await expect(money).toHaveText(new RegExp(`${formatMoney(cents(amount))}$`));
+    // The category is a select, whose text is all of its options.
+    await expect(list.nth(index).getByRole('combobox').locator('option:checked')).toHaveText(category);
   }
   await inEveryLook(page, () => expect(list).toHaveCount(50));
 

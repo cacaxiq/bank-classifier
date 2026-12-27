@@ -1,7 +1,7 @@
 use thiserror::Error;
 use time::OffsetDateTime;
 
-use crate::shared::{normalize, OwnerId};
+use crate::shared::{clean_name, normalize, OwnerId};
 
 /// A bank account the person keeps in the product.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -20,7 +20,7 @@ pub enum AccountType {
     CreditCard,
 }
 
-/// The name of an account: 1 to 80 characters, without spaces around it.
+/// The name of an account: 1 to 80 characters, all of them visible.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AccountName {
     text: String,
@@ -35,16 +35,13 @@ impl AccountName {
     pub const MAX_LENGTH: usize = 80;
 
     pub fn new(text: &str) -> Result<Self, AccountNameInvalid> {
-        let text = text.trim();
-        let normalized = normalize(text);
+        let text = clean_name(text);
+        let normalized = normalize(&text);
         // Accents alone would leave nothing to compare the name by.
         if normalized.is_empty() || text.chars().count() > Self::MAX_LENGTH {
             return Err(AccountNameInvalid);
         }
-        Ok(AccountName {
-            text: text.to_string(),
-            normalized,
-        })
+        Ok(AccountName { text, normalized })
     }
 
     pub fn as_str(&self) -> &str {
@@ -83,8 +80,10 @@ mod tests {
         // Characters, not bytes.
         assert!(AccountName::new(&"ã".repeat(80)).is_ok());
         assert!(AccountName::new(&format!(" {} ", "a".repeat(80))).is_ok());
+        // Counted after the cleaning.
+        assert!(AccountName::new(&"a\u{200B}".repeat(80)).is_ok());
         let too_long = "a".repeat(81);
-        for text in ["", "   ", "\u{301}", &too_long] {
+        for text in ["", "   ", "\u{301}", "\u{200B}", &too_long] {
             assert_eq!(AccountName::new(text), Err(AccountNameInvalid), "{text:?}");
         }
     }

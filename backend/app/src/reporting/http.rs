@@ -180,6 +180,7 @@ pub struct TransactionPage {
 pub struct CategoryTotal {
     category_id: String,
     category_name: String,
+    category_kind: CategoryKind,
     /// Positive on both sides; negative only when refunds are more than the
     /// spending, or the like on the income side.
     total_cents: i64,
@@ -212,6 +213,16 @@ pub struct Summary {
     #[cfg_attr(feature = "test-support", schema(nullable = false))]
     #[serde(skip_serializing_if = "Option::is_none")]
     to: Option<Month>,
+    /// Of the oldest transaction in scope, internal transfers included; absent
+    /// when there is none.
+    #[cfg_attr(feature = "test-support", schema(format = Date, nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    first_movement_date: Option<String>,
+    /// Of the newest transaction in scope, internal transfers included; absent
+    /// when there is none.
+    #[cfg_attr(feature = "test-support", schema(format = Date, nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_movement_date: Option<String>,
     income_cents: i64,
     /// As a positive amount.
     spending_cents: i64,
@@ -371,6 +382,7 @@ impl From<reporting::CategoryTotal> for CategoryTotal {
         CategoryTotal {
             category_id: line.category_id,
             category_name: line.category_name,
+            category_kind: line.kind.into(),
             total_cents: line.total.cents(),
             share_basis_points: line.share_basis_points,
             transaction_count: line.transaction_count,
@@ -397,6 +409,8 @@ impl Summary {
         Summary {
             from,
             to,
+            first_movement_date: summary.first_movement_date.map(date_text),
+            last_movement_date: summary.last_movement_date.map(date_text),
             income_cents: summary.income.cents(),
             spending_cents: summary.spending.cents(),
             balance_cents: summary.balance.cents(),

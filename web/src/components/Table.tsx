@@ -10,8 +10,8 @@ export type Column<Row> = {
   key: string;
   header: string;
   cell: (row: Row) => ReactNode;
-  /** `end`: amounts and counts, aligned on the right. `fit`: dates. `label`: a short name. */
-  align?: 'start' | 'end' | 'fit' | 'label';
+  /** `end`: amounts and counts, aligned on the right. `fit`: dates. `label`: a short name. `control`: a field. */
+  align?: 'start' | 'end' | 'fit' | 'label' | 'control';
   /** The column that names the row, read with each of its cells. */
   rowHeader?: boolean;
   /** What the column is used for: marks the whole column. */

@@ -124,7 +124,7 @@ The focus starts in the text and goes back to the row, or to the heading of the 
 How the journeys use it:
 
 - **Import** (J1, J2): as above, "Import".
-- **Movimentos** (J1): `Figures` with *Receitas menos despesas* featured, filters, then the table; the category of a row is a select with a hidden label that names the movement.
+- **Movimentos** (J1): `Figures` with *Receitas menos despesas* featured, filters, then the table; the category of a row is a select with a hidden label that names the movement. With its list closed, a letter or an arrow does not save: it waits for Enter or for leaving the field, and says "Prima Enter para guardar". When the corrected row leaves the list, the first Tab from the heading goes to the next movement.
 - **Rule proposal** (J1): `Dialog` with a text field, a choice, and the preview as a message that announces its changes; the focus starts in the text field.
 - **Relatório, Evolução** (J4): `Figures`, then a chart and its table in one `Panel`. The charts are designed in T-031.
 - **Categorias, Regras, Contas, Histórico** (J5, J6): a table with its actions, one main action above, `ConfirmDialog` to delete.

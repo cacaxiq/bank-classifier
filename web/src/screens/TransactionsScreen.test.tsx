@@ -1,13 +1,15 @@
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, Route, Routes } from 'react-router';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 import {
   importStatement,
   type Account,
   type Category,
   type CategoryTotal,
+  type Correction,
   type ImportResult,
+  type RuleOutcome,
   type Summary,
   type Transaction,
 } from '../api/client';
@@ -26,7 +28,11 @@ let summary: Summary;
 type Answer = Response | Promise<Response>;
 const answers = {
   accounts: vi.fn<() => Answer>(),
-  page: vi.fn<(limit: number, offset: number) => Answer>(),
+  page: vi.fn<(limit: number, offset: number, categoryId: string | null) => Answer>(),
+  preview: vi.fn<(body: unknown) => Answer>(),
+  correct: vi.fn<(id: string, categoryId: string) => Answer>(),
+  create: vi.fn<(body: unknown) => Answer>(),
+  categories: vi.fn<() => Answer>(),
   summary: vi.fn<() => Answer>(),
 };
 
@@ -75,13 +81,60 @@ const movement = (id: number, cents: number, category: string, description = `MO
 const line = (name: string, cents: number, share: number): CategoryTotal => ({
   category_id: name,
   category_name: name,
+  category_kind: CATEGORIES.find((category) => category.name === name)!.kind,
   total_cents: cents,
   share_basis_points: share,
   transaction_count: 1,
   fixed_commitment: false,
 });
+/** The dates come from the application, not from the rows. */
+const dated = () => {
+  const dates = movements.map(({ movement_date }) => movement_date).sort();
+  return dates.length > 0 ? { first_movement_date: dates[0], last_movement_date: dates.at(-1) } : {};
+};
+/** The category stored, by hand, as the application does. */
+const store = (id: string, categoryId: string): Correction => {
+  const category = CATEGORIES.find((one) => one.id === categoryId)!;
+  movements = movements.map((item) =>
+    item.id === id
+      ? { ...item, category_id: category.id, category_name: category.name, category_kind: category.kind, source: 'manual' }
+      : item,
+  );
+  const transaction = movements.find((item) => item.id === id)!;
+  return {
+    transaction,
+    rule_proposal: {
+      text: transaction.description,
+      direction: transaction.direction,
+      preview: { match_count: 2, applies_count: 2, held_back: [], examples: [] },
+    },
+  };
+};
+const outcome = (changed_count: number): RuleOutcome => ({
+  rule: {
+    id: `regra-${changed_count}`,
+    text: 'MOVIMENTO',
+    direction: 'out',
+    category_id: 'Supermercado',
+    category_name: 'Supermercado',
+    origin: 'own',
+    sequence: 40,
+    decided_count: changed_count,
+  },
+  changed_count,
+  held_back: [],
+});
 const none = { transaction_count: 0, in_cents: 0, out_cents: 0 };
 
+beforeAll(() => {
+  // jsdom has no modal dialogs, and does not give the focus back.
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+    this.removeAttribute('open');
+  };
+});
 beforeEach(() => {
   accounts = [account(4)];
   movements = [
@@ -103,27 +156,48 @@ beforeEach(() => {
     top_spending_groups: [],
   };
   answers.accounts.mockReset().mockImplementation(() => json(200, accounts));
-  answers.summary.mockReset().mockImplementation(() => json(200, summary));
-  answers.page.mockReset().mockImplementation((limit, offset) =>
-    json(200, {
-      items: movements.slice(offset, offset + limit),
-      total_count: movements.length,
-      sum_cents: movements.reduce((sum, { amount_cents }) => sum + amount_cents, 0),
-    }),
+  answers.summary.mockReset().mockImplementation(() => json(200, { ...summary, ...dated() }));
+  answers.page.mockReset().mockImplementation((limit, offset, categoryId) => {
+    const found = movements.filter(({ category_id }) => categoryId === null || category_id === categoryId);
+    return json(200, {
+      items: found.slice(offset, offset + limit),
+      total_count: found.length,
+      sum_cents: found.reduce((sum, { amount_cents }) => sum + amount_cents, 0),
+    });
+  });
+  answers.categories.mockReset().mockImplementation(() => json(200, CATEGORIES));
+  answers.correct.mockReset().mockImplementation((id, categoryId) => json(200, store(id, categoryId)));
+  answers.preview.mockReset().mockImplementation(() =>
+    json(200, { match_count: 1, applies_count: 0, held_back: [], examples: [] }),
   );
+  answers.create.mockReset().mockImplementation(() => json(201, outcome(2)));
   vi.stubGlobal('fetch', async (address: string, options: RequestInit = {}) => {
     const { pathname, searchParams } = new URL(address, 'http://127.0.0.1');
+    const corrected = /^\/api\/transactions\/(.+)\/category$/.exec(pathname);
+    if (corrected) {
+      expect(options.method).toBe('PUT');
+      const body = JSON.parse(String(options.body)) as { category_id: string };
+      return answers.correct(decodeURIComponent(corrected[1]!), body.category_id);
+    }
     switch (pathname) {
       case '/api/session':
         return new Response(null, { status: 204 });
       case '/api/accounts':
         return answers.accounts();
       case '/api/categories':
-        return json(200, CATEGORIES);
+        return answers.categories();
       case '/api/reports/summary':
         return answers.summary();
       case '/api/transactions':
-        return answers.page(Number(searchParams.get('limit')), Number(searchParams.get('offset')));
+        return answers.page(
+          Number(searchParams.get('limit')),
+          Number(searchParams.get('offset')),
+          searchParams.get('category_id'),
+        );
+      case '/api/rules/preview':
+        return answers.preview(JSON.parse(String(options.body)));
+      case '/api/rules':
+        return answers.create(JSON.parse(String(options.body)));
       case '/api/imports':
         expect(options.method).toBe('POST');
         return json(201, {} as ImportResult);
@@ -158,8 +232,13 @@ const rowsOf = async (name: string) =>
   (await table(name))
     .getAllByRole('row')
     .slice(1)
-    .map((row) => [...row.children].map(({ textContent }) => textContent));
+    .map((row) =>
+      [...row.children].map((cell) => cell.querySelector('select')?.selectedOptions[0]?.textContent ?? cell.textContent),
+    );
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
+const select = (description: string) =>
+  screen.getByRole<HTMLSelectElement>('combobox', { name: `Categoria de ${description}` });
+const listHeading = () => screen.getByRole('heading', { level: 2, name: copy.list.heading });
 const many = (count: number) =>
   Array.from({ length: count }, (_, index) => movement(index + 1, -100, 'Supermercado'));
 /** An import that ends while this screen is shown. */
@@ -184,9 +263,11 @@ test('S-001/AC-4, AC-5, AC-6: the list, with date, description as text, amount a
   expect(headers.map(({ textContent }) => textContent)).toEqual(['Data', 'Descrição', 'Montante', 'Categoria']);
   expect(screen.getByText('4 movimentos')).toBeDefined();
   expect(screen.queryByRole('navigation', { name: messages.pages.label })).toBeNull();
-  // Everything is in one page: its first and its last row have the dates.
+  // One reading of the list, of the totals and of the categories (SP-006/TC-2).
   await screen.findByText('De 02/03/2026 a 30/03/2026');
-  expect(answers.page).toHaveBeenCalledExactlyOnceWith(50, 0);
+  expect(answers.page).toHaveBeenCalledExactlyOnceWith(50, 0, null);
+  expect(answers.summary).toHaveBeenCalledTimes(1);
+  expect(answers.categories).toHaveBeenCalledTimes(1);
   expect(screen.getByRole('link', { name: 'Importar ficheiro' }).getAttribute('href')).toBe('/importar');
 });
 
@@ -215,8 +296,11 @@ test('S-001/AC-6: the summary has the three totals and one line for each categor
   ).toBeDefined();
   expect(screen.getByText('1 movimento ainda não tem categoria. Já conta nos totais.')).toBeDefined();
   // What has no category yet looks different by its shape, whatever its name.
-  const uncategorized = screen.getAllByText('Ainda por ver').map((name) => name.parentElement!.className);
-  expect(uncategorized).toEqual(['category category--uncategorized', 'category category--uncategorized']);
+  const uncategorized = screen
+    .getAllByText('Ainda por ver', { selector: '.category > span' })
+    .map((name) => name.parentElement!.className);
+  expect(uncategorized).toEqual(['category category--uncategorized']);
+  expect(select('MOVIMENTO 4').parentElement!.className).toContain('category--uncategorized');
 });
 
 test('a side with nothing says so, and one whose total is zero shows no shares', async () => {
@@ -273,8 +357,8 @@ test('pages of 50: the old rows stay until the new ones arrive, then the focus g
   expect(button('Seguinte').disabled).toBe(true);
   await userEvent.click(button('Anterior'));
   await screen.findByText('MOVIMENTO 51');
-  // The oldest movement, for the dates, is asked for once and not at each page.
-  expect(answers.page.mock.calls).toEqual([[50, 0], [1, 111], [50, 50], [50, 100], [50, 50]]);
+  // Only what is shown is asked for: the dates come with the totals.
+  expect(answers.page.mock.calls.map(([limit, offset]) => [limit, offset])).toEqual([[50, 0], [50, 50], [50, 100], [50, 50]]);
   // The totals are of everything: another page does not change them.
   expect(answers.summary).toHaveBeenCalledTimes(1);
 });
@@ -345,12 +429,12 @@ test('SP-004/TC-8: an import that ends after she left it appears in the screen s
 test('SP-004/TC-8: an import that ends while another page is shown changes the dates too', async () => {
   movements = many(60);
   open();
-  await screen.findByText('De 05/03/2026 a 30/03/2026');
+  await screen.findByText('De 02/03/2026 a 30/03/2026');
   await userEvent.click(button('Seguinte'));
   await screen.findByText('MOVIMENTO 51');
   movements = [{ ...movement(0, -100, 'Supermercado'), movement_date: '2026-04-02' }, ...movements];
   await importEnds();
-  await screen.findByText('De 05/03/2026 a 02/04/2026');
+  await screen.findByText('De 02/03/2026 a 02/04/2026');
   expect(screen.getByText('Página 2 de 2')).toBeDefined();
 });
 
@@ -364,4 +448,278 @@ test('SP-004/TC-8: also in the accounts, where a reading that fails changes noth
   accounts = [account(4)];
   await importEnds();
   await screen.findByRole('heading', { level: 1, name: 'Movimentos' });
+});
+
+/** Movements without a category: what the owner goes through one by one. */
+const uncategorized = (count: number) =>
+  Array.from({ length: count }, (_, index) => movement(index + 1, -100, 'Ainda por ver'));
+const FILTERED = '/movimentos?category_id=Ainda%20por%20ver';
+const chosen = (description: string) => select(description).selectedOptions[0]!.textContent;
+const decline = () => userEvent.click(button(messages.rules.proposal.decline));
+
+test('S-003/AC-1: every movement has a select, named by it, with the categories in four groups', async () => {
+  open();
+  await rowsOf(copy.list.heading);
+  const groups = [...select('MOVIMENTO 4').querySelectorAll('optgroup')].map(({ label, children }) => [
+    label,
+    [...children].map(({ textContent }) => textContent),
+  ]);
+  expect(groups).toEqual([
+    ['Despesas', ['Supermercado']],
+    ['Receitas', ['Salário']],
+    ['Transferências internas', ['Cartão']],
+    ['Por categorizar', ['Ainda por ver']],
+  ]);
+  expect(select('COMPRA <b>CONTINENTE</b> MATOSINHOS').value).toBe('Supermercado');
+  expect(screen.queryByText('Definida manualmente')).toBeNull();
+});
+
+test('S-003/AC-1, AC-2, AC-5: a choice is saved at once, the totals follow, and a rule is offered', async () => {
+  let finish!: () => void;
+  answers.correct.mockImplementationOnce(
+    (id, categoryId) => new Promise((resolve) => (finish = () => resolve(json(200, store(id, categoryId))))),
+  );
+  open();
+  await rowsOf(copy.list.heading);
+  await userEvent.selectOptions(select('MOVIMENTO 4'), 'Supermercado');
+  // On its way: the new category is there, and another choice waits.
+  expect(select('MOVIMENTO 4').getAttribute('aria-busy')).toBe('true');
+  expect(chosen('MOVIMENTO 4')).toBe('Supermercado');
+  fireEvent.change(select('MOVIMENTO 4'), { target: { value: 'Cartão' } });
+  expect(answers.correct).toHaveBeenCalledExactlyOnceWith('4', 'Supermercado');
+  expect(screen.queryByRole('dialog')).toBeNull();
+
+  summary = { ...summary, spending_by_category: [line('Supermercado', 170000, 10000)], uncategorized: none };
+  await act(async () => finish());
+  expect(await screen.findByRole('dialog', { name: 'Criar uma regra?' })).toBeDefined();
+  expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe('MOVIMENTO 4');
+  expect(await rowsOf('Despesas por categoria')).toEqual([['Supermercado100%', euros('1 700,00 €')]]);
+  expect(select('MOVIMENTO 4').getAttribute('aria-busy')).toBeNull();
+  expect(screen.getAllByText('Definida manualmente')).toHaveLength(1);
+  expect(answers.page).toHaveBeenCalledTimes(2);
+  expect(answers.categories).toHaveBeenCalledTimes(1);
+
+  await decline();
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await waitFor(() => expect(document.activeElement).toBe(select('MOVIMENTO 4')));
+  await waitFor(() => expect(answers.page).toHaveBeenCalledTimes(3));
+  expect(answers.create).not.toHaveBeenCalled();
+});
+
+test('S-003/AC-3: a rule created says how many changed, until she closes it', async () => {
+  open();
+  await rowsOf(copy.list.heading);
+  await userEvent.selectOptions(select('MOVIMENTO 4'), 'Supermercado');
+  await userEvent.click(await screen.findByRole('button', { name: 'Criar regra' }));
+  await screen.findByText('Regra criada. 2 movimentos foram alterados.');
+  expect(answers.create).toHaveBeenCalledExactlyOnceWith({
+    text: 'MOVIMENTO 4',
+    direction: 'out',
+    category_id: 'Supermercado',
+  });
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await waitFor(() => expect(answers.page).toHaveBeenCalledTimes(3));
+  expect(answers.summary).toHaveBeenCalledTimes(3);
+  await waitFor(() => expect(document.activeElement).toBe(select('MOVIMENTO 4')));
+
+  // It stays through another correction.
+  await userEvent.selectOptions(select('MOVIMENTO 3'), 'Supermercado');
+  await screen.findByRole('dialog');
+  await decline();
+  expect(screen.getByText('Regra criada. 2 movimentos foram alterados.')).toBeDefined();
+  await userEvent.click(button(messages.message.close));
+  expect(screen.queryByText(/Regra criada/)).toBeNull();
+  // The button pressed went away: she is back where she was.
+  await waitFor(() => expect(document.activeElement).toBe(select('MOVIMENTO 3')));
+});
+
+test('SP-006/TC-3: a change that is not saved goes back, says so, and offers no rule', async () => {
+  answers.correct.mockImplementationOnce(problem);
+  open();
+  await rowsOf(copy.list.heading);
+  await userEvent.selectOptions(select('MOVIMENTO 4'), 'Supermercado');
+  expect((await screen.findByRole('alert')).textContent).toContain(
+    'Não foi possível guardar a categoria. Tente de novo.',
+  );
+  expect(chosen('MOVIMENTO 4')).toBe('Ainda por ver');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByText('Definida manualmente')).toBeNull();
+  // Trying again clears the message.
+  await userEvent.selectOptions(select('MOVIMENTO 4'), 'Supermercado');
+  await screen.findByRole('dialog');
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('two changes one right after the other: a rule is offered for each, in turn', async () => {
+  open();
+  await rowsOf(copy.list.heading);
+  fireEvent.change(select('MOVIMENTO 4'), { target: { value: 'Supermercado' } });
+  fireEvent.change(select('MOVIMENTO 3'), { target: { value: 'Supermercado' } });
+  await screen.findByRole('dialog');
+  const text = () => screen.getByRole<HTMLInputElement>('textbox').value;
+  await waitFor(() => expect(answers.correct).toHaveBeenCalledTimes(2));
+  const first = text();
+  expect(screen.getByRole('dialog').textContent).toContain('2 passam para a categoria');
+  await userEvent.click(button('Criar regra'));
+  await waitFor(() => expect(text()).not.toBe(first));
+  // The numbers it came with are from before the first rule existed.
+  expect(screen.getByRole('dialog').textContent).not.toContain('2 passam');
+  await waitFor(() => expect(screen.getByRole('dialog').textContent).toContain('0 passam para a categoria'));
+  expect(answers.preview).toHaveBeenCalledExactlyOnceWith({ text: text(), direction: 'out' });
+  expect(screen.getAllByRole('dialog')).toHaveLength(1);
+  await decline();
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('back to what has no category: saved, and no rule is offered', async () => {
+  answers.correct.mockImplementationOnce((id, categoryId) =>
+    json(200, { transaction: store(id, categoryId).transaction }),
+  );
+  open();
+  await rowsOf(copy.list.heading);
+  await userEvent.selectOptions(select('MOVIMENTO 3'), 'Ainda por ver');
+  await waitFor(() => expect(answers.page).toHaveBeenCalledTimes(2));
+  expect(answers.summary).toHaveBeenCalledTimes(2);
+  expect(await rowsOf(copy.list.heading)).toHaveLength(4);
+  expect(chosen('MOVIMENTO 3')).toBe('Ainda por ver');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(document.activeElement).toBe(select('MOVIMENTO 3'));
+});
+
+test('with the list closed, letters and arrows save nothing until Enter; Escape goes back', async () => {
+  open();
+  await rowsOf(copy.list.heading);
+  // What the browser does at a letter or an arrow: the key, then the change.
+  const type = (value: string) => {
+    fireEvent.keyDown(select('MOVIMENTO 4'), { key: value[0] });
+    fireEvent.change(select('MOVIMENTO 4'), { target: { value } });
+  };
+  act(() => select('MOVIMENTO 4').focus());
+  type('Cartão');
+  type('Supermercado');
+  expect(chosen('MOVIMENTO 4')).toBe('Supermercado');
+  expect(screen.getByText('Prima Enter para guardar')).toBeDefined();
+  fireEvent.keyDown(select('MOVIMENTO 4'), { key: 'Escape' });
+  expect(chosen('MOVIMENTO 4')).toBe('Ainda por ver');
+  expect(answers.correct).not.toHaveBeenCalled();
+
+  type('Supermercado');
+  fireEvent.keyDown(select('MOVIMENTO 4'), { key: 'Enter' });
+  expect(answers.correct).toHaveBeenCalledExactlyOnceWith('4', 'Supermercado');
+  await screen.findByRole('dialog');
+  await decline();
+
+  // Leaving the field keeps the choice too.
+  act(() => select('MOVIMENTO 3').focus());
+  fireEvent.keyDown(select('MOVIMENTO 3'), { key: 'S' });
+  fireEvent.change(select('MOVIMENTO 3'), { target: { value: 'Supermercado' } });
+  act(() => select('MOVIMENTO 3').blur());
+  expect(answers.correct).toHaveBeenLastCalledWith('3', 'Supermercado');
+});
+
+test('SP-006/TC-1: from the summary to what has no category, and back to everything', async () => {
+  open();
+  await rowsOf(copy.list.heading);
+  const link = await screen.findByRole('link', { name: 'Categorizar este movimento' });
+  expect(link.getAttribute('href')).toBe('/movimentos?category_id=Ainda%20por%20ver');
+  await userEvent.click(link);
+  await screen.findByText('1 movimento');
+  expect(document.querySelector('.filter > p')!.textContent).toBe('Só a categoria «Ainda por ver»');
+  expect(await rowsOf(copy.list.heading)).toHaveLength(1);
+  expect(answers.page).toHaveBeenLastCalledWith(50, 0, 'Ainda por ver');
+  expect(document.activeElement).toBe(listHeading());
+  // The totals are still of everything, and were not asked for again.
+  expect(await rowsOf('Receitas por categoria')).toHaveLength(1);
+  expect(answers.summary).toHaveBeenCalledTimes(1);
+
+  await userEvent.click(screen.getByRole('link', { name: 'Mostrar todos os movimentos' }));
+  await screen.findByText('4 movimentos');
+  expect(await rowsOf(copy.list.heading)).toHaveLength(4);
+  expect(document.activeElement).toBe(listHeading());
+  expect(document.querySelector('.filter')).toBeNull();
+});
+
+test('SP-006/TC-1: what gets a category leaves the list; Tab goes on to the next one', async () => {
+  movements = uncategorized(5);
+  open(FILTERED);
+  expect(await rowsOf(copy.list.heading)).toHaveLength(5);
+  await userEvent.selectOptions(select('MOVIMENTO 3'), 'Supermercado');
+  await screen.findByRole('dialog');
+  await waitFor(() => expect(screen.queryByRole('combobox', { name: 'Categoria de MOVIMENTO 3' })).toBeNull());
+  // The rule takes the next one too.
+  answers.create.mockImplementationOnce(() => {
+    store('4', 'Supermercado');
+    return json(201, outcome(1));
+  });
+  await userEvent.click(button('Criar regra'));
+  await screen.findByText('Regra criada. 1 movimento foi alterado.');
+  await screen.findByText('3 movimentos');
+  await waitFor(() => expect(document.activeElement).toBe(listHeading()));
+  await userEvent.tab();
+  expect(document.activeElement).toBe(select('MOVIMENTO 5'));
+
+  // After the last one of the list, the one before it.
+  await userEvent.selectOptions(select('MOVIMENTO 5'), 'Supermercado');
+  await screen.findByRole('dialog');
+  await decline();
+  await waitFor(() => expect(document.activeElement).toBe(listHeading()));
+  await waitFor(() => expect(screen.queryByRole('combobox', { name: 'Categoria de MOVIMENTO 5' })).toBeNull());
+  await userEvent.tab();
+  expect(document.activeElement).toBe(select('MOVIMENTO 2'));
+});
+
+test('SP-006 Behavior 7: a last page that disappears gives its place to the one before', async () => {
+  movements = uncategorized(51);
+  open(FILTERED);
+  await rowsOf(copy.list.heading);
+  await userEvent.click(button('Seguinte'));
+  await screen.findByText('MOVIMENTO 51');
+  await userEvent.selectOptions(select('MOVIMENTO 51'), 'Supermercado');
+  await screen.findByRole('dialog');
+  await decline();
+  await screen.findByText('MOVIMENTO 50');
+  expect(screen.getByText('50 movimentos')).toBeDefined();
+  expect(screen.queryByRole('navigation', { name: messages.pages.label })).toBeNull();
+  // From now on it is the first page that is read again.
+  answers.page.mockClear();
+  await importEnds();
+  expect(answers.page).toHaveBeenCalledExactlyOnceWith(50, 0, 'Ainda por ver');
+});
+
+test.each([
+  ['the last one done', 'Ainda por ver', 'Todos os movimentos têm categoria.'],
+  ['another category', 'Cartão', 'Não há movimentos nesta categoria.'],
+  ['an unknown one', 'desconhecida', 'Não há movimentos nesta categoria.'],
+])('SP-006 Behavior 7: nothing to show, %s', async (_what, category, text) => {
+  movements = [movement(1, -100, 'Supermercado')];
+  open(`/movimentos?category_id=${encodeURIComponent(category)}`);
+  await screen.findByText(text);
+  expect(screen.getByText('0 movimentos')).toBeDefined();
+  expect(document.activeElement).toBe(listHeading());
+  await userEvent.click(screen.getByRole('link', { name: 'Mostrar todos os movimentos' }));
+  expect(await rowsOf(copy.list.heading)).toHaveLength(1);
+});
+
+test('the filter starts at its first page, whatever the page shown before', async () => {
+  movements = [...many(60), ...uncategorized(2).map((item) => ({ ...item, id: `novo-${item.id}` }))];
+  open();
+  await rowsOf(copy.list.heading);
+  await userEvent.click(button('Seguinte'));
+  await screen.findByText('Página 2 de 2');
+  await userEvent.click(await screen.findByRole('link', { name: /^Categorizar/ }));
+  await screen.findByText('2 movimentos');
+  expect(answers.page).toHaveBeenLastCalledWith(50, 0, 'Ainda por ver');
+});
+
+test('without the categories the list is still read, and they can be asked for again', async () => {
+  answers.categories.mockImplementationOnce(problem);
+  open();
+  expect((await screen.findByRole('alert')).textContent).toContain(messages.errors.unexpected);
+  expect(await rowsOf(copy.list.heading)).toHaveLength(4);
+  expect(screen.queryByRole('combobox')).toBeNull();
+  await userEvent.click(button(messages.errors.retry));
+  await waitFor(() => expect(chosen('MOVIMENTO 4')).toBe('Ainda por ver'));
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(answers.page).toHaveBeenCalledTimes(1);
 });

@@ -66,7 +66,7 @@ Read [[architecture]] sections 1.2 (data control), 4.2, 7.4 (SR-3, SR-10, F8) an
 ## Contracts and data
 
 - Adds `deleteImport`, `deleteAccount`, `deleteAllData`, `getStorageLocation`, `RemovedCount`.
-- Deletes from every table; rewrites the store file on "delete all"; removes `bank-classifier.sqlite.before-migration`.
+- Deletes from every table; rewrites the store file on "delete all"; removes `bank-classifier.sqlite.before-migration` (and its `.partial`, when one was left).
 
 ## Tasks
 

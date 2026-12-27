@@ -102,6 +102,7 @@ export const ptPT = {
         one: '1 movimento ainda não tem categoria. Já conta nos totais.',
         other: '{count} movimentos ainda não têm categoria. Já contam nos totais.',
       },
+      categorize: { one: 'Categorizar este movimento', other: 'Categorizar estes movimentos' },
       spendingByCategory: 'Despesas por categoria',
       incomeByCategory: 'Receitas por categoria',
       noSpending: 'Ainda não há despesas.',
@@ -115,6 +116,85 @@ export const ptPT = {
       description: 'Descrição',
       amount: 'Montante',
       category: 'Categoria',
+      only: 'Só a categoria «{category}»',
+      showAll: 'Mostrar todos os movimentos',
+      allCategorized: 'Todos os movimentos têm categoria.',
+      noneInCategory: 'Não há movimentos nesta categoria.',
+    },
+    category: {
+      of: 'Categoria de {description}',
+      kinds: {
+        spending: 'Despesas',
+        income: 'Receitas',
+        internal_transfer: 'Transferências internas',
+        uncategorized: 'Por categorizar',
+      },
+      manual: 'Definida manualmente',
+      pending: 'Prima Enter para guardar',
+      notSaved: 'Não foi possível guardar a categoria. Tente de novo.',
+    },
+  },
+  rules: {
+    proposal: {
+      title: 'Criar uma regra?',
+      corrected: 'Movimento corrigido',
+      text: 'Aplicar esta categoria a todos os movimentos cuja descrição contém:',
+      submit: 'Criar regra',
+      submitting: 'A criar…',
+      decline: 'Não criar regra',
+      failed: 'Não foi possível criar a regra. Tente de novo.',
+    },
+    tooShort: 'O texto da regra tem de ter pelo menos 3 caracteres.',
+    noLetters: 'O texto da regra tem de ter letras ou algarismos.',
+    direction: {
+      label: 'Aplica-se a',
+      in: 'Entradas',
+      out: 'Saídas',
+      both: 'Ambas',
+    },
+    preview: {
+      matches: {
+        one: 'Esta regra corresponde a 1 outro movimento existente.',
+        other: 'Esta regra corresponde a {count} outros movimentos existentes.',
+      },
+      applies: {
+        one: '1 passa para a categoria «{category}».',
+        other: '{count} passam para a categoria «{category}».',
+      },
+      heldBack: {
+        one: '1 não muda, porque uma regra mais antiga já o decide:',
+        other: '{count} não mudam, porque uma regra mais antiga já os decide:',
+      },
+      olderRule: {
+        one: '«{text}» → {category}: 1 movimento',
+        other: '«{text}» → {category}: {count} movimentos',
+      },
+      priority: 'Uma regra mais antiga tem sempre prioridade.',
+      examples: 'Movimentos que mudam',
+      times: { one: '1 movimento', other: '{count} movimentos' },
+      more: { one: 'E mais 1.', other: 'E mais {count}.' },
+      later: 'Vai aplicar-se aos próximos movimentos que importar.',
+      tooShort: 'Escreva pelo menos 3 caracteres para ver que movimentos mudam.',
+      noLetters: 'Escreva letras ou algarismos para ver que movimentos mudam.',
+      failed: 'Não foi possível ver que movimentos mudam.',
+    },
+    created: {
+      changed: {
+        one: 'Regra criada. 1 movimento foi alterado.',
+        other: 'Regra criada. {count} movimentos foram alterados.',
+      },
+      nothingYet: 'Regra guardada. Vai aplicar-se aos próximos movimentos que importar.',
+      nothingChanged: 'Regra guardada. Nenhum movimento mudou.',
+      heldBack: {
+        one: '1 movimento que corresponde não foi alterado, porque a regra mais antiga «{text}» → {category} já o decide.',
+        other:
+          '{count} movimentos que correspondem não foram alterados, porque a regra mais antiga «{text}» → {category} já os decide.',
+      },
+      advice: {
+        one: 'Uma regra mais antiga tem sempre prioridade. Se quiser mudar esse movimento, corrija-o na lista.',
+        other:
+          'Uma regra mais antiga tem sempre prioridade. Se quiser mudar esses movimentos, corrija-os um a um na lista.',
+      },
     },
   },
   pages: {
@@ -129,6 +209,10 @@ export const ptPT = {
     name: 'Nome',
     type: 'Tipo',
     transactions: 'Movimentos',
+    noTransactions: {
+      title: 'Ainda não há movimentos.',
+      text: 'Importe o extrato que descarregou do seu banco para ver para onde vai o dinheiro.',
+    },
     types: {
       checking: 'Conta à ordem',
       credit_card: 'Cartão de crédito',

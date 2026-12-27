@@ -8,8 +8,8 @@ pub use summary::{
     CategoryAmount, CategoryTotal, GetSummary, MovementTotals, Summary, SummaryFilter,
 };
 pub use transactions::{
-    AssignmentSource, CategorizedTransaction, CountedAs, ListTransactions, Page, TransactionFilter,
-    TransactionPage,
+    AssignmentSource, CategorizedTransaction, CountedAs, GetTransaction, ListTransactions, Page,
+    TransactionFilter, TransactionPage,
 };
 
 use crate::ports::StoreFailure;
@@ -25,6 +25,13 @@ pub trait CategorizedTransactionReader {
         filter: &TransactionFilter,
         page: Page,
     ) -> Result<TransactionPage, StoreFailure>;
+
+    /// One transaction of the owner.
+    fn find(
+        &self,
+        owner: &OwnerId,
+        transaction_id: &str,
+    ) -> Result<Option<CategorizedTransaction>, StoreFailure>;
 
     /// What moved in each category, money in and money out apart.
     fn amounts(

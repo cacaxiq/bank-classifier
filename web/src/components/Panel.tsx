@@ -31,13 +31,25 @@ export function Panel({
 }
 
 /** Nothing here yet: says why, and offers the way to change that. */
-export function EmptyState({ children, action }: { children: string; action?: ReactNode }) {
+export function EmptyState({
+  title,
+  children,
+  action,
+}: {
+  /** The state in one line, when there is more to say or it is good news. */
+  title?: string;
+  children?: string;
+  action?: ReactNode;
+}) {
   return (
     <div className="empty">
       <div className="empty__tiles">
         <Azulejo columns={3} rows={2} />
       </div>
-      <p>{children}</p>
+      <div className="empty__text">
+        {title && <p className="empty__title">{title}</p>}
+        {children && <p>{children}</p>}
+      </div>
       {action}
     </div>
   );

@@ -99,7 +99,8 @@ fn sp002_tc2_a_migration_that_fails_stops_the_start_and_changes_nothing() {
         assert_eq!(
             logged(&output.stdout),
             [serde_json::json!({
-                "event": "start_refused", "cause": "migration_failed", "migration": 1
+                "event": "start_refused", "cause": "migration_failed", "migration": 1,
+                "failure": "store_failed"
             })]
         );
         assert_eq!(fs::read(folder.path().join(STORE)).unwrap(), before);

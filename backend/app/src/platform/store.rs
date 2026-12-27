@@ -9,7 +9,8 @@ use rusqlite::{Connection, ErrorCode, OpenFlags, Row, Transaction};
 use time::{Date, OffsetDateTime};
 
 use super::application::{date_of, instant_of};
-use super::files::owner_only_options;
+use super::files::{make_owner_only, owner_only_options};
+use super::logging::{self, Cause, Event, Field};
 use super::migrations::{self, Migration, MigrationError};
 
 pub const STORE_FILE_NAME: &str = "bank-classifier.sqlite";
@@ -34,6 +35,8 @@ impl Store {
                 .open(&file)
                 .map_err(|_| StoreFailure::Unavailable)?;
         }
+        // Before SQLite opens it: the journal takes the permissions it finds.
+        keep_for_the_owner(&file);
         let mut connection = connect(&file).map_err(failure)?;
         migrations::apply(&mut connection, migrations, existed.then_some(&file))?;
         Ok(Store {
@@ -84,12 +87,31 @@ impl UnitOfWork<'_> {
     }
 }
 
+/// Takes the store and its copy back from other accounts: a backup put back by
+/// hand often comes readable by everyone. The journal of a crash is included.
+/// Failing to do it does not stop the start, as with the folder.
+fn keep_for_the_owner(store_file: &Path) {
+    let mut journal = store_file.as_os_str().to_owned();
+    journal.push("-journal");
+    let copy = migrations::copy_before_migration_path(store_file);
+    let failed = [store_file, Path::new(&journal), &copy]
+        .into_iter()
+        .filter(|file| make_owner_only(file).is_err())
+        .count();
+    if failed > 0 {
+        logging::log(
+            Event::Warning,
+            &[Field::Cause(Cause::StoreReadableByOthers)],
+        );
+    }
+}
+
 fn connect(file: &Path) -> rusqlite::Result<Connection> {
     let connection = Connection::open_with_flags(
         file,
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
-    connection.pragma_update(None, "foreign_keys", true)?;
+    set_foreign_keys(&connection, true)?;
     // What is deleted is overwritten.
     connection.pragma_update_and_check(None, "secure_delete", true, |_| Ok(()))?;
     // No second file holds recent data, neither beside the store nor in the
@@ -97,6 +119,17 @@ fn connect(file: &Path) -> rusqlite::Result<Connection> {
     connection.pragma_update_and_check(None, "journal_mode", "DELETE", |_| Ok(()))?;
     connection.pragma_update(None, "temp_store", "MEMORY")?;
     Ok(connection)
+}
+
+/// Changes the setting and reads it back: SQLite ignores the change, without
+/// an error, inside a transaction.
+pub fn set_foreign_keys(connection: &Connection, on: bool) -> rusqlite::Result<()> {
+    connection.pragma_update(None, "foreign_keys", on)?;
+    let is_on: bool = connection.pragma_query_value(None, "foreign_keys", |row| row.get(0))?;
+    if is_on != on {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    Ok(())
 }
 
 /// A date in the form of `date_text`.

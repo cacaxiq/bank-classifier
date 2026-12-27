@@ -15,10 +15,21 @@ import {
 } from './import-samples';
 import { AccountsSample, FirstRunSample } from './samples';
 import {
+  AllCategorizedSample,
+  CorrectedSample,
   FailedPageSample,
+  FilteredSample,
+  HeldBackSample,
   LoadingSample,
   MonthSample,
   NoTransactionsSample,
+  NothingYetSample,
+  NotSavedSample,
+  RuleAloneSample,
+  RuleHeldBackSample,
+  RuleLongSample,
+  RuleSample,
+  RuleShortSample,
   UncategorizedSample,
   YearSample,
 } from './transactions-samples';
@@ -39,6 +50,17 @@ const views = {
   'transactions-empty': { path: '/movimentos', view: <NoTransactionsSample /> },
   'transactions-loading': { path: '/movimentos', view: <LoadingSample /> },
   'transactions-failed': { path: '/movimentos', view: <FailedPageSample /> },
+  'transactions-corrected': { path: '/movimentos', view: <CorrectedSample /> },
+  'transactions-not-saved': { path: '/movimentos', view: <NotSavedSample /> },
+  'transactions-nothing-yet': { path: '/movimentos', view: <NothingYetSample /> },
+  'transactions-held-back': { path: '/movimentos', view: <HeldBackSample /> },
+  'transactions-filtered': { path: '/movimentos', view: <FilteredSample /> },
+  'transactions-all-categorized': { path: '/movimentos', view: <AllCategorizedSample /> },
+  rule: { path: '/movimentos', view: <RuleSample /> },
+  'rule-held-back': { path: '/movimentos', view: <RuleHeldBackSample /> },
+  'rule-alone': { path: '/movimentos', view: <RuleAloneSample /> },
+  'rule-short': { path: '/movimentos', view: <RuleShortSample /> },
+  'rule-long': { path: '/movimentos', view: <RuleLongSample /> },
 };
 
 // ?view=first-run&theme=dark

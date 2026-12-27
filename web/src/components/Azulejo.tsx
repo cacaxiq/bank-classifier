@@ -78,10 +78,13 @@ export function Azulejo({
   columns,
   rows,
   quiet = false,
+  strip = false,
 }: {
   columns: number;
   rows: number;
   quiet?: boolean;
+  /** As tall as its tiles need at the width it has, so that none is cut. */
+  strip?: boolean;
 }) {
   const tiles = Array.from({ length: rows * columns }, (_, index) => {
     const row = Math.floor(index / columns);
@@ -94,7 +97,7 @@ export function Azulejo({
   const tone = (name: Tone) => `azulejo__${quiet ? QUIET[name] : name}`;
   return (
     <svg
-      className="azulejo"
+      className={strip ? 'azulejo azulejo--strip' : 'azulejo'}
       viewBox={`0 0 ${columns * 40} ${rows * 40}`}
       preserveAspectRatio="xMidYMid slice"
       aria-hidden="true"

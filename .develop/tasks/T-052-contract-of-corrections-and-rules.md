@@ -4,7 +4,7 @@ title: Contract of corrections and rules, and the summary additions
 spec: SP-006
 story: S-003
 owner: dev-backend
-status: pending         # pending | in-progress | in-review | in-qa | done | blocked
+status: done
 depends_on: []
 date: 2026-12-27
 ---
@@ -37,3 +37,40 @@ SP-006/TC-2 (API side). The rest is the base of the other tasks.
 
 ## Delivery notes
 <!-- filled in by the dev: what was done, files, how to run the tests, open items -->
+
+### Finished, free for T-044
+
+`backend/app/src/platform/logging.rs` and `backend/app/src/platform/http.rs`: T-052 is done with both and T-018 will not change them.
+
+### Done
+
+- `contracts/openapi.yaml`, from the code: `correctCategory`, `previewRule`, `createRule`; the schemas of the spec, plus the names the generator needs for what the architecture writes inline: `CorrectionInput`, `RulePreviewInput`, `RuleProposal`, `RuleOrigin`; the code `rule_text_too_short`; `category_kind`, `first_movement_date`, `last_movement_date`.
+- `app/categorization/rules_http.rs` (new): the three routes, their bodies validated. Until T-018 a valid request answers `404 not_found`.
+- `core/categorization/rule_text.rs` (new): `RuleText`, 3 to 100 characters, spaces cleaned. A control character is refused with `validation_failed`: no description has one.
+- `platform/http.rs`: the code and the new routes. `platform/logging.rs`: events `category_corrected`, `rule_created`; causes `rule_text_too_short`, `category_unknown`; fields `transaction_id`, `category_id`, `rule_id`, `changed_count`, `held_back_count`.
+- Reporting: the kind and the two dates, from the one query that exists.
+
+### Tests
+
+- `sp006_contract.rs` (4): bodies, token and origin, TC-2 twice. The dates test was seen to fail with the two dates exchanged. Unit: `rule_text.rs` (2), `summary.rs` (1).
+- Changed because the contract grew: `s001_ac6_the_figures_equal_the_file_to_the_cent` expects the kind and the dates; `sp001_contract.rs` knows the new paths, and its free-text check now covers path parameters too.
+- `cargo test`: 60 + 123 + 58 passed, 1 ignored (the writer of the contract file). Clippy with `-D warnings` and format clean.
+
+### Not verified
+- `web/` with the new contract.
+
+### Skipped or deviated
+- **`web/src/api/schema.gen.ts` was not generated**: the brief of this cycle keeps the back end out of `web/`. The front end generated it meanwhile; `pnpm --dir web api:check` passes.
+
+### Only the user can do
+- None.
+
+### Contract changed after review (cycle 05) — front end, read this
+
+`contracts/openapi.yaml` is final for this cycle; run `pnpm --dir web api:types`. The routes already answer like this.
+
+- `RulePreview.examples`, always present, in the proposal and in `POST /rules/preview`: up to 5 of the different descriptions counted in `applies_count`, each `{ description, count }` (new schema `RuleExample`), the most numerous first, then alphabetical. Empty when `applies_count` is 0. `applies_count` minus the counts shown is what is left out.
+- `Correction.rule_proposal` is **optional now**: absent when the category chosen is the uncategorized one, so no dialog opens. The movement stays `manual`.
+- `RulePreviewInput.category_id`, new and optional: without it a preview cannot know that the rule goes to the uncategorized category. When sent, that category or an unknown one is refused with `validation_failed`; it changes nothing else in the answer. A preview without it works as before.
+- `POST /rules` to the uncategorized category: `422 validation_failed`.
+- A rule text without any letter or digit: `422 validation_failed`, in both routes (the code `rule_text_too_short` stays for length).

@@ -6,7 +6,7 @@ import { Category } from '../src/components/Category';
 import { TextField } from '../src/components/Field';
 import { navigation } from '../src/components/navigation';
 import { Page, Welcome } from '../src/components/Page';
-import { Panel } from '../src/components/Panel';
+import { EmptyState, Panel } from '../src/components/Panel';
 import { Shell } from '../src/components/Shell';
 import { Table } from '../src/components/Table';
 import { messages } from '../src/messages';
@@ -55,22 +55,15 @@ export function FirstRunSample() {
 }
 
 const ACCOUNTS = [
-  { id: 1, name: 'Conta à ordem CGD', type: 'checking', transactions: '248' },
-  { id: 2, name: 'Cartão Millennium', type: 'credit_card', transactions: '1 036' },
+  { id: 1, name: 'Conta à ordem CGD', type: 'checking', transactions: '0' },
+  { id: 2, name: 'Cartão Millennium', type: 'credit_card', transactions: '0' },
 ] as const;
 
 export function AccountsSample() {
   const copy = messages.accounts;
   return (
     <Shell>
-      <Page
-        heading={copy.title}
-        actions={
-          <ButtonLink to="/importar" icon="upload">
-            Importar ficheiro
-          </ButtonLink>
-        }
-      >
+      <Page heading={copy.title}>
         <Panel>
           <Table
             caption={copy.title}
@@ -83,6 +76,18 @@ export function AccountsSample() {
               { key: 'count', header: copy.transactions, align: 'end', cell: (row) => row.transactions },
             ]}
           />
+        </Panel>
+        <Panel>
+          <EmptyState
+            title={copy.noTransactions.title}
+            action={
+              <ButtonLink to="/importar" icon="upload">
+                {copy.import}
+              </ButtonLink>
+            }
+          >
+            {copy.noTransactions.text}
+          </EmptyState>
         </Panel>
       </Page>
     </Shell>

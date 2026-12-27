@@ -16,6 +16,8 @@ pub trait CategoryRepository {
     fn uncategorized_id(&self, owner: &OwnerId) -> Result<String, StoreFailure>;
     /// By name.
     fn list(&self, owner: &OwnerId) -> Result<Vec<CategorySummary>, StoreFailure>;
+    /// The name of each category, by its id.
+    fn names(&self, owner: &OwnerId) -> Result<HashMap<String, String>, StoreFailure>;
 }
 
 /// The rules kept in the store. Every rule carries its owner.

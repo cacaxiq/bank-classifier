@@ -8,4 +8,4 @@ mod text;
 pub use money::{Direction, Money};
 pub use month::{Month, MonthUnreadable};
 pub use owner::OwnerId;
-pub use text::normalize;
+pub use text::{clean_name, normalize};

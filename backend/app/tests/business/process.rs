@@ -9,7 +9,7 @@ use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use bank_classifier::testing::assert_temporary;
-use serde_json::Value;
+use serde_json::{json, Value};
 use tempfile::TempDir;
 
 /// A new temporary folder for the owner only, like the one the product makes.
@@ -33,6 +33,28 @@ pub fn command(data_dir: &Path) -> Command {
         Command::new(env!("CARGO_BIN_EXE_bank-classifier")),
         data_dir,
     )
+}
+
+/// The executable started by `sh` after `preparation`, such as a limit.
+#[cfg(unix)]
+pub fn command_after(preparation: &str, data_dir: &Path) -> Command {
+    let mut command = isolated(Command::new("sh"), data_dir);
+    command
+        .args(["-c", &format!("{preparation}; exec \"$PRODUCT\"")])
+        .env("PRODUCT", env!("CARGO_BIN_EXE_bank-classifier"));
+    command
+}
+
+/// The executable with a terminal as its output, made by the `script` command
+/// of the system, which must be installed. Lines end as in a terminal, `\r\n`.
+#[cfg(target_os = "linux")]
+pub fn command_in_terminal(data_dir: &Path) -> Command {
+    let mut command = isolated(Command::new("script"), data_dir);
+    command
+        .args(["-qec", "exec \"$PRODUCT\"", "/dev/null"])
+        .env("SHELL", "/bin/sh")
+        .env("PRODUCT", env!("CARGO_BIN_EXE_bank-classifier"));
+    command
 }
 
 /// The test `name` of this suite as a process of its own: the product with
@@ -160,6 +182,14 @@ impl RunningProcess {
         self.try_send(head).expect("an answer")
     }
 
+    /// Creates an account as the interface does and returns its id.
+    pub fn new_account(&self, name: &str) -> String {
+        let input = json!({ "name": name, "type": "checking" });
+        let (status, account) = self.send_json("POST", "/api/accounts", &input);
+        assert_eq!(status, 201);
+        account["id"].as_str().unwrap().to_string()
+    }
+
     /// Sends a form with a statement file as the interface does. Returns the
     /// status and the body of the answer.
     pub fn post_statement(&self, route: &str, parts: &[(&str, &[u8])]) -> (u16, String) {
@@ -194,6 +224,47 @@ impl RunningProcess {
         stream.read_to_string(&mut answer).unwrap();
         let (head, body) = answer.split_once("\r\n\r\n").unwrap();
         (head[9..12].parse().unwrap(), body.to_string())
+    }
+
+    /// Sends JSON as the interface does; `Null` is no body. Returns the status
+    /// and the answer.
+    pub fn send_json(&self, method: &str, route: &str, body: &Value) -> (u16, Value) {
+        let body = match body {
+            Value::Null => String::new(),
+            body => body.to_string(),
+        };
+        let (port, token) = (self.port, self.token());
+        let mut stream = self.connect();
+        let request = format!(
+            "{method} {route} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\
+             Origin: http://127.0.0.1:{port}\r\nAuthorization: Bearer {token}\r\n\
+             Content-Type: application/json\r\nContent-Length: {}\r\n\
+             Connection: close\r\n\r\n{body}",
+            body.len()
+        );
+        stream.write_all(request.as_bytes()).unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).unwrap();
+        let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+        // Without the message of the library, which may quote the answer.
+        let body = serde_json::from_str(body).unwrap_or_else(|_| panic!("the answer is no JSON"));
+        (head[9..12].parse().unwrap(), body)
+    }
+
+    /// Previews a file and imports it as proposed. A failure tells only the
+    /// status.
+    pub fn import(&self, account: &str, file: &[u8]) -> Value {
+        let parts = [("account_id", account.as_bytes()), ("file", file)];
+        let (status, preview) = self.post_statement("/api/imports/preview", &parts);
+        assert!(status == 200, "the preview is refused: {status}");
+        let read = |text: &str| -> Value {
+            serde_json::from_str(text).unwrap_or_else(|_| panic!("the answer is no JSON"))
+        };
+        let mapping = read(&preview)["proposed_mapping"].to_string();
+        let parts = [parts[0], parts[1], ("mapping", mapping.as_bytes())];
+        let (status, result) = self.post_statement("/api/imports", &parts);
+        assert!(status == 201, "the import is refused: {status}");
+        read(&result)
     }
 
     fn try_send(&self, head: &str) -> Option<String> {

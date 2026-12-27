@@ -6,10 +6,14 @@ use bank_classifier_core::reporting::{
 };
 use bank_classifier_core::shared::{Direction, Money, Month, OwnerId};
 use rusqlite::types::Value;
-use rusqlite::{params_from_iter, Row};
+use rusqlite::{params_from_iter, OptionalExtension, Row};
 
 use crate::categorization::store::{kind_of, kind_text};
 use crate::platform::store::{failure, stored_date, UnitOfWork};
+
+/// What `transaction` reads, in its order.
+const TRANSACTION_COLUMNS: &str = "transaction_id, account_id, account_name, import_id,
+    movement_date, description, amount_cents, category_id, category_name, category_kind, source";
 
 const IN: &str = "in";
 const OUT: &str = "out";
@@ -35,8 +39,7 @@ impl CategorizedTransactionReader for UnitOfWork<'_> {
             // The read model has no row number and changing it is a migration,
             // so this one column comes from the table (SP-004, Behavior 3).
             let mut statement = self.connection().prepare(&format!(
-                "SELECT transaction_id, account_id, account_name, import_id, movement_date,
-                     description, amount_cents, category_id, category_name, category_kind, source
+                "SELECT {TRANSACTION_COLUMNS}
                  FROM categorized_transactions WHERE {}
                  ORDER BY movement_date DESC,
                      (SELECT row_number FROM transactions WHERE id = transaction_id),
@@ -60,6 +63,24 @@ impl CategorizedTransactionReader for UnitOfWork<'_> {
         read().map_err(failure)
     }
 
+    fn find(
+        &self,
+        owner: &OwnerId,
+        transaction_id: &str,
+    ) -> Result<Option<CategorizedTransaction>, StoreFailure> {
+        self.connection()
+            .query_row(
+                &format!(
+                    "SELECT {TRANSACTION_COLUMNS} FROM categorized_transactions
+                     WHERE owner_id = ?1 AND transaction_id = ?2"
+                ),
+                [owner.as_str(), transaction_id],
+                transaction,
+            )
+            .optional()
+            .map_err(failure)
+    }
+
     fn amounts(
         &self,
         owner: &OwnerId,
@@ -70,7 +91,7 @@ impl CategorizedTransactionReader for UnitOfWork<'_> {
         self.connection()
             .prepare(&format!(
                 "SELECT category_id, category_name, category_kind, fixed_commitment, direction,
-                     count(*), sum(amount_cents)
+                     count(*), sum(amount_cents), min(movement_date), max(movement_date)
                  FROM categorized_transactions WHERE {}
                  GROUP BY category_id, direction
                  ORDER BY category_id, direction",
@@ -91,6 +112,8 @@ impl CategorizedTransactionReader for UnitOfWork<'_> {
                             },
                             transaction_count: row.get(5)?,
                             sum: Money::from_cents(row.get(6)?),
+                            first_date: stored_date(row, 7)?,
+                            last_date: stored_date(row, 8)?,
                         })
                     })?
                     .collect()
