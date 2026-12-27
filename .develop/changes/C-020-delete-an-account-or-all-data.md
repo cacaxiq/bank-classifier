@@ -8,7 +8,7 @@ closed: 2026-12-27
 spec: SP-014
 story: S-008
 cycles: [09]
-commits: [3cab093]
+commits: [61cabb1, 7c70b3b]
 branch:                  # empty when committed straight to the base branch
 pull_request:            # its address, once open
 published: local @ 3cab093
@@ -49,3 +49,8 @@ A real phone, a screen reader, a power cut. Firefox, WebKit, Windows and macOS r
 ## Skipped or deviated
 
 ## Only the user can do
+
+
+## Correction of the record (2026-12-27)
+
+The orchestrator closed this change with the commit that was published (3cab093) as if it were the one that built it (61cabb1). The audit found it. `commits` now names the commits that did the work; `published` is still the version that was put to run.
