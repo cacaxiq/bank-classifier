@@ -111,6 +111,26 @@ export function FileField({
   );
 }
 
+/**
+ * One thing to confirm: the box and its label are pressed as one. What it
+ * confirms is said right before it, in the element named by `describedBy`.
+ */
+export function CheckboxField({
+  label,
+  describedBy,
+  ...input
+}: {
+  label: string;
+  describedBy?: string;
+} & Omit<ComponentProps<'input'>, Described | 'type'>) {
+  return (
+    <label className="checkbox">
+      <input {...input} type="checkbox" className="checkbox__box" aria-describedby={describedBy} />
+      <span>{label}</span>
+    </label>
+  );
+}
+
 /** Its options are `option` and `optgroup` elements. */
 export function SelectField({
   label,

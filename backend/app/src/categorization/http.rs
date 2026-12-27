@@ -63,17 +63,23 @@ pub async fn list_categories(
     Ok(Json(categories.into_iter().map(Category::from).collect()))
 }
 
+impl From<categorization::CategoryKind> for CategoryKind {
+    fn from(kind: categorization::CategoryKind) -> Self {
+        match kind {
+            categorization::CategoryKind::Income => CategoryKind::Income,
+            categorization::CategoryKind::Spending => CategoryKind::Spending,
+            categorization::CategoryKind::InternalTransfer => CategoryKind::InternalTransfer,
+            categorization::CategoryKind::Uncategorized => CategoryKind::Uncategorized,
+        }
+    }
+}
+
 impl From<categorization::CategorySummary> for Category {
     fn from(category: categorization::CategorySummary) -> Self {
         Category {
             id: category.id,
             name: category.name,
-            kind: match category.kind {
-                categorization::CategoryKind::Income => CategoryKind::Income,
-                categorization::CategoryKind::Spending => CategoryKind::Spending,
-                categorization::CategoryKind::InternalTransfer => CategoryKind::InternalTransfer,
-                categorization::CategoryKind::Uncategorized => CategoryKind::Uncategorized,
-            },
+            kind: category.kind.into(),
             fixed_commitment: category.fixed_commitment,
             is_system: category.kind.is_system(),
             transaction_count: category.transaction_count,

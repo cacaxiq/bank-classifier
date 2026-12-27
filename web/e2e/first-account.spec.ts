@@ -55,6 +55,7 @@ test('the first account with the keyboard only, errors included @a11y', async ({
   for (const stop of [
     page.getByRole('link', { name: messages.shell.skip }),
     page.getByRole('link', { name: messages.product.name }),
+    page.getByRole('link', { name: messages.navigation.entries.transactions }),
     page.getByRole('link', { name: messages.navigation.entries.import }),
     nameField(page),
     page.getByRole('button', { name: copy.submit }),

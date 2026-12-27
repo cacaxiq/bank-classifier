@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { formatCounted, formatFileSize, formatCount, formatDate, formatMoney, formatMonth } from './index';
+import { formatCounted, formatFileSize, formatCount, formatDate, formatMoney, formatMonth, formatShare } from './index';
 
 /** Every space of a number is a no-break space. */
 const fixed = (text: string) => text.replaceAll(' ', '\u00a0');
@@ -55,4 +55,10 @@ test.each([
   [10 * 1024 ** 2 + 1, '10,1 MB'],
 ])('a file of %i bytes is %s', (bytes, text) => {
   expect(formatFileSize(bytes)).toBe(text.replace(' ', '\u00a0'));
+});
+
+test('shares read at a glance, and a small one is never nothing', () => {
+  expect([0, 1, 49, 50, 3449, 3450, 10_000, -320].map(formatShare)).toEqual(
+    ['0%', '<1%', '<1%', '1%', '34%', '35%', '100%', '-3%'],
+  );
 });

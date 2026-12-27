@@ -14,6 +14,11 @@ export type ImportPreview = Schemas['ImportPreview'];
 export type InterpretedRow = Schemas['InterpretedRow'];
 export type ImportResult = Schemas['ImportResult'];
 export type RejectedRow = Schemas['RejectedRow'];
+export type Transaction = Schemas['Transaction'];
+export type TransactionPage = Schemas['TransactionPage'];
+export type Summary = Schemas['Summary'];
+export type Category = Schemas['Category'];
+export type CategoryTotal = Schemas['CategoryTotal'];
 /** A statement file and the account it belongs to. */
 export type Statement = { accountId: string; file: File };
 
@@ -37,7 +42,11 @@ async function send(path: string, options: RequestInit = {}): Promise<Response> 
   });
 }
 
-const get = (path: PathWith<'get'>) => send(path);
+/** The values of an address are only identifiers, months, fixed words and numbers. */
+const get = (path: PathWith<'get'>, query: Readonly<Record<string, number>> = {}) => {
+  const values = Object.entries(query).map(([name, value]) => `${name}=${value}`);
+  return send(values.length > 0 ? `${path}?${values.join('&')}` : path);
+};
 const post = (path: PathWith<'post'>, body: unknown) =>
   send(path, {
     method: 'POST',
@@ -45,11 +54,19 @@ const post = (path: PathWith<'post'>, body: unknown) =>
     body: JSON.stringify(body),
   });
 /** The browser writes the content type, with the boundary of the parts. */
-const upload = (path: PathWith<'post'>, { accountId, file }: Statement, mapping?: ColumnMapping) => {
+const upload = (
+  path: PathWith<'post'>,
+  { accountId, file }: Statement,
+  mapping?: ColumnMapping,
+  moneyInConfirmed = false,
+) => {
   const body = new FormData();
   body.append('account_id', accountId);
   if (mapping) {
     body.append('mapping', JSON.stringify(mapping));
+  }
+  if (moneyInConfirmed) {
+    body.append('money_in_confirmed', 'true');
   }
   body.append('file', file);
   return send(path, { method: 'POST', body });
@@ -114,8 +131,38 @@ export const createAccount = (input: AccountInput) => result<Account>(post('/acc
 export const previewStatement = (statement: Statement, mapping?: ColumnMapping) =>
   result<ImportPreview>(upload('/imports/preview', statement, mapping));
 
-export const importStatement = (statement: Statement, mapping: ColumnMapping) =>
-  result<ImportResult>(upload('/imports', statement, mapping));
+const storedListeners = new Set<() => void>();
+
+/**
+ * Tells when an import ended and its movements are stored, whatever screen is
+ * shown by then: leaving the import does not stop it. Returns the function
+ * that stops listening.
+ */
+export function onImportStored(listener: () => void): () => void {
+  storedListeners.add(listener);
+  return () => storedListeners.delete(listener);
+}
+
+/** `moneyInConfirmed`: she confirmed a file that is mostly money in. */
+export async function importStatement(
+  statement: Statement,
+  mapping: ColumnMapping,
+  moneyInConfirmed: boolean,
+): Promise<ImportResult> {
+  const stored = await result<ImportResult>(upload('/imports', statement, mapping, moneyInConfirmed));
+  storedListeners.forEach((tell) => tell());
+  return stored;
+}
+
+/** The categories, with the kind of each one. */
+export const listCategories = () => result<Category[]>(get('/categories'));
+
+/** One page of the movements, newest first. */
+export const listTransactions = (page: { limit: number; offset: number }) =>
+  result<TransactionPage>(get('/transactions', page));
+
+/** The totals of everything imported. */
+export const getSummary = () => result<Summary>(get('/reports/summary'));
 
 export type SessionState = 'valid' | 'refused' | 'unreachable';
 

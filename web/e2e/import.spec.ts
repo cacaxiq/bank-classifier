@@ -1,11 +1,25 @@
 import type { Page } from '@playwright/test';
 import { messages } from '../src/messages';
 import { expectAccessible, inEveryLook } from './checks';
-import { readToken } from './harness.mjs';
+import {
+  button,
+  copy,
+  expect,
+  expectResult,
+  fileCopy,
+  fileField,
+  problems,
+  read,
+  reading,
+  resultCopy,
+  select,
+  step,
+  tabTo,
+  test,
+} from './importing';
 import {
   ACCOUNT_NUMBER,
   bankExport,
-  filesFolder,
   FOOTER,
   HEADER,
   IMAGE,
@@ -13,55 +27,10 @@ import {
   OPENING_BALANCE,
   ROW_BALANCE,
   table,
-  type FilesFolder,
 } from './statement.mjs';
-import { expect, testOnFreshData } from './test';
 
-const { file: fileCopy, columns: copy, result: resultCopy, problems } = messages.import;
 const NBSP = '\u00a0';
 
-type Fixtures = {
-  /** Writes a file for the browser to choose; it goes away with the test. */
-  save: FilesFolder['save'];
-  /** The import screen, with one account created. */
-  importing: Page;
-};
-const test = testOnFreshData.extend<Fixtures>({
-  save: async ({}, use) => {
-    const files = filesFolder();
-    await use(files.save);
-    files.remove();
-  },
-  importing: async ({ page, application, startupAddress }, use) => {
-    const created = await page.request.post(`${application.origin}/api/accounts`, {
-      headers: { Authorization: `Bearer ${readToken(application.folder)}`, Origin: application.origin },
-      data: { name: 'Conta à ordem CGD', type: 'checking' },
-    });
-    expect(created.status()).toBe(201);
-    const complaints: string[] = [];
-    page.on('pageerror', (error) => complaints.push(error.message));
-    await page.goto(startupAddress);
-    await page.getByRole('link', { name: messages.accounts.import }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Importar' })).toBeVisible();
-    await use(page);
-    expect(complaints).toEqual([]);
-  },
-});
-
-const step = (page: Page, name: string) => page.getByRole('heading', { level: 2, name });
-const fileField = (page: Page) => page.getByLabel(fileCopy.field);
-const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-const select = (page: Page, name: string) => page.getByRole('combobox', { name });
-const reading = (page: Page) => page.getByRole('table', { name: copy.reading }).getByRole('row');
-
-async function read(page: Page, file: string) {
-  await fileField(page).setInputFiles(file);
-  await button(page, fileCopy.submit).click();
-}
-async function expectResult(page: Page, text: string) {
-  await expect(step(page, resultCopy.heading)).toBeFocused();
-  await expect(page.getByText(text)).toBeVisible();
-}
 /** Nothing of the lines around the table is in the page, not even hidden. */
 async function expectNothingOfTheAccount(page: Page) {
   const content = await page.content();
@@ -90,8 +59,9 @@ test('S-001/AC-12, AC-13, AC-14: the export of the bank is imported as proposed'
   await expectNothingOfTheAccount(page);
   expect((await page.content()).includes(ROW_BALANCE)).toBe(false);
 
-  await page.getByRole('link', { name: resultCopy.accounts }).click();
-  await expect(page.getByRole('row', { name: /Conta à ordem CGD/ }).getByRole('cell')).toHaveText(['Conta à ordem', '3']);
+  await page.getByRole('link', { name: resultCopy.transactions }).click();
+  await expect(page.getByRole('heading', { level: 1, name: messages.transactions.title })).toBeVisible();
+  await expect(page.getByText('3 movimentos', { exact: true })).toBeVisible();
 });
 
 test('S-001/AC-2, AC-3: columns with unknown names are chosen by hand', async ({ importing: page, save }) => {
@@ -215,35 +185,24 @@ test('the whole import with the keyboard only @a11y', async ({ importing: page, 
   const file = save('extrato.csv', bankExport());
   // From the start: the browser takes a moment to hand its dialog to the test.
   page.on('filechooser', (chooser) => void chooser.setFiles(file));
-  /** Presses Tab until the element has the focus, which must be visible. */
-  const tabTo = async (target: ReturnType<typeof button>) => {
-    for (let presses = 0; presses < 12; presses += 1) {
-      await page.keyboard.press('Tab');
-      if (await target.evaluate((element) => element === document.activeElement)) {
-        await expect(target).toBeInViewport();
-        return;
-      }
-    }
-    throw new Error('Not reached with the keyboard.');
-  };
-  await tabTo(fileField(page));
+  await tabTo(page, fileField(page));
   // The input itself is invisible: the box around it shows the focus.
   expect(
     await fileField(page).evaluate((element) => getComputedStyle(element.parentElement!).outlineStyle),
   ).toBe('solid');
   await page.keyboard.press('Enter');
   await expect(fileField(page)).toHaveAccessibleDescription(/extrato\.csv/);
-  await tabTo(button(page, fileCopy.submit));
+  await tabTo(page, button(page, fileCopy.submit));
   await page.keyboard.press('Enter');
   await expect(step(page, copy.heading)).toBeFocused();
-  await tabTo(select(page, copy.date));
-  await tabTo(page.getByRole('region', { name: copy.raw }));
-  await tabTo(button(page, copy.submit));
+  await tabTo(page, select(page, copy.date));
+  await tabTo(page, page.getByRole('region', { name: copy.raw }));
+  await tabTo(page, button(page, copy.submit));
   await expectAccessible(page);
   await page.keyboard.press('Enter');
   await expectResult(page, '3 movimentos importados.');
-  await tabTo(page.getByRole('link', { name: resultCopy.accounts }));
+  await tabTo(page, page.getByRole('link', { name: resultCopy.transactions }));
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { level: 1, name: messages.accounts.title })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: messages.transactions.title })).toBeVisible();
   await expect(page.getByRole('main')).toBeFocused();
 });

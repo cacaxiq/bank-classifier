@@ -21,6 +21,8 @@ pub struct Upload {
     pub file_name: String,
     /// Absent when it was not sent or is empty. Cut just after the limit.
     pub mapping: Option<Vec<u8>>,
+    /// The person confirmed that a file is mostly money in.
+    pub money_in_confirmed: bool,
 }
 
 pub async fn receive(request: Request, limits: &StatementLimits) -> Result<Upload, ApiError> {
@@ -38,6 +40,7 @@ pub async fn receive(request: Request, limits: &StatementLimits) -> Result<Uploa
     let mut account_id = None;
     let mut file = None;
     let mut mapping = None;
+    let mut money_in_confirmed = None;
     let mut count = 0;
     // The size is judged first, so what is wrong with the parts is told only
     // when all of them have arrived.
@@ -63,6 +66,17 @@ pub async fn receive(request: Request, limits: &StatementLimits) -> Result<Uploa
             "mapping" => mapping
                 .replace(read(part, MAX_MAPPING_BYTES).await?.0)
                 .is_some(),
+            "money_in_confirmed" => {
+                let confirmed = match read(part, "false".len()).await?.0.as_slice() {
+                    b"true" => true,
+                    b"false" => false,
+                    _ => {
+                        flaw = flaw.or(Some(Cause::ValidationFailed));
+                        false
+                    }
+                };
+                money_in_confirmed.replace(confirmed).is_some()
+            }
             _ => {
                 read(part, 0).await?;
                 false
@@ -85,6 +99,7 @@ pub async fn receive(request: Request, limits: &StatementLimits) -> Result<Uploa
         file,
         file_name,
         mapping: mapping.filter(|text| !text.is_empty()),
+        money_in_confirmed: money_in_confirmed.unwrap_or(false),
     })
 }
 

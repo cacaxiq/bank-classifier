@@ -5,8 +5,10 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use bank_classifier_core::ports::StoreFailure;
-use rusqlite::{Connection, ErrorCode, OpenFlags, Transaction};
+use rusqlite::{Connection, ErrorCode, OpenFlags, Row, Transaction};
+use time::{Date, OffsetDateTime};
 
+use super::application::{date_of, instant_of};
 use super::files::owner_only_options;
 use super::migrations::{self, Migration, MigrationError};
 
@@ -95,6 +97,26 @@ fn connect(file: &Path) -> rusqlite::Result<Connection> {
     connection.pragma_update_and_check(None, "journal_mode", "DELETE", |_| Ok(()))?;
     connection.pragma_update(None, "temp_store", "MEMORY")?;
     Ok(connection)
+}
+
+/// A date in the form of `date_text`.
+pub fn stored_date(row: &Row<'_>, column: usize) -> rusqlite::Result<Date> {
+    stored(row, column, date_of)
+}
+
+/// An instant in the form of `instant_text`.
+pub fn stored_instant(row: &Row<'_>, column: usize) -> rusqlite::Result<OffsetDateTime> {
+    stored(row, column, instant_of)
+}
+
+fn stored<T>(
+    row: &Row<'_>,
+    column: usize,
+    read: impl FnOnce(&str) -> Option<T>,
+) -> rusqlite::Result<T> {
+    let text = row.get_ref(column)?.as_str()?;
+    // Without the text, which is data of the person.
+    read(text).ok_or(rusqlite::Error::InvalidQuery)
 }
 
 /// Reduces an error of the library to a code: its text may quote a value.

@@ -90,6 +90,7 @@ pub enum Cause {
     NoDataRow,
     ReaderPanicked,
     NoReadableRows,
+    MoneyInUnconfirmed,
 }
 
 impl Cause {
@@ -137,6 +138,7 @@ impl Cause {
             Cause::NoDataRow => "no_data_row",
             Cause::ReaderPanicked => "reader_panicked",
             Cause::NoReadableRows => "no_readable_rows",
+            Cause::MoneyInUnconfirmed => "money_in_unconfirmed",
         }
     }
 }
@@ -413,6 +415,7 @@ mod tests {
             Cause::NoDataRow,
             Cause::ReaderPanicked,
             Cause::NoReadableRows,
+            Cause::MoneyInUnconfirmed,
         ] {
             assert!(is_code(cause.code()), "{cause:?}");
         }

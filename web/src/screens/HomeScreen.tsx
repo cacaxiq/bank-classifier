@@ -7,10 +7,14 @@ import { formatCount } from '../format';
 import { messages } from '../messages';
 import { AccountsFailed, useAccounts } from './accounts';
 import { FirstRunScreen } from './FirstRunScreen';
+import { TransactionsScreen } from './TransactionsScreen';
 
 const copy = messages.accounts;
 
-/** The start: the person's accounts or, while there is none, the first run. */
+/**
+ * The start: the movements, once there is one; until then the person's
+ * accounts or, while there is none, the first run.
+ */
 export function HomeScreen() {
   const [accounts, reload] = useAccounts();
 
@@ -22,6 +26,9 @@ export function HomeScreen() {
   }
   if (accounts.length === 0) {
     return <FirstRunScreen onCreated={reload} />;
+  }
+  if (accounts.some(({ transaction_count }) => transaction_count > 0)) {
+    return <TransactionsScreen />;
   }
   return (
     <Page

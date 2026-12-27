@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 1
 estimate: L
 change: C-006
-version: 5
+version: 6
 external:
 date: 2026-12-26
 ---
@@ -48,7 +48,7 @@ Read [[architecture]] sections 1.3 (Import; Categorization, rule matching), 3.2 
 - categories with no transaction in the period are not listed; lines are ordered by total, largest first.
 
 **5. Screen "Movimentos"** at `/movimentos` (navigation entry; `/` shows the same screen once an account has a movement, and the accounts or the first run until then). In the result step of the import, "Ver movimentos" takes the place of "Ver contas" (SP-003 Behavior 9) as the main action; the result stays until she presses it, because it names the rows left out.
-- Summary, above the list, under the heading "Resumo": two tables — "Despesas por categoria" and "Receitas por categoria" (Categoria, Total) — and three figures: "Total de receitas", "Total de despesas", "Saldo" (negative with a minus sign, never by colour alone).
+- Summary, above the list, under the heading "Resumo": two tables — "Despesas por categoria" and "Receitas por categoria" (Categoria, Total) — and three figures: "Total de receitas", "Total de despesas", "Receitas menos despesas" (negative with a minus sign, never by colour alone) with the dates covered under it, "De 02/03/2026 a 30/03/2026" or "Em 05/03/2026". It is not called "Saldo": QA found it would be taken for the bank balance. When there are internal transfers, a note says how many movements are in neither total and why: "N movimentos não contam nos totais: são pagamentos do cartão ou dinheiro entre as suas contas. As compras com o cartão ainda não aparecem aqui."
 - List under "Movimentos": table with Data (`dd/mm/aaaa`), Descrição (always rendered as text), Montante (`1 234,56 €`, right-aligned), Categoria; 50 per page with "Anterior" / "Seguinte" and "N movimentos".
 - Empty state: "Ainda não há movimentos. Importe um ficheiro de extrato." with the action to import.
 
@@ -74,7 +74,7 @@ The rows skipped get no transaction, no assignment and no place in the event. Th
 
 **10. Screen "Importar", what changes.** Layout and copy: [[flows]], "Import".
 - *Colunas*: "Como vai ser lido" comes **before** the raw table "Primeiras linhas do ficheiro".
-- When `mostly_money_in` is true, right after "Como vai ser lido": a message of kind *warning*, "A maioria destes movimentos vai entrar como dinheiro recebido." and "Num extrato de cartão de crédito, as compras costumam ter valores positivos e seriam contadas como receitas. Os extratos de cartão ainda não podem ser lidos corretamente: não importe este. O mesmo acontece se escolheu só a coluna dos débitos. Uma importação não pode ser anulada.", and the checkbox "Confirmo que são entradas de dinheiro nesta conta". "Importar" is disabled until it is checked. Changing a column clears it. The message is announced.
+- When `mostly_money_in` is true, right after "Como vai ser lido": a message of kind *warning*, "A maioria destes movimentos vai entrar como dinheiro recebido." and "Num extrato de cartão de crédito, as compras costumam ter valores positivos e seriam contadas como receitas. Os extratos de cartão ainda não podem ser lidos corretamente: não importe este. O mesmo acontece se escolheu só a coluna dos débitos. Uma importação não pode ser anulada.", and the checkbox "Confirmo que são entradas de dinheiro nesta conta". "Importar" is disabled until it is checked. Changing a column clears it. The message is announced. **Since version 6** the text under the title is: "Não importe se for um extrato de cartão de crédito: ainda não é possível lê-lo corretamente e as compras seriam contadas como receitas." · "Não importe se escolheu só a coluna dos débitos: as despesas seriam contadas como receitas." · "Confirme só se for mesmo dinheiro que entrou nesta conta, como um ordenado. Uma importação não pode ser anulada."
 - *Resultado*: "N movimentos importados."; under it "Conta: «nome» · Ficheiro: «nome»"; when rows were skipped, "M movimentos já existiam nesta conta e não foram importados outra vez."; then the rows left out, as today. With nothing added the title is "Nenhum movimento novo.", in a message of kind *info*.
 - Leaving the screen while an import runs does not stop it. When its answer arrives, the screen then shown ("Movimentos" or the accounts) reads its data again.
 
@@ -145,3 +145,5 @@ T-047 fixes the contract, the generated types and the wiring; after it the five 
 - **Version 4 — 2026-12-27.** What changed: Behavior 5 says how the person gets from the result of an import to the list ("shown after an import" could be read as leaving the result, with the rows left out, unseen). `TransactionLookup` is created here, by its first user. No criterion changed. Tasks updated: T-012, T-014.
 
 - **Version 5 — 2026-12-27.** What changed: safe import. Duplicates by count come forward from SP-007, unchanged, with S-002/AC-6, AC-7, AC-11, AC-12 and SP-007/TC-3 (now TC-5) and half of SP-007/TC-1 (now TC-6); a file that is mostly money in needs a confirmation ([[0016-a-file-that-is-mostly-money-in-is-confirmed]]); the reading comes before the raw table and the result names account and file. TC-4 to TC-9 added. The contract is fixed first and five tasks can run side by side. Estimate from M to L. Why: QA findings 1, 2, 4, 5, 6 and 10 and review suggestion 5 of cycle 03 — neither mistake can be undone before SP-014, and both make the totals of this spec wrong. QA finding 9 (three clicks fired by a script in one instant) gets no work of its own: a person cannot do it, and the second import now adds nothing. Tasks: T-047 to T-050 new; T-012, T-013, T-014 updated. Change record: to be opened by the orchestrator. The spec had not started.
+
+- **Version 6 — 2026-12-27.** What changed: the texts of the figures and of the money-in message, after QA of cycle 04. Rules, figures and criteria unchanged. Reason: the numbers were right and the words around them were not. Decided by the team under the owner's autonomy grant.

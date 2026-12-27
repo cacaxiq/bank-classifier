@@ -18,10 +18,20 @@ export function ResultStep({ result, onAgain }: { result: ImportResult; onAgain:
   const { import: stored, rejected_rows: rejected } = result;
   return (
     <Step heading={copy.heading}>
-      <Message kind="success" title={formatCounted(stored.added_count, copy.imported)} />
+      <Message
+        kind={stored.added_count > 0 ? 'success' : 'info'}
+        title={stored.added_count > 0 ? formatCounted(stored.added_count, copy.imported) : copy.nothingNew}
+      >
+        <p>
+          {copy.account} <bdi>{`«${stored.account_name}»`}</bdi>
+          {BETWEEN_CELLS}
+          {copy.file} <bdi>{`«${stored.file_name}»`}</bdi>
+        </p>
+        {stored.skipped_count > 0 && <p>{formatCounted(stored.skipped_count, copy.skipped)}</p>}
+      </Message>
       {rejected.length > 0 && <RejectedTable rows={rejected} />}
       <div className="step__actions">
-        <ButtonLink to="/">{copy.accounts}</ButtonLink>
+        <ButtonLink to="/movimentos">{copy.transactions}</ButtonLink>
         <Button onClick={onAgain}>{copy.again}</Button>
       </div>
     </Step>

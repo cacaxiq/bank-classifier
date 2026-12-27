@@ -48,6 +48,36 @@ export function bankExport(movements = MOVEMENTS, extraRows = []) {
   return Buffer.from(text, 'utf16le');
 }
 
+/**
+ * The export of a credit card: the account data above, no balance column,
+ * purchases positive and the payment negative.
+ */
+export const CARD_MOVEMENTS = [
+  ['21', 'COMPRA 0000 LOJA INVENTADA', '59.90'],
+  ['14', 'RESTAURANTE DE LADO NENHUM', '34.80'],
+  ['10', 'PAGAMENTO RECEBIDO', '-94.70'],
+  ['03', 'CAFE CENTRAL', '1.20'],
+];
+export function cardExport() {
+  const above = [
+    'Banco Inventado, Rua de Lado Nenhum',
+    'EXTRATO DA CONTA CARTÃO ;-',
+    'Moeda: ;-',
+    'Saldo utilizado: ;-',
+    'Saldo disponível: ;-',
+    'Limite de crédito: ;-',
+    'Data de: ;01-03-2026',
+    'Data até: ;31-03-2026',
+    '',
+    '',
+  ];
+  const header = 'Data de lançamento ;Data valor;Descrição;Rede;Montante';
+  const rows = CARD_MOVEMENTS.map(([day, description, amount]) =>
+    [`${day}-03-2026`, `${day}-03-2026`, description, amount.startsWith('-') ? '-' : 'Visa', amount].join(';'),
+  );
+  return Buffer.from([...above, header, ...rows, '', FOOTER, ''].join('\r\n'), 'utf16le');
+}
+
 /** A plain table, in the encoding given. */
 export function table(rows, encoding = 'utf8') {
   return Buffer.from(rows.map((cells) => cells.join(';')).join('\n'), encoding);
@@ -55,6 +85,14 @@ export function table(rows, encoding = 'utf8') {
 
 /** The first bytes of an image. */
 export const IMAGE = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+
+/**
+ * A file given to the browser without a folder: under a system without UTF-8
+ * the browser does not find one on the disk whose name has an accent.
+ */
+export function inMemory(name, content) {
+  return { name, mimeType: 'text/csv', buffer: Buffer.from(content) };
+}
 
 /** A temporary folder for files the browser chooses. */
 export function filesFolder() {

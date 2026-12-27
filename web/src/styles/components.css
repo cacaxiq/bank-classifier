@@ -379,6 +379,7 @@
 .step__actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: var(--space-3);
   margin: 0 calc(-1 * var(--space-5)) calc(-1 * var(--space-5));
   padding: var(--space-4) var(--space-5);
@@ -400,7 +401,12 @@
     scroll-padding-bottom: 6rem;
   }
 }
-.note {
+.notes {
+  display: grid;
+  gap: var(--space-2);
+}
+.note,
+.notes {
   color: var(--color-text-muted);
 }
 
@@ -689,6 +695,9 @@
   font-variant-numeric: tabular-nums lining-nums;
   white-space: nowrap;
 }
+.table .table__cell--label {
+  width: 27%;
+}
 .table__empty {
   padding: var(--space-5) var(--space-2);
   color: var(--color-text-muted);
@@ -815,6 +824,54 @@
     content: attr(data-label) / '';
     color: var(--color-text-muted);
     font-size: var(--text-sm);
+  }
+}
+
+/* The same without labels, for values that explain themselves: date and
+   amount, the row header, the rest. */
+@container (max-width: 36rem) {
+  .table--brief table,
+  .table--brief tbody {
+    display: block;
+  }
+  .table--brief thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .table--brief tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: baseline;
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-3) 0;
+  }
+  .table--brief tbody tr + tr {
+    border-top: 1px solid var(--color-border);
+  }
+  .table--brief tbody tr + tr > * {
+    border-top: 0;
+  }
+  .table.table--brief tbody tr > :is(th, td) {
+    grid-column: 1 / -1;
+    order: 2;
+    width: auto;
+    padding: 0;
+  }
+  .table.table--brief tbody tr > .table__cell--fit {
+    grid-column: 1;
+    order: 0;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+  .table.table--brief tbody tr > .table__cell--end {
+    grid-column: 2;
+    order: 0;
+  }
+  .table.table--brief tbody tr > th {
+    order: 1;
   }
 }
 
@@ -1121,4 +1178,179 @@
   padding: var(--space-5) 0;
   color: var(--color-text-muted);
   animation: appear var(--motion-enter) ease-out 400ms backwards;
+}
+
+/* Checkbox: the whole line can be pressed */
+.checkbox {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  width: fit-content;
+  min-height: var(--size-control);
+  padding: var(--space-2) var(--space-4) var(--space-2) var(--space-3);
+  border: 1px solid var(--color-border-control);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  font-weight: var(--weight-strong);
+  cursor: pointer;
+}
+.checkbox:hover {
+  border-color: var(--color-text);
+}
+.checkbox__box {
+  width: 1.375rem;
+  height: 1.375rem;
+  margin: 0;
+  accent-color: var(--color-primary);
+  cursor: inherit;
+}
+.checkbox:has(:focus-visible) {
+  border-color: var(--color-focus);
+  outline: 2px solid var(--color-focus);
+  outline-offset: 1px;
+}
+.checkbox__box:focus-visible {
+  outline: none;
+}
+.checkbox:has(:disabled) {
+  border-color: var(--color-border);
+  background: var(--color-surface-sunken);
+  color: var(--color-text-muted);
+  cursor: not-allowed;
+}
+/* A warning and the box that answers it are one thing. */
+.confirmation {
+  display: grid;
+  gap: var(--space-4);
+  padding-bottom: var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-warning-soft);
+}
+.confirmation > .message {
+  padding-bottom: 0;
+}
+.confirmation .message__body {
+  gap: var(--space-2);
+}
+.confirmation > .checkbox {
+  margin-inline: calc(var(--space-4) + 1.25rem + var(--space-3)) var(--space-4);
+}
+@media (max-width: 30rem) {
+  .confirmation > .checkbox {
+    width: auto;
+    margin-left: var(--space-4);
+  }
+}
+
+/* Totals by category: a bar under each name, all from the same line */
+.sides {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-6);
+  padding-top: var(--space-4);
+}
+.panel:has(> .sides) {
+  container-type: inline-size;
+}
+/* Spending has more lines, so it has more room. */
+@container (min-width: 48rem) {
+  .sides {
+    grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+  }
+}
+.totals__category {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0 var(--space-3);
+}
+.totals__category > .category {
+  grid-column: 1 / -1;
+}
+.totals__share {
+  min-width: 2.25rem;
+  text-align: end;
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.totals__track {
+  display: block;
+  width: 100%;
+  height: 0.5rem;
+  overflow: visible;
+}
+.totals__bar {
+  fill: var(--color-chart-1);
+}
+.totals--income .totals__bar {
+  fill: var(--color-chart-2);
+}
+/* Not a category yet: an outline, as its mark. */
+.totals .totals__bar--open {
+  fill: var(--color-surface);
+  stroke: var(--color-text-muted);
+  stroke-width: 1.5;
+}
+.totals :is(tbody th, tbody td) {
+  padding-block: var(--space-2);
+}
+/* With room, name, bar and share are one line. */
+@container (min-width: 30rem) {
+  .totals__category {
+    grid-template-columns: minmax(0, 14rem) minmax(0, 1fr) auto;
+  }
+  .totals__category > .category {
+    grid-column: auto;
+  }
+}
+/* In a narrow place the names need the room of the margins. */
+@container (max-width: 20rem) {
+  .totals .table tr > * {
+    padding-inline: 0;
+  }
+  .totals .table tr > :last-child {
+    padding-left: var(--space-2);
+  }
+}
+.totals__total {
+  font-weight: var(--weight-strong);
+}
+
+/* Pages of a long list */
+.pages {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
+}
+.pages__position {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+/* Figures inside a panel are quiet blocks, not panels in a panel. */
+.panel .figure:not(.figure--featured) {
+  background: var(--color-surface-sunken);
+}
+.panel .figure {
+  border-radius: var(--radius-control);
+  box-shadow: none;
+}
+.figure--featured .skeleton {
+  background: var(--color-tile-cobalt);
+}
+.figure__value > .skeleton {
+  width: 8rem;
+}
+@media (max-width: 30rem) {
+  .pages__position {
+    order: -1;
+    flex-basis: 100%;
+    text-align: center;
+  }
 }

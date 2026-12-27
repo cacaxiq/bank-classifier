@@ -10,7 +10,14 @@ import { ImportScreen } from './ImportScreen';
 const { file: fileCopy, columns: copy, result: resultCopy, problems } = messages.import;
 
 /** Stands for the API, faithful to contracts/openapi.yaml. */
-type Sent = { account: unknown; name: string; text: string; mapping: ColumnMapping | undefined };
+type Sent = {
+  account: unknown;
+  name: string;
+  text: string;
+  mapping: ColumnMapping | undefined;
+  /** The part as it was sent; undefined when it was not. */
+  moneyIn: string | undefined;
+};
 type Answer = Response | Promise<Response>;
 const answers = {
   accounts: vi.fn<() => Answer>(),
@@ -47,6 +54,7 @@ const PREVIEW: ImportPreview = {
   ],
   ignored_line_count: 11,
   layout_changed: false,
+  mostly_money_in: false,
   proposed_mapping: PROPOSED,
   interpreted_rows: [
     {
@@ -63,15 +71,15 @@ const readAs = (description: string): ImportPreview => ({
   ...PREVIEW,
   interpreted_rows: [{ ...PREVIEW.interpreted_rows![0]!, description }],
 });
-const stored = (added: number, rejected: ImportResult['rejected_rows'] = []): ImportResult => ({
+const stored = (added: number, rejected: ImportResult['rejected_rows'] = [], skipped = 0): ImportResult => ({
   import: {
     id: '1',
     account_id: 'Conta',
-    account_name: 'Conta',
+    account_name: 'Conta à ordem',
     file_name: 'extrato.csv',
     imported_at: '2026-04-02T10:00:00Z',
     added_count: added,
-    skipped_count: 0,
+    skipped_count: skipped,
     rejected_count: rejected.length,
     transaction_count: added,
   },
@@ -104,6 +112,7 @@ beforeEach(() => {
       name: file.name,
       text: await file.text(),
       mapping: sentMapping === null ? undefined : JSON.parse(String(sentMapping)),
+      moneyIn: body.has('money_in_confirmed') ? String(body.get('money_in_confirmed')) : undefined,
     };
     return address === '/api/imports' ? answers.store(sent) : answers.preview(sent);
   });
@@ -150,6 +159,7 @@ test('S-001/AC-13: recognised columns are chosen, the reading is shown, and she 
     name: 'extrato.csv',
     text: 'conteúdo',
     mapping: undefined,
+    moneyIn: undefined,
   });
   expect(document.activeElement).toBe(await stepHeading(copy.heading));
   expect(screen.getByText(copy.recognised)).toBeDefined();
@@ -173,11 +183,12 @@ test('S-001/AC-13: recognised columns are chosen, the reading is shown, and she 
     name: 'extrato.csv',
     text: 'conteúdo',
     mapping: PROPOSED,
+    moneyIn: undefined,
   });
   expect(screen.getByText('42 movimentos importados.')).toBeDefined();
   expect(screen.queryByRole('table')).toBeNull();
   expect(screen.queryByLabelText(fileCopy.field)).toBeNull();
-  expect(screen.getByRole('link', { name: resultCopy.accounts }).getAttribute('href')).toBe('/');
+  expect(screen.getByRole('link', { name: 'Ver movimentos' }).getAttribute('href')).toBe('/movimentos');
 });
 
 test('the raw table is the file as it is, isolated, with the columns in use marked', async () => {
@@ -432,6 +443,144 @@ test('many rows left out: the first hundred, then all when she asks', async () =
   // Faster than the simulated pointer on so many rows.
   fireEvent.click(button(resultCopy.showAll));
   expect(tableRows('101 linhas não foram importadas:')).toHaveLength(101);
+});
+
+test('SP-004/TC-9: how it will be read comes before the raw table; the result names account and file', async () => {
+  await openColumns();
+  expect(screen.getAllByRole('table').map((table) => table.querySelector('caption')?.textContent)).toEqual([
+    copy.reading,
+    copy.raw,
+  ]);
+  await userEvent.click(button(copy.submit));
+  await stepHeading(resultCopy.heading);
+  expect(screen.getByRole('status').textContent).toBe(
+    'Concluído:42 movimentos importados.Conta: «Conta à ordem» · Ficheiro: «extrato.csv»',
+  );
+  // Names that came from outside do not change the order of what is around.
+  expect(screen.getByText('«extrato.csv»').tagName).toBe('BDI');
+});
+
+test.each([
+  [41, 1, 'Concluído:', '41 movimentos importados.', '1 movimento já existia nesta conta e não foi importado outra vez.'],
+  [1, 17, 'Concluído:', '1 movimento importado.', '17 movimentos já existiam nesta conta e não foram importados outra vez.'],
+  [0, 42, 'Informação:', 'Nenhum movimento novo.', '42 movimentos já existiam nesta conta e não foram importados outra vez.'],
+])('S-002/AC-6, AC-11, SP-004/TC-7: %i added and %i already there', async (added, skipped, kind, title, already) => {
+  answers.store.mockImplementationOnce(() => json(201, stored(added, [], skipped)));
+  await openColumns();
+  await userEvent.click(button(copy.submit));
+  await stepHeading(resultCopy.heading);
+  expect(screen.getByRole('status').textContent).toBe(
+    `${kind}${title}Conta: «Conta à ordem» · Ficheiro: «extrato.csv»${already}`,
+  );
+});
+
+const MONEY_IN: ImportPreview = { ...PREVIEW, mostly_money_in: true };
+const confirmation = () => screen.getByRole<HTMLInputElement>('checkbox', { name: copy.moneyIn.confirm });
+
+test('SP-004/TC-4: a file that is mostly money in is imported only after she confirms it', async () => {
+  answers.preview.mockImplementation(() => json(200, MONEY_IN));
+  await openColumns();
+  const warning = screen.getByText(copy.moneyIn.title).closest('[role=status]')!;
+  expect(warning.textContent).toBe(
+    'Atenção:A maioria destes movimentos vai entrar como dinheiro recebido.' +
+      'Não importe se for um extrato de cartão de crédito: ainda não é possível lê-lo corretamente ' +
+      'e as compras seriam contadas como receitas.' +
+      'Não importe se escolheu só a coluna dos débitos: as despesas seriam contadas como receitas.' +
+      'Confirme só se for mesmo dinheiro que entrou nesta conta, como um ordenado. ' +
+      'Uma importação não pode ser anulada.',
+  );
+  // Between the reading and the raw table, and read with the checkbox.
+  const [reading, raw] = screen.getAllByRole('table');
+  expect(reading!.compareDocumentPosition(warning)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  expect(raw!.compareDocumentPosition(warning)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
+  expect(document.getElementById(confirmation().getAttribute('aria-describedby')!)?.textContent).toContain(
+    copy.moneyIn.card,
+  );
+  expect(document.activeElement).toBe(await stepHeading(copy.heading));
+  expect(button(copy.submit).disabled).toBe(true);
+  expect(screen.getByText(copy.moneyIn.pending)).toBeDefined();
+
+  await userEvent.click(confirmation());
+  expect(screen.queryByText(copy.moneyIn.pending)).toBeNull();
+  await userEvent.click(button(copy.submit));
+  await stepHeading(resultCopy.heading);
+  expect(answers.store).toHaveBeenCalledTimes(1);
+  expect(answers.store.mock.lastCall?.[0].moneyIn).toBe('true');
+});
+
+test('SP-004/TC-4: for any other file nothing is asked and nothing is said to the application', async () => {
+  await openColumns();
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  await userEvent.click(button(copy.submit));
+  await stepHeading(resultCopy.heading);
+  expect(answers.store.mock.lastCall?.[0].moneyIn).toBeUndefined();
+});
+
+test('SP-004 Behavior 10: a change of column clears the confirmation', async () => {
+  answers.preview.mockImplementation(() => json(200, MONEY_IN));
+  await openColumns();
+  await userEvent.click(confirmation());
+  expect(button(copy.submit).disabled).toBe(false);
+  const slow = held();
+  answers.preview.mockReturnValueOnce(slow.answer);
+  await userEvent.selectOptions(select(copy.date), 'Data valor');
+  // What it would confirm is not known yet.
+  expect(confirmation().checked).toBe(false);
+  expect(confirmation().disabled).toBe(true);
+  slow.arrive(json(200, MONEY_IN));
+  await waitFor(() => expect(confirmation().disabled).toBe(false));
+  expect(confirmation().checked).toBe(false);
+  expect(button(copy.submit).disabled).toBe(true);
+
+  answers.preview.mockImplementationOnce(() => json(200, PREVIEW));
+  await userEvent.selectOptions(select(copy.amount), 'Saldo');
+  await waitFor(() => expect(button(copy.submit).disabled).toBe(false));
+  expect(screen.queryByRole('checkbox')).toBeNull();
+});
+
+test('SP-004 Behavior 10: a refusal for lack of confirmation shows the same warning', async () => {
+  await openColumns();
+  answers.store.mockImplementationOnce(() => problem(409, 'money_in_unconfirmed'));
+  await userEvent.click(button(copy.submit));
+  await screen.findByText(copy.moneyIn.title);
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(button(copy.submit).disabled).toBe(true);
+  // The button that had the focus cannot keep it.
+  expect(document.activeElement).toBe(confirmation());
+  await userEvent.keyboard(' ');
+  await userEvent.click(button(copy.submit));
+  await stepHeading(resultCopy.heading);
+  expect(answers.store.mock.lastCall?.[0].moneyIn).toBe('true');
+});
+
+test('"Importar" in the menu starts again when a result is shown, and before that changes nothing', async () => {
+  await openColumns();
+  const inMenu = () => userEvent.click(screen.getByRole('link', { name: messages.navigation.entries.import }));
+  await inMenu();
+  expect(screen.getByText('extrato.csv')).toBeDefined();
+  await userEvent.click(button(copy.submit));
+  await stepHeading(resultCopy.heading);
+  for (const round of [1, 2]) {
+    await inMenu();
+    await screen.findByText(messages.file.none);
+    expect(screen.queryByRole('heading', { name: resultCopy.heading })).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('main'));
+    await userEvent.upload(await fileField(), FILE);
+    await userEvent.click(button(fileCopy.submit));
+    await stepHeading(copy.heading);
+    await userEvent.click(button(copy.submit));
+    await stepHeading(resultCopy.heading);
+    expect(answers.store).toHaveBeenCalledTimes(1 + round);
+  }
+});
+
+test('in a narrow window, "Importar" pressed again closes the menu', async () => {
+  await openColumns();
+  const menu = button(messages.shell.menu);
+  await userEvent.click(menu);
+  expect(menu.getAttribute('aria-expanded')).toBe('true');
+  await userEvent.click(screen.getByRole('link', { name: messages.navigation.entries.import }));
+  expect(menu.getAttribute('aria-expanded')).toBe('false');
 });
 
 test('without accounts the first run takes its place; a list that fails can be asked for again', async () => {

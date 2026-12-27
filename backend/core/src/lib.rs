@@ -8,4 +8,5 @@ pub mod categorization;
 pub mod events;
 pub mod importing;
 pub mod ports;
+pub mod reporting;
 pub mod shared;

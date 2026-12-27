@@ -1,9 +1,11 @@
 //! Importing: accounts and the statement files read into them.
 
 mod account;
+mod duplicates;
 mod file_name;
 mod import;
 mod mapping;
+mod money_in;
 mod row;
 mod statement;
 mod statement_file;
@@ -11,6 +13,7 @@ mod table;
 mod use_cases;
 
 pub use account::{Account, AccountName, AccountNameInvalid, AccountSummary, AccountType};
+pub use duplicates::MovementKey;
 pub use file_name::clean_file_name;
 pub use import::{
     Import, ImportRepository, ImportStatementFile, ImportStatementFileError, StoredImport,

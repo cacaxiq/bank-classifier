@@ -10,8 +10,8 @@ export type Column<Row> = {
   key: string;
   header: string;
   cell: (row: Row) => ReactNode;
-  /** `end`: amounts and counts, aligned on the right. `fit`: dates. */
-  align?: 'start' | 'end' | 'fit';
+  /** `end`: amounts and counts, aligned on the right. `fit`: dates. `label`: a short name. */
+  align?: 'start' | 'end' | 'fit' | 'label';
   /** The column that names the row, read with each of its cells. */
   rowHeader?: boolean;
   /** What the column is used for: marks the whole column. */
@@ -38,8 +38,13 @@ export function Table<Row>({
   columns: readonly Column<Row>[];
   rows: readonly Row[];
   rowKey: (row: Row) => string | number;
-  /** `stack` turns rows into blocks; `scroll` keeps the grid of a raw file. */
-  narrow?: 'stack' | 'scroll';
+  /**
+   * `stack` turns rows into blocks of label and value; `brief` into blocks
+   * without labels, for values that explain themselves: date and amount, then
+   * the row header, then the rest. `keep` changes nothing, for two short
+   * columns; `scroll` keeps the grid of a raw file.
+   */
+  narrow?: 'stack' | 'brief' | 'keep' | 'scroll';
   loading?: boolean;
   /** The rows shown are about to be replaced. */
   refreshing?: boolean;
@@ -50,7 +55,8 @@ export function Table<Row>({
   const captionId = useId();
   const className = ({ align, tag }: Column<Row>) =>
     [
-      (align === 'end' || align === 'fit') && `table__cell--${align}`,
+      align !== undefined &&
+        align !== 'start' && `table__cell--${align}`,
       tag !== undefined && 'table__cell--tagged',
     ]
       .filter(Boolean)

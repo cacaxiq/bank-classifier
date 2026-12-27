@@ -2,6 +2,7 @@
 //! Nothing here touches the store.
 
 use super::mapping::ColumnMapping;
+use super::money_in::is_mostly_money_in;
 use super::row::{read_rows, ColumnPositions, RejectReason, StatementRow};
 use super::statement::{StatementLine, StatementReader, StatementUnreadable};
 use super::table::{find_table, ColumnNameSource, StatementTable, TableRefused};
@@ -15,6 +16,8 @@ pub enum StatementRefused {
     /// The mapping names a header or a column the file does not have.
     MappingInvalid,
     NoReadableRows,
+    /// The file is mostly money in, and the person did not confirm it.
+    MoneyInUnconfirmed,
 }
 
 impl From<StatementUnreadable> for StatementRefused {
@@ -43,6 +46,8 @@ pub struct StatementPreview {
     pub proposed_mapping: Option<ColumnMapping>,
     /// How the same rows are read, when a mapping applies.
     pub interpreted_rows: Option<Vec<InterpretedRow>>,
+    /// Of the whole file, when a mapping applies.
+    pub mostly_money_in: Option<bool>,
 }
 
 pub struct InterpretedRow {
@@ -63,22 +68,25 @@ impl PreviewStatementFile<'_> {
         mapping: Option<&ColumnMapping>,
     ) -> Result<StatementPreview, StatementRefused> {
         let table = open_table(self.reader, self.column_names, file, mapping)?;
-        let interpreted_rows = mapping
+        let readings = mapping
             .or(table.proposed_mapping.as_ref())
             .map(|mapping| read_table(&table, mapping))
-            .transpose()?
-            .map(|readings| {
-                table
-                    .rows
-                    .iter()
-                    .zip(readings)
-                    .take(SAMPLE_ROWS)
-                    .map(|(line, reading)| InterpretedRow {
-                        number: line.number,
-                        reading,
-                    })
-                    .collect()
-            });
+            .transpose()?;
+        let mostly_money_in = readings
+            .as_ref()
+            .map(|readings| is_mostly_money_in(readings.iter().flatten()));
+        let interpreted_rows = readings.map(|readings| {
+            table
+                .rows
+                .iter()
+                .zip(readings)
+                .take(SAMPLE_ROWS)
+                .map(|(line, reading)| InterpretedRow {
+                    number: line.number,
+                    reading,
+                })
+                .collect()
+        });
         let sample_rows = table
             .rows
             .iter()
@@ -91,6 +99,7 @@ impl PreviewStatementFile<'_> {
             row_count: table.rows.len(),
             ignored_line_count: table.ignored_line_count,
             interpreted_rows,
+            mostly_money_in,
             proposed_mapping: table.proposed_mapping,
             columns: table.columns,
         })
@@ -122,6 +131,7 @@ impl ReadStatementFile<'_> {
         &self,
         file: &[u8],
         mapping: &ColumnMapping,
+        money_in_confirmed: bool,
     ) -> Result<ReadStatement, StatementRefused> {
         let table = open_table(self.reader, self.column_names, file, Some(mapping))?;
         let mut rows = Vec::new();
@@ -138,6 +148,9 @@ impl ReadStatementFile<'_> {
         }
         if rows.is_empty() {
             return Err(StatementRefused::NoReadableRows);
+        }
+        if is_mostly_money_in(&rows) && !money_in_confirmed {
+            return Err(StatementRefused::MoneyInUnconfirmed);
         }
         Ok(ReadStatement { rows, rejected })
     }

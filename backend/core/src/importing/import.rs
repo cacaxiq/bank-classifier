@@ -1,8 +1,13 @@
-//! Storing an import (SP-003, Behavior 7).
+//! Storing an import (SP-003, Behavior 7), without the movements the account
+//! already holds (SP-004, Behavior 8).
+
+use std::collections::HashMap;
+use std::ops::RangeInclusive;
 
 use thiserror::Error;
 use time::{Date, OffsetDateTime};
 
+use super::duplicates::{rows_to_add, MovementKey};
 use super::statement_file::ReadStatement;
 use super::use_cases::AccountRepository;
 use crate::events::{EventPublisher, TransactionsImported};
@@ -39,6 +44,15 @@ pub struct Transaction {
 /// The imports kept in the store, with their transactions.
 pub trait ImportRepository {
     fn insert(&self, import: &Import, transactions: &[Transaction]) -> Result<(), StoreFailure>;
+
+    /// How many equal transactions the account holds, for each set of equal
+    /// ones with a movement date in `dates`.
+    fn held(
+        &self,
+        owner: &OwnerId,
+        account_id: &str,
+        dates: RangeInclusive<Date>,
+    ) -> Result<HashMap<MovementKey, u32>, StoreFailure>;
 }
 
 /// The second half of an import: stores what was read from the file. Runs in
@@ -78,19 +92,23 @@ impl ImportStatementFile<'_> {
             .accounts
             .find_name(&owner, account_id)?
             .ok_or(ImportStatementFileError::AccountUnknown)?;
+        let held = match dates_of(statement) {
+            Some(dates) => self.imports.held(&owner, account_id, dates)?,
+            None => HashMap::new(),
+        };
+        let new_rows = rows_to_add(&statement.rows, held);
         let import = Import {
             id: self.ids.new_id(),
             owner: owner.clone(),
             account_id: account_id.to_string(),
             file_name: file_name.to_string(),
             imported_at: self.clock.now(),
-            added_count: count(statement.rows.len()),
-            skipped_count: 0,
+            added_count: count(new_rows.len()),
+            skipped_count: count(statement.rows.len() - new_rows.len()),
             rejected_count: count(statement.rejected.len()),
         };
-        let transactions: Vec<_> = statement
-            .rows
-            .iter()
+        let transactions: Vec<_> = new_rows
+            .into_iter()
             .map(|row| Transaction {
                 id: self.ids.new_id(),
                 owner: owner.clone(),
@@ -116,6 +134,12 @@ impl ImportStatementFile<'_> {
             account_name,
         })
     }
+}
+
+/// From the oldest to the newest movement. The rows are in no known order.
+fn dates_of(statement: &ReadStatement) -> Option<RangeInclusive<Date>> {
+    let dates = || statement.rows.iter().map(|row| row.movement_date);
+    Some(dates().min()?..=dates().max()?)
 }
 
 /// The reader accepts far fewer lines than this can hold.

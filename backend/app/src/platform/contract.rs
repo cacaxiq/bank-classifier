@@ -7,6 +7,7 @@ use utoipa::{Modify, OpenApi, ToResponse};
 use super::http::{self, Health, HealthStatus, Problem, ProblemCode};
 use crate::categorization::http as categorization;
 use crate::importing::{http as importing, imports_http as imports};
+use crate::reporting::http as reporting;
 
 /// Name of the bearer scheme in the document.
 const STARTUP_TOKEN: &str = "startupToken";
@@ -51,7 +52,9 @@ impl Modify for StartupTokenScheme {
         importing::create_account,
         imports::preview_statement_file,
         imports::import_statement_file,
-        categorization::list_categories
+        categorization::list_categories,
+        reporting::list_transactions,
+        reporting::get_summary
     ),
     components(
         schemas(
@@ -74,7 +77,15 @@ impl Modify for StartupTokenScheme {
             imports::Import,
             imports::RejectedRow,
             categorization::Category,
-            categorization::CategoryKind
+            categorization::CategoryKind,
+            reporting::Month,
+            reporting::CountedAs,
+            reporting::Transaction,
+            reporting::AssignmentSource,
+            reporting::TransactionPage,
+            reporting::CategoryTotal,
+            reporting::MovementTotals,
+            reporting::Summary
         ),
         responses(ProblemResponse)
     ),
@@ -88,6 +99,29 @@ pub fn openapi_yaml() -> String {
     Api::openapi()
         .to_yaml()
         .expect("the generated document is plain data")
+}
+
+/// The query parameters of the document: operation, name and schema.
+pub fn query_parameters() -> Vec<(String, String, serde_json::Value)> {
+    let document = serde_json::to_value(Api::openapi()).expect("plain data");
+    let mut found = Vec::new();
+    for operations in document["paths"].as_object().into_iter().flatten() {
+        for operation in operations.1.as_object().into_iter().flatten() {
+            for parameter in operation.1["parameters"].as_array().into_iter().flatten() {
+                let mut schema = parameter["schema"].clone();
+                if let Some(name) = schema["$ref"].as_str().and_then(|it| it.rsplit('/').next()) {
+                    schema = document["components"]["schemas"][name].clone();
+                }
+                let text = |value: &serde_json::Value| value.as_str().unwrap_or("").to_string();
+                found.push((
+                    text(&operation.1["operationId"]),
+                    text(&parameter["name"]),
+                    schema,
+                ));
+            }
+        }
+    }
+    found
 }
 
 /// The paths of the document, with the `/api` base path in front.

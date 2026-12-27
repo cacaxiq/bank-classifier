@@ -37,6 +37,12 @@ export function formatCounted(
   return fillText(count === 1 ? forms.one : forms.other, { ...values, count: formatCount(count) });
 }
 
+/** A share in basis points: `34%`, `<1%`. Rounded, so that it reads at a glance. */
+export function formatShare(basisPoints: number): string {
+  const percent = Math.round(basisPoints / 100);
+  return percent === 0 && basisPoints > 0 ? '<1%' : `${percent}%`;
+}
+
 /** The size of a file, rounded up: `38 kB`, `1,3 MB`. */
 export function formatFileSize(bytes: number): string {
   const kilobytes = Math.ceil(bytes / 1024);

@@ -21,6 +21,8 @@ pub trait CategoryRepository {
 /// The rules kept in the store. Every rule carries its owner.
 pub trait RuleRepository {
     fn insert(&self, rule: &Rule) -> Result<(), StoreFailure>;
+    /// The oldest first.
+    fn list(&self, owner: &OwnerId) -> Result<Vec<Rule>, StoreFailure>;
 }
 
 /// The categories of the current owner.

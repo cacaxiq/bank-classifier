@@ -90,6 +90,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The figures of a period; without one, of everything imported */
+        get: operations["getSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/session": {
         parameters: {
             query?: never;
@@ -99,6 +116,23 @@ export interface paths {
         };
         /** Answers whether the start-up token sent is valid; the interface calls it once when it loads */
         get: operations["checkSession"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The transactions that match, newest movement first */
+        get: operations["listTransactions"];
         put?: never;
         post?: never;
         delete?: never;
@@ -132,6 +166,11 @@ export interface components {
         AccountType: "checking" | "credit_card";
         /** @enum {string} */
         AmountMode: "signed";
+        /**
+         * @description What gave a transaction its category: the person, a rule or nothing.
+         * @enum {string}
+         */
+        AssignmentSource: "manual" | "rule" | "default";
         Category: {
             /** @description Only with kind `spending`: bills, installments, loans. */
             fixed_commitment: boolean;
@@ -147,6 +186,29 @@ export interface components {
         };
         /** @enum {string} */
         CategoryKind: "income" | "spending" | "internal_transfer" | "uncategorized";
+        /**
+         * @description One line of a side. The uncategorized category has a line on each side
+         *     where it has transactions: money in as income, money out as spending.
+         */
+        CategoryTotal: {
+            category_id: string;
+            category_name: string;
+            fixed_commitment: boolean;
+            /**
+             * Format: int64
+             * @description Share of the total of the side. The shares of a side add up to exactly
+             *     10000; when the total of the side is zero, all are 0.
+             */
+            share_basis_points: number;
+            /**
+             * Format: int64
+             * @description Positive on both sides; negative only when refunds are more than the
+             *     spending, or the like on the income side.
+             */
+            total_cents: number;
+            /** Format: int32 */
+            transaction_count: number;
+        };
         /**
          * @description How the columns of the file are read. A column is named as in `columns` of
          *     the preview.
@@ -165,6 +227,13 @@ export interface components {
             /** @description Positive amounts in the file are money out. Only `false` is accepted. */
             positive_is_spending: boolean;
         };
+        /**
+         * @description The transactions behind a total: `income` is income categories and
+         *     uncategorized money in, `spending` is spending categories and uncategorized
+         *     money out, `counted` is both.
+         * @enum {string}
+         */
+        CountedAs: "income" | "spending" | "counted" | "internal_transfer";
         /** @enum {string} */
         Direction: "in" | "out";
         /** @enum {string} */
@@ -214,6 +283,12 @@ export interface components {
             interpreted_rows?: components["schemas"]["InterpretedRow"][];
             /** @description A remembered mapping exists and a mapped column is missing. */
             layout_changed: boolean;
+            /**
+             * @description More than half of the amounts of the whole file that are not zero are
+             *     money in, so the import needs `money_in_confirmed`. Present with
+             *     `interpreted_rows`.
+             */
+            mostly_money_in?: boolean;
             /** @description Present when the names of the three columns are recognised. */
             proposed_mapping?: components["schemas"]["ColumnMapping"];
             /**
@@ -243,6 +318,19 @@ export interface components {
              */
             row_number: number;
         };
+        /** @description A calendar month, `YYYY-MM`. */
+        Month: string;
+        MovementTotals: {
+            /** Format: int64 */
+            in_cents: number;
+            /**
+             * Format: int64
+             * @description As a positive amount.
+             */
+            out_cents: number;
+            /** Format: int32 */
+            transaction_count: number;
+        };
         /**
          * @description An error, as `application/problem+json` (RFC 9457). The server sends no
          *     interface text: `title` is the HTTP reason phrase, `code` is what the
@@ -259,7 +347,7 @@ export interface components {
          * @description The stable codes the interface translates. Later specs add theirs.
          * @enum {string}
          */
-        ProblemCode: "session_required" | "request_refused" | "not_found" | "validation_failed" | "name_taken" | "file_too_large" | "file_not_readable" | "file_type_not_accepted" | "mapping_required" | "mapping_invalid" | "no_readable_rows" | "unexpected_error";
+        ProblemCode: "session_required" | "request_refused" | "not_found" | "validation_failed" | "name_taken" | "file_too_large" | "file_not_readable" | "file_type_not_accepted" | "mapping_required" | "mapping_invalid" | "no_readable_rows" | "money_in_unconfirmed" | "unexpected_error";
         /**
          * @description Why a row is not imported.
          * @enum {string}
@@ -284,6 +372,82 @@ export interface components {
             file: string;
             /** @description JSON text of a ColumnMapping. Required to import. */
             mapping?: string;
+            /**
+             * @description To import only: the person confirmed a file that is mostly money in.
+             *     Without it such a file is refused with `money_in_unconfirmed`.
+             */
+            money_in_confirmed?: boolean;
+        };
+        /**
+         * @description Internal transfers are in no total. What is uncategorized is in the totals,
+         *     and is told apart too.
+         */
+        Summary: {
+            /**
+             * Format: int64
+             * @description Income minus spending.
+             */
+            balance_cents: number;
+            /** Format: int64 */
+            fixed_commitments_cents: number;
+            /**
+             * Format: int64
+             * @description Absent when income is zero.
+             */
+            fixed_commitments_share_of_income_basis_points?: number;
+            /** @description As it was asked. */
+            from?: components["schemas"]["Month"];
+            /** @description Only categories with transactions, the largest total first. */
+            income_by_category: components["schemas"]["CategoryTotal"][];
+            /** Format: int64 */
+            income_cents: number;
+            internal_transfers: components["schemas"]["MovementTotals"];
+            /** Format: int64 */
+            other_spending_cents: number;
+            /** @description Only categories with transactions, the largest total first. */
+            spending_by_category: components["schemas"]["CategoryTotal"][];
+            /**
+             * Format: int64
+             * @description As a positive amount.
+             */
+            spending_cents: number;
+            /** @description As it was asked. */
+            to?: components["schemas"]["Month"];
+            /** @description Always empty until the groups exist (SP-009). */
+            top_spending_groups: Record<string, never>[];
+            uncategorized: components["schemas"]["MovementTotals"];
+        };
+        Transaction: {
+            account_id: string;
+            account_name: string;
+            /**
+             * Format: int64
+             * @description Negative is money out.
+             */
+            amount_cents: number;
+            category_id: string;
+            category_kind: components["schemas"]["CategoryKind"];
+            category_name: string;
+            description: string;
+            direction: components["schemas"]["Direction"];
+            id: string;
+            import_id: string;
+            /** Format: date */
+            movement_date: string;
+            source: components["schemas"]["AssignmentSource"];
+        };
+        TransactionPage: {
+            items: components["schemas"]["Transaction"][];
+            /**
+             * Format: int64
+             * @description Of all the transactions that match, not of the page.
+             */
+            sum_cents: number;
+            /**
+             * Format: int32
+             * @description Of all the transactions that match, not of the page.
+             */
+            total_count: number;
         };
     };
     responses: {
@@ -418,6 +582,7 @@ export interface operations {
             };
             401: components["responses"]["ProblemResponse"];
             404: components["responses"]["ProblemResponse"];
+            409: components["responses"]["ProblemResponse"];
             413: components["responses"]["ProblemResponse"];
             422: components["responses"]["ProblemResponse"];
         };
@@ -450,6 +615,34 @@ export interface operations {
             422: components["responses"]["ProblemResponse"];
         };
     };
+    getSummary: {
+        parameters: {
+            query?: {
+                /** @description The first month, included. */
+                from?: components["schemas"]["Month"];
+                /** @description The last month, included. */
+                to?: components["schemas"]["Month"];
+                account_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The figures */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Summary"];
+                };
+            };
+            401: components["responses"]["ProblemResponse"];
+            422: components["responses"]["ProblemResponse"];
+        };
+    };
     checkSession: {
         parameters: {
             query?: never;
@@ -467,6 +660,41 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["ProblemResponse"];
+        };
+    };
+    listTransactions: {
+        parameters: {
+            query?: {
+                account_id?: string;
+                /** @description The first month, included. */
+                from?: components["schemas"]["Month"];
+                /** @description The last month, included. */
+                to?: components["schemas"]["Month"];
+                category_id?: string;
+                direction?: components["schemas"]["Direction"];
+                /** @description Of the category of the transaction. */
+                fixed_commitment?: boolean;
+                counted_as?: components["schemas"]["CountedAs"];
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the transactions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TransactionPage"];
+                };
+            };
+            401: components["responses"]["ProblemResponse"];
+            422: components["responses"]["ProblemResponse"];
         };
     };
 }

@@ -7,12 +7,39 @@ use bank_classifier_core::shared::{normalize, OwnerId};
 use rusqlite::params;
 
 use crate::platform::application::instant_text;
-use crate::platform::store::{failure, UnitOfWork};
+use crate::platform::store::{failure, stored_instant, UnitOfWork};
 
 const INCOME: &str = "income";
 const SPENDING: &str = "spending";
 const INTERNAL_TRANSFER: &str = "internal_transfer";
 const UNCATEGORIZED: &str = "uncategorized";
+
+const IN: &str = "in";
+const OUT: &str = "out";
+const BOTH: &str = "both";
+
+const STARTING: &str = "starting";
+const OWN: &str = "own";
+
+/// A kind as it is stored, here and in the read model.
+pub fn kind_text(kind: CategoryKind) -> &'static str {
+    match kind {
+        CategoryKind::Income => INCOME,
+        CategoryKind::Spending => SPENDING,
+        CategoryKind::InternalTransfer => INTERNAL_TRANSFER,
+        CategoryKind::Uncategorized => UNCATEGORIZED,
+    }
+}
+
+/// The schema allows only the four kinds.
+pub fn kind_of(text: &str) -> CategoryKind {
+    match text {
+        INCOME => CategoryKind::Income,
+        SPENDING => CategoryKind::Spending,
+        INTERNAL_TRANSFER => CategoryKind::InternalTransfer,
+        _ => CategoryKind::Uncategorized,
+    }
+}
 
 impl CategoryRepository for UnitOfWork<'_> {
     fn has_any(&self, owner: &OwnerId) -> Result<bool, StoreFailure> {
@@ -38,12 +65,7 @@ impl CategoryRepository for UnitOfWork<'_> {
                     category.owner.as_str(),
                     category.name,
                     normalize(&category.name),
-                    match category.kind {
-                        CategoryKind::Income => INCOME,
-                        CategoryKind::Spending => SPENDING,
-                        CategoryKind::InternalTransfer => INTERNAL_TRANSFER,
-                        CategoryKind::Uncategorized => UNCATEGORIZED,
-                    },
+                    kind_text(category.kind),
                     category.fixed_commitment,
                     category.kind.is_system(),
                 ])
@@ -80,13 +102,7 @@ impl CategoryRepository for UnitOfWork<'_> {
                         Ok(CategorySummary {
                             id: row.get(0)?,
                             name: row.get(1)?,
-                            // The schema allows only the four kinds.
-                            kind: match row.get_ref(2)?.as_str()? {
-                                INCOME => CategoryKind::Income,
-                                SPENDING => CategoryKind::Spending,
-                                INTERNAL_TRANSFER => CategoryKind::InternalTransfer,
-                                _ => CategoryKind::Uncategorized,
-                            },
+                            kind: kind_of(row.get_ref(2)?.as_str()?),
                             fixed_commitment: row.get(3)?,
                             transaction_count: row.get(4)?,
                             rule_count: row.get(5)?,
@@ -114,14 +130,14 @@ impl RuleRepository for UnitOfWork<'_> {
                     rule.text,
                     normalize(&rule.text),
                     match rule.direction {
-                        RuleDirection::In => "in",
-                        RuleDirection::Out => "out",
-                        RuleDirection::Both => "both",
+                        RuleDirection::In => IN,
+                        RuleDirection::Out => OUT,
+                        RuleDirection::Both => BOTH,
                     },
                     rule.category_id,
                     match rule.origin {
-                        RuleOrigin::Starting => "starting",
-                        RuleOrigin::Own => "own",
+                        RuleOrigin::Starting => STARTING,
+                        RuleOrigin::Own => OWN,
                     },
                     rule.sequence,
                     instant_text(rule.created_at),
@@ -130,23 +146,60 @@ impl RuleRepository for UnitOfWork<'_> {
             .map(|_| ())
             .map_err(failure)
     }
+
+    fn list(&self, owner: &OwnerId) -> Result<Vec<Rule>, StoreFailure> {
+        self.connection()
+            .prepare(
+                "SELECT id, text, direction, category_id, origin, sequence, created_at
+                 FROM rules WHERE owner_id = ?1 ORDER BY sequence",
+            )
+            .and_then(|mut statement| {
+                statement
+                    .query_map([owner.as_str()], |row| {
+                        Ok(Rule {
+                            id: row.get(0)?,
+                            owner: owner.clone(),
+                            text: row.get(1)?,
+                            // The schema allows only the three directions and
+                            // the two origins.
+                            direction: match row.get_ref(2)?.as_str()? {
+                                IN => RuleDirection::In,
+                                OUT => RuleDirection::Out,
+                                _ => RuleDirection::Both,
+                            },
+                            category_id: row.get(3)?,
+                            origin: match row.get_ref(4)?.as_str()? {
+                                STARTING => RuleOrigin::Starting,
+                                _ => RuleOrigin::Own,
+                            },
+                            sequence: row.get(5)?,
+                            created_at: stored_instant(row, 6)?,
+                        })
+                    })?
+                    .collect()
+            })
+            .map_err(failure)
+    }
 }
 
 impl AssignmentRepository for UnitOfWork<'_> {
     fn assign_missing(&self, assignments: &[CategoryAssignment]) -> Result<(), StoreFailure> {
         let store = || -> rusqlite::Result<()> {
             let mut statement = self.connection().prepare_cached(
-                "INSERT INTO category_assignments (transaction_id, category_id, source)
-                 VALUES (?1, ?2, ?3)
+                "INSERT INTO category_assignments (transaction_id, category_id, source, rule_id)
+                 VALUES (?1, ?2, ?3, ?4)
                  ON CONFLICT (transaction_id) DO NOTHING",
             )?;
             for assignment in assignments {
+                let (source, rule_id) = match &assignment.source {
+                    AssignmentSource::Rule { rule_id } => ("rule", Some(rule_id)),
+                    AssignmentSource::Default => ("default", None),
+                };
                 statement.execute(params![
                     assignment.transaction_id,
                     assignment.category_id,
-                    match assignment.source {
-                        AssignmentSource::Default => "default",
-                    },
+                    source,
+                    rule_id,
                 ])?;
             }
             Ok(())

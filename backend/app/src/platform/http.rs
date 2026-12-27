@@ -8,7 +8,8 @@ use std::sync::Arc;
 use std::task::Poll;
 use std::time::Instant;
 
-use axum::extract::{MatchedPath, Request, State};
+use axum::extract::rejection::QueryRejection;
+use axum::extract::{MatchedPath, Query, Request, State};
 use axum::http::header::{
     HeaderName, HeaderValue, CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, REFERRER_POLICY,
     X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
@@ -26,7 +27,7 @@ use super::application::Application;
 use super::interface;
 use super::logging::{self, Cause, Event, Field, Route};
 use super::protection::{self, Guard};
-use crate::{categorization, importing};
+use crate::{categorization, importing, reporting};
 
 const CONTENT_SECURITY_POLICY_VALUE: &str = "default-src 'none'; script-src 'self'; \
     style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; \
@@ -50,6 +51,7 @@ pub enum ProblemCode {
     MappingRequired,
     MappingInvalid,
     NoReadableRows,
+    MoneyInUnconfirmed,
     UnexpectedError,
 }
 
@@ -128,10 +130,15 @@ impl ApiError {
     }
 
     pub fn name_taken() -> Self {
+        ApiError::conflict(ProblemCode::NameTaken, Cause::NameTaken)
+    }
+
+    /// What was sent cannot be done as things are.
+    pub fn conflict(code: ProblemCode, cause: Cause) -> Self {
         ApiError {
             status: StatusCode::CONFLICT,
-            code: ProblemCode::NameTaken,
-            cause: Cause::NameTaken,
+            code,
+            cause,
         }
     }
 
@@ -162,6 +169,14 @@ impl IntoResponse for ApiError {
 /// in the same way, without telling the library's message.
 pub fn read_json<T: DeserializeOwned>(body: &[u8]) -> Result<T, ApiError> {
     serde_json::from_slice(body).map_err(|_| ApiError::validation_failed())
+}
+
+/// Reads the parameters of an address; one that is not what the contract says,
+/// repeated or unknown is refused in the same way.
+pub fn read_query<T>(query: Result<Query<T>, QueryRejection>) -> Result<T, ApiError> {
+    query
+        .map(|Query(parameters)| parameters)
+        .map_err(|_| ApiError::validation_failed())
 }
 
 pub fn not_found() -> Response {
@@ -235,6 +250,7 @@ pub fn router(guard: Guard, application: Application, extra: Router) -> Router {
         .merge(importing::http::routes())
         .merge(importing::imports_http::routes())
         .merge(categorization::http::routes())
+        .merge(reporting::http::routes())
         .with_state(application)
         .merge(extra)
         .method_not_allowed_fallback(api_not_found)

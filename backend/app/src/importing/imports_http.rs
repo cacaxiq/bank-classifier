@@ -39,6 +39,10 @@ pub struct StatementUpload {
     /// JSON text of a ColumnMapping. Required to import.
     #[schema(max_length = 4096, nullable = false)]
     mapping: Option<String>,
+    /// To import only: the person confirmed a file that is mostly money in.
+    /// Without it such a file is refused with `money_in_unconfirmed`.
+    #[schema(nullable = false)]
+    money_in_confirmed: Option<bool>,
 }
 
 /// How the columns of the file are read. A column is named as in `columns` of
@@ -94,6 +98,12 @@ pub struct ImportPreview {
     #[cfg_attr(feature = "test-support", schema(nullable = false))]
     #[serde(skip_serializing_if = "Option::is_none")]
     interpreted_rows: Option<Vec<InterpretedRow>>,
+    /// More than half of the amounts of the whole file that are not zero are
+    /// money in, so the import needs `money_in_confirmed`. Present with
+    /// `interpreted_rows`.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mostly_money_in: Option<bool>,
 }
 
 #[derive(Debug, Serialize)]
@@ -129,7 +139,7 @@ pub struct InterpretedRow {
     reject_reason: Option<RejectReason>,
 }
 
-#[derive(Debug, Clone, Copy, Serialize)]
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
 #[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
 #[serde(rename_all = "snake_case")]
 pub enum Direction {
@@ -242,6 +252,7 @@ async fn preview(
         (status = 201, description = "The import, and the rows left out", body = ImportResult),
         (status = 401, response = crate::platform::contract::ProblemResponse),
         (status = 404, response = crate::platform::contract::ProblemResponse),
+        (status = 409, response = crate::platform::contract::ProblemResponse),
         (status = 413, response = crate::platform::contract::ProblemResponse),
         (status = 422, response = crate::platform::contract::ProblemResponse)
     )
@@ -272,6 +283,7 @@ async fn import(
         account_id,
         file,
         file_name,
+        money_in_confirmed,
         ..
     } = upload;
 
@@ -284,7 +296,7 @@ async fn import(
             reader: &reader,
             column_names: &EmbeddedColumnNames,
         }
-        .run(&file, &mapping)
+        .run(&file, &mapping, money_in_confirmed)
         .map(|statement| (statement, mapping))
     })
     .await
@@ -411,6 +423,9 @@ impl From<StatementRefused> for ApiError {
             StatementRefused::NoReadableRows => {
                 ApiError::unprocessable(ProblemCode::NoReadableRows, Cause::NoReadableRows)
             }
+            StatementRefused::MoneyInUnconfirmed => {
+                ApiError::conflict(ProblemCode::MoneyInUnconfirmed, Cause::MoneyInUnconfirmed)
+            }
         }
     }
 }
@@ -469,6 +484,25 @@ impl From<importing::StatementPreview> for ImportPreview {
             interpreted_rows: preview
                 .interpreted_rows
                 .map(|rows| rows.into_iter().map(InterpretedRow::from).collect()),
+            mostly_money_in: preview.mostly_money_in,
+        }
+    }
+}
+
+impl From<shared::Direction> for Direction {
+    fn from(direction: shared::Direction) -> Self {
+        match direction {
+            shared::Direction::In => Direction::In,
+            shared::Direction::Out => Direction::Out,
+        }
+    }
+}
+
+impl From<Direction> for shared::Direction {
+    fn from(direction: Direction) -> Self {
+        match direction {
+            Direction::In => shared::Direction::In,
+            Direction::Out => shared::Direction::Out,
         }
     }
 }
@@ -484,10 +518,7 @@ impl From<importing::InterpretedRow> for InterpretedRow {
                 movement_date: Some(date_text(reading.movement_date)),
                 description: Some(reading.description),
                 amount_cents: Some(reading.amount.cents()),
-                direction: Some(match reading.amount.direction() {
-                    shared::Direction::In => Direction::In,
-                    shared::Direction::Out => Direction::Out,
-                }),
+                direction: Some(reading.amount.direction().into()),
                 ..empty
             },
             Err(reason) => InterpretedRow {

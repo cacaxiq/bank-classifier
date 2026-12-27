@@ -90,7 +90,7 @@ Formatted only by `web/src/format` (T-008), as SP-002 Behavior 9: `1 234,56 €`
 
 ## Shell
 
-`Shell` has the skip link, the name (link to the start), the navigation and the main region; `Page` has the only first-level heading, an optional line under it, the main action, and the title of the tab ("Contas · Classificador Bancário"). From 1024 px the navigation is a column on the left; below, a "Menu" button opens it in place. A change of screen closes the menu and moves the focus to the main region.
+`Shell` has the skip link, the name (link to the start), the navigation and the main region; `Page` has the only first-level heading, an optional line under it, the main action, and the title of the tab ("Contas · Classificador Bancário"). From 1024 px the navigation is a column on the left; below, a "Menu" button opens it in place. A change of screen closes the menu and moves the focus to the main region. The entry of the screen already shown closes the menu too, and starts a finished task again ("Importar" with a result).
 
 **Navigation order**, in `web/src/components/navigation.ts`. The spec that delivers a screen sets its `ready` to true and changes nothing else; a group without entries is not shown, and without any entry there is no navigation.
 
@@ -109,19 +109,23 @@ Hover, focus and pressed exist for everything that can be operated.
 | `Button`, `ButtonLink`, `IconButton` | primary, secondary, quiet, danger; with icon; busy; disabled | A verb and its object. One primary per screen. Busy keeps the focus and ignores a second press. A link that looks like a button goes somewhere; a button does something |
 | `TextField`, `SelectField` | empty, filled, hint, error, disabled | Label above, hint under it, error below the field with what to do. The error is announced and linked |
 | `FileField` | empty, chosen, error, disabled | The browser's own input, invisible over a box that says the name and the size in pt-PT; the whole box can be pressed. The name breaks, never cut. Its own reading of what is chosen is replaced by the description, which has the name and the size |
-| `Table` | rows, loading, refreshing, empty; a column with a `tag`; a row with a note; `narrow="stack"` or `"scroll"` | Always a caption, hidden only when a heading says the same. One `rowHeader` column. `stack` makes each row a block in a narrow place and keeps the table's meaning; `scroll` is for the raw file, with cells of class `raw`: at most two lines, the whole text for a screen reader. `tag` marks the whole column in use and says what for. `rowNote` puts a reason, with the warning icon, in place of the cells. *Refreshing* keeps the old rows, faded only if the answer takes over 200 ms |
+| `CheckboxField` | off, on, disabled | One thing to confirm. The box and its label are pressed as one, 44 px high. What it confirms is said right before it and read with it (`describedBy`). In a `confirmation`, the warning and the box share one ground; the warning says when not to go on, and then when it is right to confirm |
+| `Table` | rows, loading, refreshing, empty; a column with a `tag`; a row with a note; `narrow="stack"`, `"brief"`, `"keep"` or `"scroll"` | Always a caption, hidden only when a heading says the same. One `rowHeader` column. `stack` makes each row a block in a narrow place and keeps the table's meaning; `brief` does the same without labels, for values that explain themselves (date and amount, description, category), and makes a long list half as tall; `keep` is for two short columns; `scroll` is for the raw file, with cells of class `raw`: at most two lines, the whole text for a screen reader. `tag` marks the whole column in use and says what for. `rowNote` puts a reason, with the warning icon, in place of the cells. *Refreshing* keeps the old rows, faded only if the answer takes over 200 ms |
 | `Message` | info, success, warning, danger; with title; closable | Icon and spoken kind. *danger* interrupts, the others wait. Never disappears by itself |
 | `Dialog`, `ConfirmDialog` | idle, busy, failed | Render only while open. Escape closes, a click outside does not. The confirmation starts on "Cancelar" |
 | `Amount` | in, out | Receives text already formatted |
 | `Category` | spending ●, income ■, internal transfer ◇, uncategorised (dashed circle, italic) | The shape tells the kind, the text the name |
-| `Figures` | plain, in, out, featured | At most one featured. The value can be a link, for the drill-down of the report |
+| `CategoryTotals` | spending, income; loading, empty | The totals of one side as a table, largest first, each with a bar. All bars of a side start at the same line and have one colour (`chart-1` money out, `chart-2` money in): the length compares, and name, share and total are always written. No pie and no colour for each category. What is uncategorised has an open bar, as its mark. A total below zero has no bar; a side of zero has no shares. Over 30 rem name, bar and share are one line, below it the bar goes under the name |
+| `Pages` | first, middle, last | "Anterior", "Página 2 de 13", "Seguinte"; not shown when one page has it all. The old rows stay until the new ones arrive; then the focus goes to the heading of the list |
+| `Failure` | — | Something could not be read: the message *danger* and "Tentar de novo". Beside what failed; what was already read stays |
+| `Figures` | plain, in, out, featured | Inside a `Panel` the plain ones are sunken blocks without a shadow. At most one featured, with the dates it covers as its note. The word "Saldo" is kept for the balance of the bank. The value can be a link, for the drill-down of the report |
 | `Panel`, `EmptyState` | with heading and actions | Group with space first, with a panel second |
 | `Step` (`screens/import`) | — | A numbered `Panel` that takes the focus on its heading when it appears and starts at the top of the window. Its actions (`step__actions`) stay in reach at the bottom of the window while the step is taller, except in a window lower than 480 px |
 | `fields--2`, `fields--3` | — | Fields side by side from 832 px: labels, hints, controls and errors in line with each other, whatever each one has |
 | `Page`, `Welcome`, `Screen` | — | `Welcome` for the first run; `Screen` for what is shown before a session |
 | `Azulejo`, `Icon`, `Brand` | wall; quiet wall for the featured figure | Decorative, hidden from a screen reader. Drawn for this product, so no third-party licence |
 
-**Left for the spec that needs them**, from the same tokens: page controls "Anterior / Seguinte" (SP-004), choice between options (SP-006, SP-011), charts (T-031).
+**Left for the spec that needs them**, from the same tokens: choice between options (SP-006, SP-011), charts (T-031).
 
 ## Copy
 

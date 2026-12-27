@@ -10,13 +10,18 @@
 10|closed|qa|infra|medium|SP-002|A statement with no account number passes the scan when renamed to .txt
 11|open|security|infra|low|SP-002|Nothing forces the secret scan before a commit
 12|open|security|dev-backend|low|SP-002|Account names may hold invisible or direction-changing characters; store file mode is not tightened
-13|open|security|architect|low|SP-002|font-src missing from the architecture and ADR 0007
-14|open|qa|po|medium|SP-002|After the program stops, the page repeats an error that restarting does not solve
+13|closed|security|architect|low|SP-002|font-src missing from the architecture and ADR 0007
+14|closed|qa|po|medium|SP-002|After the program stops, the page repeats an error that restarting does not solve
 15|open|qa|architect|medium|SP-002|A damaged data file shows a code instead of an explanation
-16|open|reviewer|architect|SP-003|medium|An unquoted separator in a description plus an empty last cell reads a wrong amount
-17|closed|reviewer|architect|SP-003|medium|A card statement imported before SP-011 enters with the signs reversed and cannot be deleted
-18|open|reviewer|architect|SP-003|low|A file without a header loses its first row; ambiguous column names
-19|closed|security|infra|SP-003|low|The scan's exception for the board page is wider than needed
-20|open|security|architect|SP-003|low|With unknown headers the account line can appear in the preview
-21|closed|qa|architect|SP-003|medium|Importing the same file twice doubles everything without a warning
-22|open|qa|architect|SP-003|medium|Without a header the first row is lost; a Débito column alone reads as money in
+16|open|reviewer|architect|medium|SP-003|An unquoted separator in a description plus an empty last cell reads a wrong amount
+17|closed|reviewer|architect|medium|SP-003|A card statement imported before SP-011 enters with the signs reversed and cannot be deleted
+18|open|reviewer|architect|low|SP-003|A file without a header loses its first row; ambiguous column names
+19|closed|security|infra|low|SP-003|The scan's exception for the board page is wider than needed
+20|open|security|architect|low|SP-003|With unknown headers the account line can appear in the preview
+21|closed|qa|architect|medium|SP-003|Importing the same file twice doubles everything without a warning
+22|open|qa|architect|medium|SP-003|Without a header the first row is lost; a Débito column alone reads as money in
+23|closed|reviewer|dev-frontend|low|SP-004|The import screen sends the warning state instead of the person's confirmation
+24|closed|reviewer|dev-backend|low|SP-004|No test guards the order of rows that tie
+25|open|reviewer|architect|low|SP-007|The same file read by another date column adds rows twice
+26|closed|qa|dev-frontend|medium|SP-004|Saldo will be taken for the bank balance; card spending outside the totals is not explained
+27|open|security|dev-backend|low|SP-015|Two crafted files with 12-digit amounts overflow the totals

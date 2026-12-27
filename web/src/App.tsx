@@ -7,6 +7,7 @@ import { HomeScreen } from './screens/HomeScreen';
 import { ImportScreen } from './screens/ImportScreen';
 import { NotRespondingScreen } from './screens/NotRespondingScreen';
 import { OpenFromStartScreen } from './screens/OpenFromStartScreen';
+import { TransactionsScreen } from './screens/TransactionsScreen';
 
 /** Decides, before any screen, whether this tab may talk to the application. */
 export function App() {
@@ -52,6 +53,7 @@ export function App() {
           <Shell>
             <Routes>
               <Route path="/importar" element={<ImportScreen />} />
+              <Route path="/movimentos" element={<TransactionsScreen />} />
               <Route path="*" element={<HomeScreen />} />
             </Routes>
           </Shell>

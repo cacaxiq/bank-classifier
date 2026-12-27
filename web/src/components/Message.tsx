@@ -13,17 +13,20 @@ export function Message({
   kind,
   title,
   children,
+  bodyId,
   onClose,
 }: {
   kind: Kind;
   title?: string;
   children?: ReactNode;
+  /** Names the text, for a control that is described by it. */
+  bodyId?: string;
   onClose?: () => void;
 }) {
   return (
     <div className={`message message--${kind}`} role={kind === 'danger' ? 'alert' : 'status'}>
       <Icon name={kind} />
-      <div className="message__body">
+      <div className="message__body" id={bodyId}>
         <span className="visually-hidden">{messages.message[kind]}</span>
         {title && <p className="message__title">{title}</p>}
         {children}

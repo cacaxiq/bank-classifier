@@ -35,14 +35,23 @@ const VIEWS = [
   'import-file',
   'import-columns',
   'import-unknown',
+  'import-money-in',
   'import-result',
+  'import-nothing-new',
   'transactions',
+  'transactions-year',
+  'transactions-uncategorized',
+  'transactions-empty',
+  'transactions-loading',
+  'transactions-failed',
 ];
 const DIALOGS = ['Abrir confirmação', 'Abrir confirmação ocupada', 'Abrir confirmação com erro', 'Abrir formulário'];
 
 for (const theme of ['light', 'dark']) {
   for (const width of [1280, 320]) {
     test(`every component and composition, ${theme}, ${width} px`, async ({ page }) => {
+      // Many views, each one scanned.
+      test.setTimeout(90_000);
       await page.setViewportSize({ width, height: 720 });
       // Without this the scan can catch a dialog halfway through its entrance.
       await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -93,6 +102,7 @@ test('first run with the keyboard only: order, visible focus, error', async ({ p
   const order = [
     page.getByRole('link', { name: 'Saltar para o conteúdo' }),
     page.getByRole('link', { name: 'Classificador Bancário' }),
+    page.getByRole('link', { name: 'Movimentos' }),
     page.getByRole('link', { name: 'Importar' }),
     field,
     submit,
@@ -117,9 +127,9 @@ test('in a narrow window the menu opens, and a table keeps its meaning', async (
   await expect(nav.getByRole('link')).toHaveCount(10);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await expectAccessible(page);
-  const table = page.getByRole('table', { name: 'Lista de movimentos' });
+  const table = page.getByRole('table', { name: 'Movimentos' });
   await expect(table.getByRole('columnheader')).toHaveCount(4);
-  await expect(table.getByRole('row')).toHaveCount(9);
+  await expect(table.getByRole('row')).toHaveCount(38);
 });
 
 test('the typefaces are the local ones', async ({ page }) => {

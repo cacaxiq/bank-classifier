@@ -2,4 +2,4 @@
 
 pub(crate) mod http;
 pub(crate) mod starting_data;
-mod store;
+pub(crate) mod store;

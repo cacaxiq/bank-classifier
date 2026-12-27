@@ -14,55 +14,71 @@ use serde_json::{json, Value};
 use crate::sp001_protection::{assert_problem, Running};
 use crate::sp003_upload::{new_account, ROUTES};
 
-const PREVIEW: &str = "/api/imports/preview";
-const IMPORT: &str = "/api/imports";
+pub const PREVIEW: &str = "/api/imports/preview";
+pub const IMPORT: &str = "/api/imports";
 const UNPROCESSABLE: StatusCode = StatusCode::UNPROCESSABLE_ENTITY;
 
 /// The application with one account.
-struct Importing {
-    running: Running,
-    account: String,
+pub struct Importing {
+    pub running: Running,
+    pub account: String,
 }
 
 impl Importing {
-    async fn start() -> Self {
+    pub async fn start() -> Self {
         Self::on(Running::start()).await
     }
 
-    async fn on(running: Running) -> Self {
+    pub async fn on(running: Running) -> Self {
         let account = new_account(&running, "Conta à ordem").await;
         Importing { running, account }
     }
 
-    async fn send(&self, route: &str, file: Vec<u8>, mapping: Option<&Value>) -> TestResponse {
-        let mut form = MultipartForm::new()
-            .add_text("account_id", &self.account)
-            .add_part("file", Part::bytes(file).file_name("extrato março.csv"));
-        if let Some(mapping) = mapping {
-            form = form.add_text("mapping", mapping);
-        }
-        self.running.post_form(route, form).await
+    pub async fn send(&self, route: &str, file: Vec<u8>, mapping: Option<&Value>) -> TestResponse {
+        self.running
+            .post_form(route, self.form(file, mapping))
+            .await
     }
 
-    async fn preview(&self, file: Vec<u8>, mapping: Option<&Value>) -> Value {
+    pub fn form(&self, file: Vec<u8>, mapping: Option<&Value>) -> MultipartForm {
+        let form = MultipartForm::new()
+            .add_text("account_id", &self.account)
+            .add_part("file", Part::bytes(file).file_name("extrato março.csv"));
+        match mapping {
+            Some(mapping) => form.add_text("mapping", mapping),
+            None => form,
+        }
+    }
+
+    /// Imports a file that is mostly money in, as confirmed by the person.
+    pub async fn import_confirmed(&self, file: Vec<u8>, mapping: &Value) -> Value {
+        let form = self
+            .form(file, Some(mapping))
+            .add_text("money_in_confirmed", "true");
+        let answer = self.running.post_form(IMPORT, form).await;
+        answer.assert_status(StatusCode::CREATED);
+        body(&answer)
+    }
+
+    pub async fn preview(&self, file: Vec<u8>, mapping: Option<&Value>) -> Value {
         let answer = self.send(PREVIEW, file, mapping).await;
         answer.assert_status_ok();
         body(&answer)
     }
 
-    async fn import(&self, file: Vec<u8>, mapping: &Value) -> Value {
+    pub async fn import(&self, file: Vec<u8>, mapping: &Value) -> Value {
         let answer = self.send(IMPORT, file, Some(mapping)).await;
         answer.assert_status(StatusCode::CREATED);
         body(&answer)
     }
 
     /// Accepts what the preview proposes.
-    async fn import_as_proposed(&self, file: Vec<u8>) -> Value {
+    pub async fn import_as_proposed(&self, file: Vec<u8>) -> Value {
         let preview = self.preview(file.clone(), None).await;
         self.import(file, &preview["proposed_mapping"]).await
     }
 
-    fn store(&self) -> Connection {
+    pub fn store(&self) -> Connection {
         Connection::open(self.running.app.data_dir.join("bank-classifier.sqlite")).unwrap()
     }
 
@@ -82,7 +98,7 @@ impl Importing {
             .unwrap()
     }
 
-    fn count(&self, table: &str) -> u32 {
+    pub fn count(&self, table: &str) -> u32 {
         self.store()
             .query_row(&format!("SELECT count(*) FROM {table}"), [], |row| {
                 row.get(0)
@@ -90,18 +106,18 @@ impl Importing {
             .unwrap()
     }
 
-    fn assert_nothing_stored(&self) {
+    pub fn assert_nothing_stored(&self) {
         for table in ["imports", "transactions", "category_assignments"] {
             assert_eq!(self.count(table), 0, "{table}");
         }
     }
 }
 
-fn body(answer: &TestResponse) -> Value {
+pub fn body(answer: &TestResponse) -> Value {
     serde_json::from_str(&answer.text()).unwrap()
 }
 
-fn mapping(header_row: u32, date: &str, description: &str, amount: &str) -> Value {
+pub fn mapping(header_row: u32, date: &str, description: &str, amount: &str) -> Value {
     json!({
         "header_row": header_row,
         "date_column": date,
@@ -200,7 +216,7 @@ async fn s001_ac3_every_row_becomes_one_transaction() {
         ]
     );
 
-    // Every one is in "Por categorizar", decided by nothing.
+    // Every one has a category; no rule knows the shop and "NADA".
     let by_default: u32 = app
         .store()
         .query_row(
@@ -210,7 +226,8 @@ async fn s001_ac3_every_row_becomes_one_transaction() {
             |row| row.get(0),
         )
         .unwrap();
-    assert_eq!(by_default, 3);
+    assert_eq!(by_default, 2);
+    assert_eq!(app.count("category_assignments"), 3);
     let accounts = body(&app.running.get("/api/accounts").await);
     assert_eq!(accounts[0]["transaction_count"], 3);
     assert_eq!(accounts[0]["has_mapping"], false, "not remembered yet");
@@ -222,8 +239,8 @@ async fn s001_ac3_every_row_becomes_one_transaction() {
 async fn sp003_equal_rows_are_all_kept() {
     let app = Importing::start().await;
     let file = Statement::card()
-        .movement("05-03-2026", "PORTAGEM", 125)
-        .movement("05-03-2026", "PORTAGEM", 125)
+        .movement("05-03-2026", "PORTAGEM", -125)
+        .movement("05-03-2026", "PORTAGEM", -125)
         .exported();
     let result = app.import_as_proposed(file).await;
     assert_eq!(result["import"]["added_count"], 2);
@@ -410,7 +427,8 @@ async fn s001_ac13_the_columns_are_proposed_and_each_can_be_changed() {
             "direction": "in"
         }])
     );
-    let result = app.import(file, &changed).await;
+    // The balance is positive, so it is confirmed (SP-004, Behavior 9).
+    let result = app.import_confirmed(file, &changed).await;
     assert_eq!(result["mapping_used"], changed);
     assert_eq!(app.stored(), [stored(14, "2026-03-06", "Débito", 1_000)]);
 }

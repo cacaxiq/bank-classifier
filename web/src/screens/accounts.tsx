@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { listAccounts, type Account } from '../api/client';
-import { Button } from '../components/Button';
-import { Message } from '../components/Message';
+import { listAccounts, onImportStored, type Account } from '../api/client';
+import { Failure } from '../components/Failure';
 import { Page } from '../components/Page';
 import { useFocusMain } from '../components/Shell';
-import { messages } from '../messages';
 
 /** The person's accounts, for a screen that starts from them. */
 export function useAccounts() {
@@ -25,6 +23,22 @@ export function useAccounts() {
     };
   }, [accounts]);
 
+  // An import that was left running ended: the numbers shown are old. They are
+  // replaced in place; if this reading fails, they stay.
+  useEffect(() => {
+    let current = true;
+    const stopListening = onImportStored(() => {
+      listAccounts().then(
+        (list) => current && setAccounts(list),
+        () => {},
+      );
+    });
+    return () => {
+      current = false;
+      stopListening();
+    };
+  }, []);
+
   /** What had the focus is about to go away with its screen. */
   const reload = useCallback(() => {
     focusMain();
@@ -38,12 +52,7 @@ export function useAccounts() {
 export function AccountsFailed({ heading, onRetry }: { heading: string; onRetry: () => void }) {
   return (
     <Page heading={heading}>
-      <Message kind="danger">
-        <p>{messages.errors.unexpected}</p>
-      </Message>
-      <div>
-        <Button onClick={onRetry}>{messages.errors.retry}</Button>
-      </div>
+      <Failure onRetry={onRetry} />
     </Page>
   );
 }

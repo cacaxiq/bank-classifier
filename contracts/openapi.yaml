@@ -107,6 +107,8 @@ paths:
           $ref: '#/components/responses/ProblemResponse'
         '404':
           $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
         '413':
           $ref: '#/components/responses/ProblemResponse'
         '422':
@@ -138,6 +140,42 @@ paths:
           $ref: '#/components/responses/ProblemResponse'
         '422':
           $ref: '#/components/responses/ProblemResponse'
+  /reports/summary:
+    get:
+      tags:
+      - reporting
+      summary: The figures of a period; without one, of everything imported
+      operationId: getSummary
+      parameters:
+      - name: from
+        in: query
+        description: The first month, included.
+        required: false
+        schema:
+          $ref: '#/components/schemas/Month'
+      - name: to
+        in: query
+        description: The last month, included.
+        required: false
+        schema:
+          $ref: '#/components/schemas/Month'
+      - name: account_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The figures
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Summary'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '422':
+          $ref: '#/components/responses/ProblemResponse'
   /session:
     get:
       tags:
@@ -148,6 +186,81 @@ paths:
         '204':
           description: The token is valid
         '401':
+          $ref: '#/components/responses/ProblemResponse'
+  /transactions:
+    get:
+      tags:
+      - reporting
+      summary: The transactions that match, newest movement first
+      operationId: listTransactions
+      parameters:
+      - name: account_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: from
+        in: query
+        description: The first month, included.
+        required: false
+        schema:
+          $ref: '#/components/schemas/Month'
+      - name: to
+        in: query
+        description: The last month, included.
+        required: false
+        schema:
+          $ref: '#/components/schemas/Month'
+      - name: category_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: direction
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/Direction'
+      - name: fixed_commitment
+        in: query
+        description: Of the category of the transaction.
+        required: false
+        schema:
+          type: boolean
+      - name: counted_as
+        in: query
+        required: false
+        schema:
+          $ref: '#/components/schemas/CountedAs'
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+          maximum: 200
+          minimum: 1
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+          minimum: 0
+      responses:
+        '200':
+          description: A page of the transactions
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TransactionPage'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '422':
           $ref: '#/components/responses/ProblemResponse'
 components:
   schemas:
@@ -197,6 +310,13 @@ components:
       type: string
       enum:
       - signed
+    AssignmentSource:
+      type: string
+      description: 'What gave a transaction its category: the person, a rule or nothing.'
+      enum:
+      - manual
+      - rule
+      - default
     Category:
       type: object
       required:
@@ -235,6 +355,41 @@ components:
       - spending
       - internal_transfer
       - uncategorized
+    CategoryTotal:
+      type: object
+      description: |-
+        One line of a side. The uncategorized category has a line on each side
+        where it has transactions: money in as income, money out as spending.
+      required:
+      - category_id
+      - category_name
+      - total_cents
+      - share_basis_points
+      - transaction_count
+      - fixed_commitment
+      properties:
+        category_id:
+          type: string
+        category_name:
+          type: string
+        fixed_commitment:
+          type: boolean
+        share_basis_points:
+          type: integer
+          format: int64
+          description: |-
+            Share of the total of the side. The shares of a side add up to exactly
+            10000; when the total of the side is zero, all are 0.
+        total_cents:
+          type: integer
+          format: int64
+          description: |-
+            Positive on both sides; negative only when refunds are more than the
+            spending, or the like on the income side.
+        transaction_count:
+          type: integer
+          format: int32
+          minimum: 0
     ColumnMapping:
       type: object
       description: |-
@@ -268,6 +423,17 @@ components:
           type: boolean
           description: Positive amounts in the file are money out. Only `false` is accepted.
       additionalProperties: false
+    CountedAs:
+      type: string
+      description: |-
+        The transactions behind a total: `income` is income categories and
+        uncategorized money in, `spending` is spending categories and uncategorized
+        money out, `counted` is both.
+      enum:
+      - income
+      - spending
+      - counted
+      - internal_transfer
     Direction:
       type: string
       enum:
@@ -366,6 +532,12 @@ components:
         layout_changed:
           type: boolean
           description: A remembered mapping exists and a mapped column is missing.
+        mostly_money_in:
+          type: boolean
+          description: |-
+            More than half of the amounts of the whole file that are not zero are
+            money in, so the import needs `money_in_confirmed`. Present with
+            `interpreted_rows`.
         proposed_mapping:
           $ref: '#/components/schemas/ColumnMapping'
           description: Present when the names of the three columns are recognised.
@@ -417,6 +589,28 @@ components:
           format: int32
           description: Line number in the file.
           minimum: 0
+    Month:
+      type: string
+      description: A calendar month, `YYYY-MM`.
+      pattern: ^\d{4}-(0[1-9]|1[0-2])$
+    MovementTotals:
+      type: object
+      required:
+      - transaction_count
+      - in_cents
+      - out_cents
+      properties:
+        in_cents:
+          type: integer
+          format: int64
+        out_cents:
+          type: integer
+          format: int64
+          description: As a positive amount.
+        transaction_count:
+          type: integer
+          format: int32
+          minimum: 0
     Problem:
       type: object
       description: |-
@@ -454,6 +648,7 @@ components:
       - mapping_required
       - mapping_invalid
       - no_readable_rows
+      - money_in_unconfirmed
       - unexpected_error
     RejectReason:
       type: string
@@ -497,6 +692,138 @@ components:
           type: string
           description: JSON text of a ColumnMapping. Required to import.
           maxLength: 4096
+        money_in_confirmed:
+          type: boolean
+          description: |-
+            To import only: the person confirmed a file that is mostly money in.
+            Without it such a file is refused with `money_in_unconfirmed`.
+    Summary:
+      type: object
+      description: |-
+        Internal transfers are in no total. What is uncategorized is in the totals,
+        and is told apart too.
+      required:
+      - income_cents
+      - spending_cents
+      - balance_cents
+      - income_by_category
+      - spending_by_category
+      - fixed_commitments_cents
+      - other_spending_cents
+      - internal_transfers
+      - uncategorized
+      - top_spending_groups
+      properties:
+        balance_cents:
+          type: integer
+          format: int64
+          description: Income minus spending.
+        fixed_commitments_cents:
+          type: integer
+          format: int64
+        fixed_commitments_share_of_income_basis_points:
+          type: integer
+          format: int64
+          description: Absent when income is zero.
+        from:
+          $ref: '#/components/schemas/Month'
+          description: As it was asked.
+        income_by_category:
+          type: array
+          items:
+            $ref: '#/components/schemas/CategoryTotal'
+          description: Only categories with transactions, the largest total first.
+        income_cents:
+          type: integer
+          format: int64
+        internal_transfers:
+          $ref: '#/components/schemas/MovementTotals'
+        other_spending_cents:
+          type: integer
+          format: int64
+        spending_by_category:
+          type: array
+          items:
+            $ref: '#/components/schemas/CategoryTotal'
+          description: Only categories with transactions, the largest total first.
+        spending_cents:
+          type: integer
+          format: int64
+          description: As a positive amount.
+        to:
+          $ref: '#/components/schemas/Month'
+          description: As it was asked.
+        top_spending_groups:
+          type: array
+          items:
+            type: object
+          description: Always empty until the groups exist (SP-009).
+          maxItems: 0
+        uncategorized:
+          $ref: '#/components/schemas/MovementTotals'
+    Transaction:
+      type: object
+      required:
+      - id
+      - account_id
+      - account_name
+      - import_id
+      - movement_date
+      - description
+      - amount_cents
+      - direction
+      - category_id
+      - category_name
+      - category_kind
+      - source
+      properties:
+        account_id:
+          type: string
+        account_name:
+          type: string
+        amount_cents:
+          type: integer
+          format: int64
+          description: Negative is money out.
+        category_id:
+          type: string
+        category_kind:
+          $ref: '#/components/schemas/CategoryKind'
+        category_name:
+          type: string
+        description:
+          type: string
+        direction:
+          $ref: '#/components/schemas/Direction'
+        id:
+          type: string
+        import_id:
+          type: string
+        movement_date:
+          type: string
+          format: date
+        source:
+          $ref: '#/components/schemas/AssignmentSource'
+    TransactionPage:
+      type: object
+      required:
+      - items
+      - total_count
+      - sum_cents
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Transaction'
+        sum_cents:
+          type: integer
+          format: int64
+          description: Of all the transactions that match, not of the page.
+        total_count:
+          type: integer
+          format: int32
+          description: Of all the transactions that match, not of the page.
+          minimum: 0
   responses:
     ProblemResponse:
       description: Error

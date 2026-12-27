@@ -95,3 +95,20 @@
 2026-12-27T03:05:05Z|team|||Finding 21 resolved
 2026-12-27T03:05:07Z|team|dev-backend|SP-004|T-047, T-012, T-013, T-048 assigned
 2026-12-27T03:05:07Z|team|dev-frontend|SP-004|T-014, T-049, T-050 assigned
+2026-12-27T03:40:57Z|dev-backend|dev-frontend|SP-004|API ready: 398 movements from 4 files in any order, 78 repeats skipped
+2026-12-27T03:47:43Z|dev-frontend|team|SP-004|Movements, totals and safe import screens ready
+2026-12-27T03:51:09Z|team|reviewer|SP-004|Ready for review, security and QA
+2026-12-27T03:56:31Z|reviewer|team|SP-004|Review approved: 25 random import histories, every movement exactly once
+2026-12-27T03:56:31Z|reviewer|dev-frontend|low|Finding 23 (SP-004): The import screen sends the warning state instead of the person's confirmation
+2026-12-27T03:56:32Z|reviewer|dev-backend|low|Finding 24 (SP-004): No test guards the order of rows that tie
+2026-12-27T03:56:33Z|reviewer|architect|low|Finding 25 (SP-007): The same file read by another date column adds rows twice
+2026-12-27T03:57:55Z|qa|team|SP-004|QA approved 17/17: 398 real movements match the files
+2026-12-27T03:57:55Z|qa|dev-frontend|medium|Finding 26 (SP-004): Saldo will be taken for the bank balance; card spending outside the totals is not explained
+2026-12-27T04:07:29Z|security|team|SP-004|Security approved: C5 and C9 closed, 1 new low
+2026-12-27T04:07:29Z|security|dev-backend|low|Finding 27 (SP-015): Two crafted files with 12-digit amounts overflow the totals
+2026-12-27T04:07:37Z|team|||Finding 13 resolved
+2026-12-27T04:07:37Z|team|||Finding 14 resolved
+2026-12-27T04:10:24Z|dev-frontend|team|SP-004|Wording fixed: figures and card notice explain themselves
+2026-12-27T04:10:24Z|team|||Finding 23 resolved
+2026-12-27T04:10:25Z|team|||Finding 24 resolved
+2026-12-27T04:10:25Z|team|||Finding 26 resolved

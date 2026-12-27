@@ -13,3 +13,8 @@ mod sp003_import;
 mod sp003_private;
 mod sp003_real_samples;
 mod sp003_upload;
+mod sp004_categorize;
+mod sp004_contract;
+mod sp004_figures;
+mod sp004_performance;
+mod sp004_safe_import;

@@ -31,12 +31,13 @@ export function Shell({
   const main = useRef<HTMLElement>(null);
   const focusMain = useCallback(() => main.current?.focus(), []);
   const navId = useId();
-  const { pathname } = useLocation();
-  const [shownPath, setShownPath] = useState(pathname);
+  const { pathname, key: visit } = useLocation();
+  const [shownVisit, setShownVisit] = useState(visit);
   const [open, setOpen] = useState(false);
 
-  if (shownPath !== pathname) {
-    setShownPath(pathname);
+  // Also when the link pressed is the one of the screen already shown.
+  if (shownVisit !== visit) {
+    setShownVisit(visit);
     setOpen(false);
   }
 

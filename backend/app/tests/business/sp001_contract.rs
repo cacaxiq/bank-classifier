@@ -43,7 +43,9 @@ async fn sp001_tc10_every_documented_path_is_served() {
             "/api/health",
             "/api/imports",
             "/api/imports/preview",
-            "/api/session"
+            "/api/reports/summary",
+            "/api/session",
+            "/api/transactions"
         ]
     );
     for path in paths {
@@ -79,5 +81,22 @@ async fn sp001_tc10_no_documentation_is_served() {
     let interface = app.get("/").await.text();
     for path in ["/openapi.json", "/openapi.yaml", "/docs", "/swagger-ui"] {
         assert_eq!(app.get(path).await.text(), interface, "{path}");
+    }
+}
+
+// Architecture 3.1, F4: no free text travels in an address.
+#[test]
+fn sp004_no_query_parameter_is_free_text() {
+    let parameters = contract::query_parameters();
+    assert_eq!(parameters.len(), 12);
+    for (operation, name, schema) in parameters {
+        let is_bounded = match schema["type"].as_str() {
+            Some("string") => ["enum", "pattern", "format"]
+                .iter()
+                .any(|limit| !schema[limit].is_null()),
+            Some("integer" | "boolean") => true,
+            _ => false,
+        };
+        assert!(is_bounded, "{operation}: {name} is {schema}");
     }
 }

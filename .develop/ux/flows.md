@@ -86,7 +86,7 @@ The other sentences and the messages by code are in the spec.
 
 ## Movimentos
 
-SP-004 Behavior 5, at `/movimentos`; `/` shows it once an account has a movement. In this order: heading "Movimentos" with "Importar ficheiro" as its action; `Panel` "Resumo" with `Figures` (*Saldo* featured, "Total de receitas", "Total de despesas") and the two tables "Despesas por categoria" and "Receitas por categoria", side by side when there is room; `Panel` "Movimentos" with "N movimentos", the table, "Anterior" and "Seguinte". The category is text until SP-006. After a change of page the focus goes to the heading of the list. With no movement: only the empty state. No filters in this spec.
+SP-004 Behavior 5, at `/movimentos`; `/` shows it once an account has a movement. In this order: heading "Movimentos" with "Importar ficheiro" as its action; `Panel` "Resumo" with `Figures` (*Receitas menos despesas* featured, "Total de receitas", "Total de despesas") and the two tables "Despesas por categoria" and "Receitas por categoria", side by side when there is room; `Panel` "Movimentos" with "N movimentos", the table, "Anterior" and "Seguinte". The category is text until SP-006. After a change of page the focus goes to the heading of the list. With no movement: only the empty state. No filters in this spec.
 
 ## The pattern of every later screen
 
@@ -102,7 +102,7 @@ SP-004 Behavior 5, at `/movimentos`; `/` shows it once an account has a movement
 How the journeys use it:
 
 - **Import** (J1, J2): as above, "Import".
-- **Movimentos** (J1): `Figures` with *Saldo* featured, filters, then the table; the category of a row is a select with a hidden label that names the movement.
+- **Movimentos** (J1): `Figures` with *Receitas menos despesas* featured, filters, then the table; the category of a row is a select with a hidden label that names the movement.
 - **Rule proposal** (J1): `Dialog` with a text field, a choice, and the preview as a message that announces its changes; the focus starts in the text field.
 - **Relatório, Evolução** (J4): `Figures`, then a chart and its table in one `Panel`. The charts are designed in T-031.
 - **Categorias, Regras, Contas, Histórico** (J5, J6): a table with its actions, one main action above, `ConfirmDialog` to delete.

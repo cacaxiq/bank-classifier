@@ -1,13 +1,18 @@
+use std::collections::HashMap;
+use std::ops::RangeInclusive;
+
+use bank_classifier_core::categorization::{TransactionLookup, TransactionText};
 use bank_classifier_core::importing::{
     Account, AccountName, AccountRepository, AccountSummary, AccountType, Import, ImportRepository,
-    Transaction,
+    MovementKey, Transaction,
 };
 use bank_classifier_core::ports::StoreFailure;
-use bank_classifier_core::shared::OwnerId;
+use bank_classifier_core::shared::{Money, OwnerId};
 use rusqlite::{params, OptionalExtension};
+use time::Date;
 
 use crate::platform::application::{date_text, instant_text};
-use crate::platform::store::{failure, UnitOfWork};
+use crate::platform::store::{failure, stored_date, UnitOfWork};
 
 const CHECKING: &str = "checking";
 const CREDIT_CARD: &str = "credit_card";
@@ -130,5 +135,64 @@ impl ImportRepository for UnitOfWork<'_> {
             Ok(())
         };
         store().map_err(failure)
+    }
+
+    fn held(
+        &self,
+        owner: &OwnerId,
+        account_id: &str,
+        dates: RangeInclusive<Date>,
+    ) -> Result<HashMap<MovementKey, u32>, StoreFailure> {
+        self.connection()
+            .prepare(
+                "SELECT movement_date, amount_cents, description, count(*)
+                 FROM transactions
+                 WHERE owner_id = ?1 AND account_id = ?2 AND movement_date BETWEEN ?3 AND ?4
+                 GROUP BY movement_date, amount_cents, description",
+            )
+            .and_then(|mut statement| {
+                let (first, last) = (date_text(*dates.start()), date_text(*dates.end()));
+                statement
+                    .query_map([owner.as_str(), account_id, &first, &last], |row| {
+                        let key = MovementKey {
+                            movement_date: stored_date(row, 0)?,
+                            amount: Money::from_cents(row.get(1)?),
+                            description: row.get(2)?,
+                        };
+                        Ok((key, row.get(3)?))
+                    })?
+                    .collect()
+            })
+            .map_err(failure)
+    }
+}
+
+impl TransactionLookup for UnitOfWork<'_> {
+    fn find(
+        &self,
+        owner: &OwnerId,
+        transaction_ids: &[String],
+    ) -> Result<Vec<TransactionText>, StoreFailure> {
+        let find = || -> rusqlite::Result<Vec<TransactionText>> {
+            let mut statement = self.connection().prepare_cached(
+                "SELECT normalized_description, amount_cents FROM transactions
+                 WHERE id = ?1 AND owner_id = ?2",
+            )?;
+            let mut found = Vec::with_capacity(transaction_ids.len());
+            for id in transaction_ids {
+                let text = statement
+                    .query_row([id, owner.as_str()], |row| {
+                        Ok(TransactionText {
+                            transaction_id: id.clone(),
+                            normalized_description: row.get(0)?,
+                            direction: Money::from_cents(row.get(1)?).direction(),
+                        })
+                    })
+                    .optional()?;
+                found.extend(text);
+            }
+            Ok(found)
+        };
+        find().map_err(failure)
     }
 }

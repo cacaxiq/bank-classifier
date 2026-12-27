@@ -3,8 +3,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { Amount, type Direction } from '../src/components/Amount';
 import { Button, ButtonLink } from '../src/components/Button';
 import { Category } from '../src/components/Category';
-import { SelectField, TextField } from '../src/components/Field';
-import { Figures } from '../src/components/Figures';
+import { TextField } from '../src/components/Field';
 import { navigation } from '../src/components/navigation';
 import { Page, Welcome } from '../src/components/Page';
 import { Panel } from '../src/components/Panel';
@@ -116,55 +115,21 @@ export function TransactionsTable({ caption = 'Lista de movimentos', loading = f
   return (
     <Table
       caption={caption}
+      narrow="brief"
       rows={TRANSACTIONS}
       loading={loading}
       rowKey={([date, description]) => date + description}
       columns={[
         { key: 'date', header: 'Data', align: 'fit', cell: ([date]) => date },
         { key: 'description', header: 'Descrição', rowHeader: true, cell: (row) => row[1] },
-        { key: 'category', header: 'Categoria', cell: (row) => <Category name={row[4]} kind={row[5]} /> },
         {
           key: 'amount',
           header: 'Montante',
           align: 'end',
           cell: (row) => <Amount text={NBSP(row[2])} direction={row[3]} />,
         },
+        { key: 'category', header: 'Categoria', cell: (row) => <Category name={row[4]} kind={row[5]} /> },
       ]}
     />
-  );
-}
-
-export function TransactionsSample() {
-  return (
-    <Shell navigation={wholeNavigation}>
-      <Page
-        heading="Movimentos"
-        lede="março de 2026 · Todas as contas"
-        actions={
-          <ButtonLink to="/importar" icon="upload">
-            Importar ficheiro
-          </ButtonLink>
-        }
-      >
-        <Figures
-          figures={[
-            { label: 'Saldo', value: NBSP('360,61 €'), note: 'Sem contar transferências internas', featured: true },
-            { label: 'Total de receitas', value: NBSP('1 520,00 €'), direction: 'in' },
-            { label: 'Total de despesas', value: NBSP('1 159,39 €'), direction: 'out' },
-          ]}
-        />
-        <Panel>
-          <div className="gallery__grid">
-            <SelectField label="Conta" defaultValue="all">
-              <option value="all">Todas as contas</option>
-            </SelectField>
-            <SelectField label="Mês" defaultValue="2026-03">
-              <option value="2026-03">março de 2026</option>
-            </SelectField>
-          </div>
-          <TransactionsTable />
-        </Panel>
-      </Page>
-    </Shell>
   );
 }

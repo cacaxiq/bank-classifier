@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { checkSession, listAccounts, onSessionLost } from './client';
+import { checkSession, importStatement, listAccounts, listTransactions, onImportStored, onSessionLost } from './client';
 
 const TOKEN = 'a1'.repeat(32);
 const fetchMock = vi.fn<typeof fetch>();
@@ -85,4 +85,30 @@ test('a refusal with a code of its own asks nothing', async () => {
   answering(() => problem(422, 'validation_failed'), noAnswer);
   await expect(listAccounts()).rejects.toMatchObject({ code: 'validation_failed' });
   expect(askedAddresses()).toEqual(['/api/accounts']);
+});
+
+test('a page of the movements is asked for with its numbers in the address, and nothing else', async () => {
+  fetchMock.mockResolvedValue(new Response('{}'));
+  await listTransactions({ limit: 50, offset: 100 });
+  expect(askedAddresses()).toEqual(['/api/transactions?limit=50&offset=100']);
+});
+
+test('SP-004 Behavior 10: an import that ends tells whoever listens; one refused does not', async () => {
+  const ended = vi.fn();
+  const stopListening = onImportStored(ended);
+  const send = () =>
+    importStatement(
+      { accountId: '1', file: new File(['x'], 'extrato.csv') },
+      { header_row: 1, date_column: 'a', description_column: 'b', amount_mode: 'signed', positive_is_spending: false },
+      false,
+    );
+  fetchMock.mockImplementationOnce(async () => problem(422, 'no_readable_rows'));
+  await expect(send()).rejects.toThrow('no_readable_rows');
+  expect(ended).not.toHaveBeenCalled();
+  fetchMock.mockImplementation(async () => new Response('{}', { status: 201 }));
+  await send();
+  expect(ended).toHaveBeenCalledTimes(1);
+  stopListening();
+  await send();
+  expect(ended).toHaveBeenCalledTimes(1);
 });

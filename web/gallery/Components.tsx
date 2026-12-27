@@ -4,10 +4,12 @@ import { Amount } from '../src/components/Amount';
 import { Azulejo } from '../src/components/Azulejo';
 import { Button, ButtonLink, IconButton } from '../src/components/Button';
 import { Category } from '../src/components/Category';
+import { CategoryTotals } from '../src/components/CategoryTotals';
 import { ConfirmDialog, Dialog } from '../src/components/Dialog';
-import { FileField, SelectField, TextField } from '../src/components/Field';
+import { CheckboxField, FileField, SelectField, TextField } from '../src/components/Field';
 import { Figures } from '../src/components/Figures';
 import { Message } from '../src/components/Message';
+import { Pages } from '../src/components/Pages';
 import { EmptyState, Panel } from '../src/components/Panel';
 import { Table } from '../src/components/Table';
 import { messages } from '../src/messages';
@@ -36,6 +38,11 @@ function ChosenFile({
   return <FileField {...field} file={chosen} onChoose={setChosen} />;
 }
 
+function PagesSample() {
+  const [offset, setOffset] = useState(50);
+  return <Pages offset={offset} limit={50} total={412} onChange={setOffset} />;
+}
+
 export function Components() {
   const [dialog, setDialog] = useState<'confirm' | 'busy' | 'failed' | 'form' | null>(null);
   const close = () => setDialog(null);
@@ -48,8 +55,15 @@ export function Components() {
         <a href="?view=import-file">Importar: ficheiro</a>
         <a href="?view=import-columns">Importar: colunas</a>
         <a href="?view=import-unknown">Importar: colunas por indicar</a>
+        <a href="?view=import-money-in">Importar: quase só entradas</a>
         <a href="?view=import-result">Importar: resultado</a>
+        <a href="?view=import-nothing-new">Importar: nada de novo</a>
         <a href="?view=transactions">Movimentos</a>
+        <a href="?view=transactions-year">Movimentos: um ano</a>
+        <a href="?view=transactions-uncategorized">Movimentos: por categorizar</a>
+        <a href="?view=transactions-empty">Movimentos: nenhum</a>
+        <a href="?view=transactions-loading">Movimentos: a carregar</a>
+        <a href="?view=transactions-failed">Movimentos: falha de página</a>
         <a href="?theme=light">Tema claro</a>
         <a href="?theme=dark">Tema escuro</a>
       </nav>
@@ -122,6 +136,9 @@ export function Components() {
             error={messages.import.problems.file_not_readable}
           />
           <ChosenFile label="Ficheiro bloqueado" initial={file('extrato.csv', 38_500)} disabled />
+          <CheckboxField label={messages.import.columns.moneyIn.confirm} />
+          <CheckboxField label="Confirmado" defaultChecked />
+          <CheckboxField label="Confirmação bloqueada" disabled />
         </div>
       </Panel>
 
@@ -151,14 +168,29 @@ export function Components() {
 
       <Figures
         figures={[
-          { label: 'Saldo', value: NBSP('-1 234 567,89 €'), note: 'março de 2026', featured: true },
+          { label: 'Receitas menos despesas', value: NBSP('-1 234 567,89 €'), note: 'De 01/03/2026 a 31/03/2026', featured: true },
           { label: 'Receitas', value: NBSP('1 500,00 €'), direction: 'in' },
           { label: 'Despesas', value: NBSP('1 236 067,89 €'), direction: 'out' },
         ]}
       />
 
       <Panel>
+        <CategoryTotals
+          caption="Totais por categoria"
+          headers={{ category: 'Categoria', total: 'Total' }}
+          side="spending"
+          empty="Sem totais"
+          lines={[
+            { id: '1', name: 'Habitação', kind: 'spending', total: NBSP('750,00 €'), share: '60%', size: 1 },
+            { id: '2', name: 'Por categorizar', kind: 'uncategorized', total: NBSP('375,00 €'), share: '30%', size: 0.5 },
+            { id: '3', name: 'Lazer e cultura', kind: 'spending', total: NBSP('125,00 €'), share: '10%', size: 0.17 },
+          ]}
+        />
+      </Panel>
+
+      <Panel>
         <TransactionsTable caption="Tabela de movimentos" />
+        <PagesSample />
       </Panel>
       <Panel>
         <TransactionsTable caption="Tabela a carregar" loading />

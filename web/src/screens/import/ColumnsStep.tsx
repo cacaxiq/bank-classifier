@@ -1,5 +1,7 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState, type Ref } from 'react';
+import { flushSync } from 'react-dom';
 import {
+  ApiFailure,
   importStatement,
   previewStatement,
   type ColumnMapping,
@@ -10,7 +12,7 @@ import {
 } from '../../api/client';
 import { Amount } from '../../components/Amount';
 import { Button } from '../../components/Button';
-import { SelectField } from '../../components/Field';
+import { CheckboxField, SelectField } from '../../components/Field';
 import { Message } from '../../components/Message';
 import { useFocusMain } from '../../components/Shell';
 import { Table, type Column } from '../../components/Table';
@@ -29,7 +31,7 @@ type Choice = Readonly<Record<Role, string>>;
 /** The reading of the current choice, or why there is none to show. */
 type Reading =
   | { state: 'none' }
-  | { state: 'shown' | 'asking'; rows: readonly InterpretedRow[] }
+  | { state: 'shown' | 'asking'; rows: readonly InterpretedRow[]; mostlyMoneyIn: boolean }
   | { state: 'failed'; problem: string };
 
 function proposedChoice(mapping: ColumnMapping | undefined): Choice {
@@ -39,6 +41,12 @@ function proposedChoice(mapping: ColumnMapping | undefined): Choice {
     amount: mapping?.amount_column ?? '',
   };
 }
+
+const shownReading = ({ interpreted_rows, mostly_money_in }: ImportPreview): Reading => ({
+  state: 'shown',
+  rows: interpreted_rows ?? [],
+  mostlyMoneyIn: mostly_money_in ?? false,
+});
 
 const isComplete = (choice: Choice) => ROLES.every((role) => choice[role] !== '');
 
@@ -64,10 +72,12 @@ export function ColumnsStep({
   const [choice, setChoice] = useState(() => proposedChoice(preview.proposed_mapping));
   const [changed, setChanged] = useState<Role>();
   const [reading, setReading] = useState<Reading>(() =>
-    preview.interpreted_rows ? { state: 'shown', rows: preview.interpreted_rows } : { state: 'none' },
+    preview.interpreted_rows ? shownReading(preview) : { state: 'none' },
   );
   const [importing, setImporting] = useState(false);
   const [refused, setRefused] = useState<string>();
+  const [confirmed, setConfirmed] = useState(false);
+  const confirmation = useRef<HTMLInputElement>(null);
   // An answer to an earlier choice is dropped.
   const question = useRef(0);
   const focusMain = useFocusMain();
@@ -87,11 +97,14 @@ export function ColumnsStep({
       setReading({ state: 'none' });
       return;
     }
-    setReading({ state: 'asking', rows: 'rows' in reading ? reading.rows : [] });
+    setReading(
+      'rows' in reading
+        ? { ...reading, state: 'asking' }
+        : { state: 'asking', rows: [], mostlyMoneyIn: false },
+    );
     let next: Reading;
     try {
-      const { interpreted_rows } = await previewStatement(statement, mappingOf(columns));
-      next = { state: 'shown', rows: interpreted_rows ?? [] };
+      next = shownReading(await previewStatement(statement, mappingOf(columns)));
     } catch (failure) {
       next = { state: 'failed', problem: importProblem(failure) };
     }
@@ -105,6 +118,7 @@ export function ColumnsStep({
     setChoice(next);
     setChanged(role);
     setRefused(undefined);
+    setConfirmed(false);
     void read(next);
   }
 
@@ -116,14 +130,26 @@ export function ColumnsStep({
     setRefused(undefined);
     busy(true);
     try {
-      onImported(await importStatement(statement, mappingOf(choice)));
+      onImported(await importStatement(statement, mappingOf(choice), confirmed));
     } catch (failure) {
+      if (failure instanceof ApiFailure && failure.code === 'money_in_unconfirmed' && 'rows' in reading) {
+        // The button pressed is disabled now: the focus goes to what is missing.
+        flushSync(() => {
+          setConfirmed(false);
+          setReading({ ...reading, mostlyMoneyIn: true });
+          busy(false);
+        });
+        confirmation.current?.focus();
+        return;
+      }
       setRefused(importProblem(failure));
     }
     busy(false);
   }
 
   const wrong = repeatedRole(choice, changed);
+  const mostlyMoneyIn = 'rows' in reading && reading.mostlyMoneyIn;
+  const unconfirmed = mostlyMoneyIn && !confirmed;
   return (
     <Step heading={copy.heading}>
       <Message kind="info">
@@ -153,7 +179,6 @@ export function ColumnsStep({
           </SelectField>
         ))}
       </div>
-      <RawTable preview={preview} choice={choice} />
       {reading.state === 'failed' && (
         <>
           <Message kind="danger">
@@ -175,6 +200,15 @@ export function ColumnsStep({
       {(reading.state === 'shown' || reading.state === 'asking') && (
         <ReadingTable rows={reading.rows} asking={reading.state === 'asking'} />
       )}
+      {mostlyMoneyIn && (
+        <MoneyInWarning
+          ref={confirmation}
+          confirmed={confirmed}
+          disabled={importing || reading.state === 'asking'}
+          onConfirm={setConfirmed}
+        />
+      )}
+      <RawTable preview={preview} choice={choice} />
       {refused && (
         <Message kind="danger">
           <p>{refused}</p>
@@ -186,13 +220,47 @@ export function ColumnsStep({
           icon="upload"
           busy={importing}
           busyLabel={copy.submitting}
-          disabled={reading.state !== 'shown'}
+          disabled={reading.state !== 'shown' || unconfirmed}
           onClick={() => void submit()}
         >
           {copy.submit}
         </Button>
+        {/* The warning can be out of sight, above or below this bar. */}
+        {unconfirmed && <p className="note">{copy.moneyIn.pending}</p>}
       </div>
     </Step>
+  );
+}
+
+/** The purchases of a card would become income, and nothing undoes it yet. */
+function MoneyInWarning({
+  ref,
+  confirmed,
+  disabled,
+  onConfirm,
+}: {
+  ref: Ref<HTMLInputElement>;
+  confirmed: boolean;
+  disabled: boolean;
+  onConfirm: (confirmed: boolean) => void;
+}) {
+  const id = useId();
+  return (
+    <div className="confirmation">
+      <Message kind="warning" title={copy.moneyIn.title} bodyId={id}>
+        <p>{copy.moneyIn.card}</p>
+        <p>{copy.moneyIn.debits}</p>
+        <p>{copy.moneyIn.right}</p>
+      </Message>
+      <CheckboxField
+        ref={ref}
+        label={copy.moneyIn.confirm}
+        describedBy={id}
+        checked={confirmed}
+        disabled={disabled}
+        onChange={(event) => onConfirm(event.target.checked)}
+      />
+    </div>
   );
 }
 

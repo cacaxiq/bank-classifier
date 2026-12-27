@@ -143,7 +143,7 @@ test('while the account is being created, a second press sends nothing', async (
 test('a list that cannot be read says so, and can be asked for again', async () => {
   cleanup();
   answers.list.mockReturnValueOnce(problem(500, 'unexpected_error'));
-  accounts = [account('Cartão', { type: 'credit_card', transaction_count: 1036 })];
+  accounts = [account('Cartão', { type: 'credit_card' })];
   render(
     <MemoryRouter>
       <Shell>
@@ -156,5 +156,5 @@ test('a list that cannot be read says so, and can be asked for again', async () 
   await userEvent.click(screen.getByRole('button', { name: messages.errors.retry }));
   await waitFor(() => expect(screen.getByRole('table')).toBeDefined());
   expect(screen.getByText('Cartão de crédito')).toBeDefined();
-  expect(screen.getAllByRole('cell').at(-1)?.textContent).toBe('1\u00a0036');
+  expect(screen.getAllByRole('cell').at(-1)?.textContent).toBe('0');
 });

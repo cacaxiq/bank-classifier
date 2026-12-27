@@ -1,6 +1,6 @@
 // The steps of the import with invented data and nothing behind them.
 import type { ReactNode } from 'react';
-import type { Account, ImportPreview, InterpretedRow } from '../src/api/client';
+import type { Account, ImportPreview, ImportResult, InterpretedRow, RejectedRow } from '../src/api/client';
 import { Page } from '../src/components/Page';
 import { Shell } from '../src/components/Shell';
 import { messages } from '../src/messages';
@@ -112,29 +112,55 @@ export const ImportUnknownSample = () => (
   </Frame>
 );
 
+export const ImportMoneyInSample = () => (
+  <Frame>
+    <File1 done />
+    <ColumnsStep
+      statement={STATEMENT}
+      preview={{
+        ...PREVIEW,
+        interpreted_rows: PREVIEW.interpreted_rows!.map((row) =>
+          row.amount_cents === undefined ? row : { ...row, amount_cents: Math.abs(row.amount_cents), direction: 'in' },
+        ),
+        mostly_money_in: true,
+      }}
+      onImporting={nothing}
+      onImported={nothing}
+    />
+  </Frame>
+);
+
+const result = (added: number, skipped: number, fileName: string, rejected: RejectedRow[]): ImportResult => ({
+  import: {
+    id: '1',
+    account_id: '1',
+    account_name: ACCOUNTS[0]!.name,
+    file_name: fileName,
+    imported_at: '2026-04-02T10:00:00Z',
+    added_count: added,
+    skipped_count: skipped,
+    rejected_count: rejected.length,
+    transaction_count: added,
+  },
+  mapping_used: PREVIEW.proposed_mapping!,
+  rejected_rows: rejected,
+});
+
 export const ImportResultSample = () => (
   <Frame>
     <ResultStep
       onAgain={nothing}
-      result={{
-        import: {
-          id: '1',
-          account_id: '1',
-          account_name: ACCOUNTS[0]!.name,
-          file_name: 'extrato.csv',
-          imported_at: '2026-04-02T10:00:00Z',
-          added_count: 1036,
-          skipped_count: 0,
-          rejected_count: 3,
-          transaction_count: 1036,
-        },
-        mapping_used: PREVIEW.proposed_mapping!,
-        rejected_rows: [
-          { row_number: 214, reason: 'amount_unreadable', cells: ['05-03-2026', '05-03-2026', LONG, 'a confirmar', '', ''] },
-          { row_number: 388, reason: 'description_missing', cells: ['06-03-2026', '06-03-2026', '', '-12.00', 'Débito', '1.00'] },
-          { row_number: 1049, reason: 'date_unreadable', cells: ['Saldo final', '', '', '', '', '828.47'] },
-        ],
-      }}
+      result={result(1036, 17, `movimentos_${'ABCDEFGHIJ'.repeat(6)}_março.csv`, [
+        { row_number: 214, reason: 'amount_unreadable', cells: ['05-03-2026', '05-03-2026', LONG, 'a confirmar', '', ''] },
+        { row_number: 388, reason: 'description_missing', cells: ['06-03-2026', '06-03-2026', '', '-12.00', 'Débito', '1.00'] },
+        { row_number: 1049, reason: 'date_unreadable', cells: ['Saldo final', '', '', '', '', '828.47'] },
+      ])}
     />
+  </Frame>
+);
+
+export const ImportNothingNewSample = () => (
+  <Frame>
+    <ResultStep onAgain={nothing} result={result(0, 42, 'extrato-março.csv', [])} />
   </Frame>
 );
