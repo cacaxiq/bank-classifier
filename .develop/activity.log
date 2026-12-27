@@ -170,3 +170,11 @@
 2026-12-27T08:00:42Z|qa|team|SP-010|Go ahead: yes, with the checking files
 2026-12-27T08:00:42Z|qa|dev-frontend|SP-010|Finding 41 (low): Next page shows page 1 once again after a correction without a rule
 2026-12-27T08:08:06Z|deploy|user|SP-016|Published: undo rules and imports
+2026-12-27T08:12:05Z|team|||Finding 34 resolved
+2026-12-27T08:12:06Z|team|||Finding 39 resolved
+2026-12-27T08:12:06Z|team|||Finding 40 resolved
+2026-12-27T08:12:06Z|team|||Finding 41 resolved
+2026-12-27T08:12:08Z|architect|team|SP-017|Cycle 07: a program to download, and the card
+2026-12-27T08:12:10Z|team|dev-backend|SP-011|T-055, T-020, T-028 assigned
+2026-12-27T08:12:11Z|team|dev-database|SP-017|T-070, T-065, T-066 assigned
+2026-12-27T08:12:11Z|team|dev-frontend|SP-018|T-071, T-029, T-067, T-021, T-057, T-072 assigned

@@ -3,7 +3,7 @@ id: SP-014
 title: Delete an account or all data
 type: feature
 status: pending          # pending | in progress | accepted
-order: 15
+order: 17
 wave: 10
 depends_on: [SP-008, SP-011, SP-016]
 story: S-008
@@ -11,7 +11,7 @@ owners: [dev-database, dev-backend, dev-frontend]
 priority: 3
 estimate: M
 change:
-version: 6
+version: 7
 external:
 date: 2026-12-26
 ---
@@ -34,7 +34,7 @@ Read [[architecture]] sections 1.2 (data control), 4.2, 7.4 (SR-3, SR-10, F8) an
 
 **1. Delete an import** — built by [[SP-016-import-history-and-delete-an-import]].
 
-**2. Delete an account** — `DELETE /api/accounts/{id}`: removes the account, its remembered mapping, its imports and their transactions and assignments. Answer: `removed_transactions`.
+**2. Delete an account** — `DELETE /api/accounts/{id}`: first removes the copy made before a migration, as SP-018 Behavior 5, then removes the account, its remembered mapping, its imports and their transactions and assignments. Answer: `removed_transactions`.
 
 **3. Delete all data** — `POST /api/data/deletion` `{"confirmed": true}` (anything else: `422 validation_failed`). The data-control service, in order: asks Importing and Categorization to purge everything of the owner (accounts, mappings, imports, transactions, assignments, categories, rules); loads the starting data again; compacts the store (`VACUUM`) so removed content is not left in free pages; deletes the pre-migration copy if one exists. Answer `204`. Afterwards the product is as on first start: no account, no transaction, only the starting categories and rules as delivered with the installed version, the rules in the order of the starting list. This is the **only** way an existing store receives a newer starting list: installing or starting a newer version never adds, changes or removes a category, a rule or the category of a transaction (SP-002 Behavior 6). The log records the event name and counts only.
 
@@ -96,3 +96,5 @@ Read [[architecture]] sections 1.2 (data control), 4.2, 7.4 (SR-3, SR-10, F8) an
 - **Version 5 — 2026-12-27.** What changed: order 14; a list that changed between two pages starts again (Behavior 5, TC-2; review suggestion 4 of cycle 04). Until here imports only add, so a row can be seen twice and never missed, and only with two windows. Task updated: T-036. Change record: to be opened by the orchestrator. The spec had not started.
 
 - **Version 6 — 2026-12-27.** What changed: deleting an import, with S-008/AC-1, AC-2, AC-3, TC-2 and the sentence of the import screen, moves to SP-016, much earlier; this spec carries S-008/AC-4 to AC-8. Added: a damaged store is found at the start (Behavior 6, TC-3; QA finding 5 of cycle 05); a spec that adds a migration before this one takes T-064 with it. Order 15, wave 10; no longer depends on SP-007 and SP-012; depends on SP-008 for AC-6. The file keeps its name. Tasks: T-064 new; T-035, T-036 updated. Change record: to be opened by the orchestrator. The spec had not started.
+
+- **Version 7 — 2026-12-27.** What changed: order 17; deleting an account also removes the copy made before a migration (security C14, whose rule SP-018 builds for an import). Task updated: T-035. Change record: to be opened by the orchestrator. The spec had not started.

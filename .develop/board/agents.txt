@@ -1,11 +1,11 @@
 po|done|
 dev-ux|idle|
 infra|idle|
-dev-database|idle|
 reviewer|idle|
 security|idle|
 qa|idle|
-dev-backend|idle|
-dev-frontend|idle|
-deploy|done|
-architect|working|Cycle 07: download and card
+deploy|idle|
+architect|done|
+dev-backend|working|T-055, T-020, T-028 card and mapping
+dev-database|working|T-070, T-065, T-066 clean store, double click
+dev-frontend|working|T-071, T-029, T-021 screens

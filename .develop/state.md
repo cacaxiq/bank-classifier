@@ -2,7 +2,7 @@
 
 - **Current phase:** implementation
 - **Cycle:** 7
-- **Spec:** being planned by the architect (a program to download, and the card)
+- **Spec:** SP-017, SP-018, SP-007 and SP-011, in the same cycle. **Waiting for the owner:** a yes to GitHub Actions (ADR 0018), needed only to build for Windows and Mac (T-068)
 - **Foundation closed:** yes
 - **Updated at:** 2026-12-26
 
@@ -30,6 +30,10 @@
 | Both ways to undo come next: manage rules (SP-010) and delete an import (SP-016, new) | the owner is about to load real files for good | the card first |
 | A movement sent back to "Por categorizar" can be taken by later rules | that is what a person expects | keep it as set by hand |
 | A proposed rule text is narrower, at the cost of a few more corrections (11 and 48 instead of 10 and 44) | a rule that catches too much spoils the totals | the wider text |
+| The product is prepared for Windows and Mac before knowing which one the owner has | the owner cannot run it today | wait for the answer |
+| Closing the program is closing its window; the browser opens by itself | nothing to learn | an installer with an icon and a stop button |
+| "Next page" goes to the first movement not yet seen | nothing is skipped and nothing repeated | always go back to the first page |
+| At most 12 screenshots and 2 MB of evidence per cycle | cycle 06 alone added 9 MB to the repository | keep all |
 | No catch-all rule for transfers | it would be the oldest rule and block every transfer rule the person creates | categorize 66% of the account instead of 49%, with that cost |
 
 ## Queued requests

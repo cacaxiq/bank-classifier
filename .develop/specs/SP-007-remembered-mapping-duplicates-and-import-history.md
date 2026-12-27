@@ -2,16 +2,16 @@
 id: SP-007
 title: Remembered mapping
 type: feature
-status: pending          # pending | in progress | accepted
-order: 9
+status: in progress
+order: 11
 wave: 7
 depends_on: [SP-004]
 story: S-002
 owners: [dev-backend, dev-frontend]
 priority: 2
 estimate: M
-change:
-version: 7
+change: C-013
+version: 8
 external:
 date: 2026-12-26
 ---
@@ -106,3 +106,5 @@ It does not need SP-005: the store already has every field of a mapping, and the
 - **Version 6 — 2026-12-27.** What changed: comes before SP-005 (order 7, wave 6) and no longer depends on it; remembering debit and credit columns and a chosen header row is proved by SP-005. Added: the warning for another date column (Behavior 5a, TC-3; review suggestion 1 of cycle 04) and an import that fails after she left the screen (Behavior 5b, TC-4; QA finding 5 of cycle 04). No story criterion changed. Why: the card (SP-011) needs the remembered mapping and the owner's bank exports CSV, so Excel must not stand in the way. Tasks: T-055 and T-056 new; T-020, T-021 updated. Change record: to be opened by the orchestrator. The spec had not started.
 
 - **Version 7 — 2026-12-27.** What changed: the import history, with S-002/AC-10 and T-056, moves to SP-016, which deletes an import from it. Order 9, wave 7. This spec now carries S-002/AC-4 and AC-5. The file keeps its name. Tasks updated: T-055, T-020, T-021. Change record: to be opened by the orchestrator. The spec had not started.
+
+- **Version 8 — 2026-12-27.** What changed: order 11; built in the same cycle as SP-011. **The whole spec comes along**: the card needs the remembered mapping, with its choice of sign, and nearly everything here is that; what it does not need (Behavior 5a and 5b) is two messages on the screen that T-021 is changing anyway. Content is the same. Tasks updated: T-055, T-020, T-021 (files shared with other tasks). Change record: to be opened by the orchestrator. The spec had not started.

@@ -3,7 +3,7 @@ id: SP-008
 title: Manage categories
 type: feature
 status: pending          # pending | in progress | accepted
-order: 11
+order: 13
 wave: 8
 depends_on: [SP-006, SP-010]
 story: S-004
@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 2
 estimate: M
 change:
-version: 5
+version: 6
 external:
 date: 2026-12-26
 ---
@@ -107,4 +107,8 @@ S-004/AC-4 and AC-11 are checked here on the summary's `fixed_commitments_cents`
 
 - **Version 5 — 2026-12-27.** What changed: order 11, wave 8; depends on SP-010, which now comes first and builds `GET /rules`. S-004/AC-5 copied again as revised: movements that "Por categorizar" receives are open to rules, also those set by hand. The proof that "Regras" shows new and renamed categories is here. Tasks updated: T-022, T-023. Change record: to be opened by the orchestrator. The spec had not started.
 
-- **To take in when this spec is prepared (from cycle 06):** `RulePreview` with `rule_id` gains `released_count`, how many movements the rule decides now and would lose, and "Regras" shows it for every change.
+- **To take in when this spec is prepared (from cycle 06; the second point added on 2026-12-27):** `RulePreview` with `rule_id` gains `released_count`, how many movements the rule decides now and would lose, and "Regras" shows it for every change.
+
+  - A wrong rule that is changed or deleted later, in "Regras", leaves the movement it began with in the wrong category, set by hand, and nothing says so (QA finding 1, second look). The store does not keep which movement a rule began with, and it needs no migration: the answer of a change and of a deletion gains the movements **set by hand, in the category the rule had, that match the text and direction it had**, as a count and at most 5 examples, and the message offers them: "N movimentos escolhidos à mão continuam em «C»", with a link to that category in "Movimentos". It also covers the others she corrected before making the rule.
+
+- **Version 6 — 2026-12-27.** What changed: order 13; the second point above. Change record: to be opened by the orchestrator. The spec had not started.

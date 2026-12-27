@@ -3,7 +3,7 @@ id: SP-009
 title: Group transactions by merchant or description
 type: feature
 status: pending          # pending | in progress | accepted
-order: 12
+order: 14
 wave: 8
 depends_on: [SP-006]
 story: S-006
@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 2
 estimate: M
 change:
-version: 5
+version: 6
 external:
 date: 2026-12-26
 ---
@@ -96,3 +96,5 @@ Ordered by total, largest first, then name. A description that occurs once is a 
 - **Version 4 — 2026-12-27.** What changed: only the place in the sequence (order 10, wave 7): the card comes first, and Excel last ([[plan]]). Dependencies and content are the same.
 
 - **Version 5 — 2026-12-27.** What changed: order 12, wave 8; the groups after an import is deleted are tested here, because deletion now comes first (SP-016). "Most repeated first" for what is uncategorized is in SP-010 Behavior 9; the groups stay ordered by total. Task updated: T-024. Change record: to be opened by the orchestrator. The spec had not started.
+
+- **Version 6 — 2026-12-27.** What changed: only the place in the sequence (order 14): SP-017 and SP-018 come first ([[plan]]). Wave, dependencies and content are the same.

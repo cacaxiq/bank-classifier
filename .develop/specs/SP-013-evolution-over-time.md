@@ -3,7 +3,7 @@ id: SP-013
 title: Evolution over time and account filter on the reports
 type: feature
 status: pending          # pending | in progress | accepted
-order: 14
+order: 16
 wave: 10
 depends_on: [SP-012]
 story: S-007
@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 3
 estimate: M
 change:
-version: 5
+version: 6
 external:
 date: 2026-12-26
 ---
@@ -87,3 +87,5 @@ Read [[architecture]] sections 3.2 (`Evolution`), 5.2.
 - **Version 4 — 2026-12-27.** What changed: "Saldo" becomes "Receitas menos despesas", one name for one figure ([[SP-012-monthly-report]] version 3); order 13. No criterion changed: S-007/AC-9 names no label. Task updated: T-034. Change record: to be opened by the orchestrator. The spec had not started.
 
 - **Version 5 — 2026-12-27.** What changed: only the place in the sequence (order 14, wave 10).
+
+- **Version 6 — 2026-12-27.** What changed: only the place in the sequence (order 16): SP-017 and SP-018 come first ([[plan]]). Wave, dependencies and content are the same.

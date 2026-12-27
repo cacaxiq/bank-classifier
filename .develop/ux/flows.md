@@ -9,11 +9,23 @@ date: 2026-12-27
 
 Look and components: [[design-system]]. Journeys: [[prd]] section 3. This file details the first run (SP-002 Behavior 10) and fixes the pattern the later screens follow. Wording already fixed by a spec is not repeated here.
 
+## Opening the program
+
+SP-017. The way in for every journey; the guide for the owner follows it.
+
+| Step | Marta sees | She does | Then |
+|---|---|---|---|
+| 1 | The file she downloaded | Double click | The first time, the warning of the system (SP-017 Behavior 14); then 2 |
+| 2 | A window with five lines: the version, that the page opened in the browser, to leave the window open, how to end, the address. The browser opens in front of it | Uses the product | 3 or 4 |
+| 3 | — | Closes the tab, and wants to come back: double click on the file | The page opens again; the second window goes away |
+| 4 | — | Closes the window | The program ends. A tab left open says so |
+| 5 | In the window: what happened, whether anything was changed, what to do, and a code | Follows it; on Windows, Enter closes the window | 1 |
+
 ## J1, first part — first run
 
 | Step | Marta sees | She does | Then |
 |---|---|---|---|
-| 0 | An empty main region marked as busy, for the instant of the session check | — | Without a valid token: "Abra a aplicação a partir do endereço mostrado no arranque." With no answer: the screen of "When the program has stopped", below. Both in the welcome frame |
+| 0 | An empty main region marked as busy, for the instant of the session check | — | Without a valid token: "Abra a aplicação a partir do programa." *(From SP-017; before it, "a partir do endereço mostrado no arranque".)* With no answer: the screen of "When the program has stopped", below. Both in the welcome frame |
 | 1 | "Bem-vindo ao Classificador Bancário"; the sentence; the field "Nome da conta" with its hint; "Tipo de conta: Conta à ordem" as text; one button, "Criar conta" | Types a name, presses Enter or the button | 2, 3 or 4 |
 | 2 | The button reads "A criar…" and keeps the focus; the field stays readable | Waits | 5, 3 or 4 |
 | 3 | Under the field: the error. What she typed is still there | Corrects it | 1 |
@@ -53,7 +65,7 @@ SP-003 Behavior 10, for every screen. The page of a program that stopped never w
 | Part | Text |
 |---|---|
 | Heading | A aplicação deixou de responder. |
-| Text | Inicie-a de novo e abra o endereço que aparece no terminal. O endereço muda em cada arranque, por isso esta página já não volta a funcionar: pode fechá-la. |
+| Text | Abra o Classificador-Bancario outra vez: abre-se uma página nova. Esta já não volta a funcionar: pode fechá-la. *(From SP-017; before it, the text sent her to the terminal.)* |
 | Second paragraph | Se estava a importar um ficheiro, confirme se os movimentos já entraram antes de o importar outra vez. |
 
 ## Import
@@ -103,6 +115,8 @@ SP-004 Behavior 5, at `/movimentos`; `/` shows it once an account has a movement
 - In the list of what has no category, the select "Ordenar por": "Mais repetidos primeiro" (chosen at first) or "Mais recentes primeiro".
 
 **From SP-016.** When another window changed the list, "Seguinte" and "Anterior" go to the first page.
+
+**From SP-018.** After a change of her own, "Seguinte" goes to the first movement she has not seen yet, forward unless something unseen is behind; only then a message says why.
 
 ## Rule proposal
 

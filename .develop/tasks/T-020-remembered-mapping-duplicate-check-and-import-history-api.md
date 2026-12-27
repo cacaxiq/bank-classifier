@@ -22,7 +22,8 @@ Spec: [[SP-007-remembered-mapping-duplicates-and-import-history]] · Story: [[S-
 ## Contracts and boundaries
 
 - Fills `remembered_mapping` and `layout_changed`; answers `409 layout_changed` and `422 mapping_required`.
-- Writes `column_mappings`.
+- Writes `column_mappings`. In `importing/store.rs`, not what deletes an import: T-070 does, at the same time.
+- Before T-028, which works in the same files.
 
 ## Acceptance criteria covered
 

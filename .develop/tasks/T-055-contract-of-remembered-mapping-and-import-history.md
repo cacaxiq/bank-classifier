@@ -21,7 +21,7 @@ Spec: [[SP-007-remembered-mapping-duplicates-and-import-history]] · Story: [[S-
 ## Contracts and boundaries
 
 - Creates: code `layout_changed`. No migration. The remembered mapping itself is T-020.
-- `web/src/api/schema.gen.ts` belongs to this task; nothing else in `web/` does.
+- `web/src/api/schema.gen.ts` belongs to this task; nothing else in `web/` does. It is the only task of cycle 07 that changes the contract, and it comes first: it also adds the `Cause` of `layout_changed` to `platform/logging.rs` and `refusal_text.rs`, which T-065 and T-066 write afterwards.
 
 ## Acceptance criteria covered
 

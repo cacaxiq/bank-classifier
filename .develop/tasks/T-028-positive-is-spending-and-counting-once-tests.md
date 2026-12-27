@@ -5,7 +5,7 @@ spec: SP-011
 story: S-005
 owner: dev-backend
 status: pending         # pending | in-progress | in-review | in-qa | done | blocked
-depends_on: []
+depends_on: [T-020]
 date: 2026-12-26
 ---
 
@@ -21,7 +21,7 @@ Spec: [[SP-011-credit-card-accounts-and-internal-transfers]] · Story: [[S-005-c
 
 ## Contracts and boundaries
 
-- Changes: handling of `ColumnMapping.positive_is_spending`. No new operation.
+- Changes: handling of `ColumnMapping.positive_is_spending`. No new operation. After T-020: both work in the mapping and the use cases of `importing`.
 
 ## Acceptance criteria covered
 

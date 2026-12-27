@@ -48,3 +48,5 @@ author: architect
 - "No remote" is no longer true. The repository has a remote on GitHub, reported as public by the audit, and the user authorized pushes to `main` on 2026-12-26. There is still no hosted pipeline. Consequence: personal data in a commit is published by the push, so the scan must look at files **before** the commit.
 - `scripts/secret-scan` also covers untracked files and decodes UTF-16 (SP-002, T-039). Whoever commits runs it after staging and before the commit, and again before a push.
 - The local environment has no fixed address: [[0015-free-port-at-each-start-and-one-instance-per-data-folder]]. The smoke check reads it from `session.address`.
+
+**2026-12-27 — [[0018-one-file-per-system-built-by-github-actions]] (proposed).** "No hosted pipeline" changes in one part: GitHub Actions builds and tests the program for Windows and macOS. This script stays the gate of every commit, and the environment is still one.

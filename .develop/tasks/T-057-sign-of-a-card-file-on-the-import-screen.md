@@ -5,7 +5,7 @@ spec: SP-011
 story: S-005
 owner: dev-frontend
 status: pending         # pending | in-progress | in-review | in-qa | done | blocked
-depends_on: [T-028]
+depends_on: [T-021, T-028]
 date: 2026-12-27
 ---
 

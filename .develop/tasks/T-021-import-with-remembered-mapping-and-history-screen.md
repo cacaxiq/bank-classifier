@@ -20,6 +20,7 @@ As SP-007 Behavior 6: the shortened import flow when a remembered mapping applie
 ## Contracts and boundaries
 
 - Consumes: the preview's `remembered_mapping` and `layout_changed`.
+- Works in `ImportScreen`, `screens/import`, `api/client.ts`, `Shell` and `import` of the catalogue. Before T-057, which works in the same step.
 
 ## Acceptance criteria covered
 

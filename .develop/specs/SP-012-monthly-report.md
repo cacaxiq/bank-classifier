@@ -3,7 +3,7 @@ id: SP-012
 title: Monthly report
 type: feature
 status: pending          # pending | in progress | accepted
-order: 13
+order: 15
 wave: 9
 depends_on: [SP-008, SP-009, SP-011]
 story: S-007
@@ -11,7 +11,7 @@ owners: [dev-backend, dev-ux, dev-frontend]
 priority: 2
 estimate: L
 change:
-version: 4
+version: 5
 external:
 date: 2026-12-26
 ---
@@ -95,3 +95,5 @@ Read [[architecture]] sections 3.2 (`Summary`, `CategoryTotal`, `listMonthsWithD
 - **Version 3 — 2026-12-27.** What changed: "Saldo" becomes "Receitas menos despesas", the name the figure has in "Movimentos" since SP-004; S-007/AC-2 copied again as revised. The percentages shown add up to 100 here and in "Movimentos" (QA finding 8 of cycle 04). Order 12, wave the same. Why: QA finding 1 of cycle 04: the word is taken for the bank balance. The code keeps `balance_cents`. Tasks updated: T-030, T-032. Change record: to be opened by the orchestrator. The spec had not started.
 
 - **Version 4 — 2026-12-27.** What changed: order 13, wave 9; the report after an import is deleted is tested here. Task updated: T-030. Change record: to be opened by the orchestrator. The spec had not started.
+
+- **Version 5 — 2026-12-27.** What changed: only the place in the sequence (order 15): SP-017 and SP-018 come first ([[plan]]). Wave, dependencies and content are the same.

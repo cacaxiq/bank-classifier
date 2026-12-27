@@ -2,16 +2,16 @@
 id: SP-011
 title: Credit card accounts and internal transfers without double counting
 type: feature
-status: pending          # pending | in progress | accepted
-order: 10
+status: in progress
+order: 12
 wave: 8
 depends_on: [SP-004, SP-006, SP-007]
 story: S-005
 owners: [dev-backend, dev-frontend]
 priority: 1
 estimate: M
-change:
-version: 6
+change: C-014
+version: 7
 external:
 date: 2026-12-26
 ---
@@ -47,7 +47,8 @@ Read [[architecture]] sections 1.1 (Amount: negative is money out in every accou
 - A row in an internal-transfer category carries the text label "Não contabilizado".
 - The summary gains, apart from income and spending, the block "Transferências internas (não contabilizadas)": number of movements, total of entradas and total of saídas. It is shown only when there are any, and takes the place of the note "N movimentos não contam nos totais…" of SP-004.
 - While there are internal transfers and no account of type "Cartão de crédito" has a movement, the block ends with "As compras com o cartão só aparecem aqui depois de importar o extrato do cartão." As soon as one has, the sentence goes away.
-- The account filter is in the screen address as `account_id`, beside the `category_id` of SP-006; both apply to the list, and the summary follows the account only.
+- The account filter is in the screen address as `account_id`, beside the `category_id` of SP-006; both apply to the list, and the summary follows the account only. Another account starts the list again at its first page (SP-018 Behavior 1 and 3).
+- Each category in "Despesas por categoria" and "Receitas por categoria" is a link to its movements, with the account chosen: `category_id` and `account_id` in the address. The line above the list says which category it is, as today, with "Mostrar todos os movimentos".
 
 ## Acceptance criteria
 
@@ -65,6 +66,7 @@ Read [[architecture]] sections 1.1 (Amount: negative is money out in every accou
 - **SP-011/TC-2** — Given a card account, When a file with mostly positive amounts is previewed, Then `positive_is_spending` is proposed true and a purchase is shown as money out; with mostly negative amounts it is proposed false; and for the same files in a checking account it is false.
 - **SP-011/TC-3** — Given a synthetic card file with mostly positive amounts, When it is imported into a card account with the proposal accepted, Then no confirmation is asked; When it is sent to a checking account, or to the card account with the checkbox cleared, without the confirmation, Then the answer is `409 money_in_unconfirmed` and nothing is stored.
 - **SP-011/TC-4** — Given a bill payment in the checking account and no card movements, When "Movimentos" is shown, Then the block says that card purchases appear after importing the card statement; given an imported card file, Then it does not.
+- **SP-011/TC-5** — Given an account chosen and movements of a category in two accounts, When she follows the category in the summary, Then the list has only those of that category and account, and "Mostrar todos os movimentos" keeps the account.
 
 S-005/AC-4 and AC-8 speak of a month: they are proved on `GET /reports/summary` with `from` = `to` (available since SP-004) and seen in the monthly report screen when SP-012 lands.
 
@@ -77,6 +79,7 @@ S-005/AC-4 and AC-8 speak of a month: they are proved on `GET /reports/summary` 
 
 1. At the same time: [[T-028-positive-is-spending-and-counting-once-tests]] — dev-backend · [[T-029-account-types-accounts-screen-and-account-filter]] — dev-frontend
 2. [[T-057-sign-of-a-card-file-on-the-import-screen]] — dev-frontend
+3. [[T-072-first-month-with-the-card-end-to-end]] — dev-frontend
 
 No contract task: every operation and field exists. T-029 works in "Contas" and "Movimentos", T-057 in the import screen.
 
@@ -85,7 +88,7 @@ No contract task: every operation and field exists. T-029 works in "Contas" and 
 - Unit: sign inversion; sign proposal (majority, tie, zeros, all of one sign); summary with internal transfers and refunds.
 - Business: AC-2 (preview and remembered choice), AC-3, AC-4 (the story's figures exactly: 300,00 + 700,00 + 300,00 → 1 000,00), AC-5, AC-6, AC-8, AC-9 at the API, TC-1, TC-2, TC-3 — all with synthetic files for two accounts.
 - Optional, real files: `real_samples` (SP-003) tells the two kinds of file apart by the presence of the column `Saldo`, imports each into an account of its type with the proposals accepted, and asserts that the sign is proposed true for the card files and false for the others, and that every "Pagamento do cartão de crédito" line of the checking account inside the period of the card file has a line of the opposite amount on the card at most 15 days before it. Counts only, no content.
-- UI: AC-1 (two accounts of each type), AC-2 (checkbox and preview), AC-7 (label and separate block), AC-9 (filter and column), TC-4 — three engines.
+- UI: AC-1 (two accounts of each type), AC-2 (checkbox and preview), AC-7 (label and separate block), AC-9 (filter and column), TC-4, TC-5; the journey of T-072 — three engines.
 - Accessibility: axe on "Contas" and on the changed screens; the label is text, not colour.
 
 ## Depends on
@@ -108,3 +111,5 @@ No contract task: every operation and field exists. T-029 works in "Contas" and 
 - **Version 5 — 2026-12-27.** What changed: comes right after SP-007 (order 8, was 12) and before the Excel work of SP-005; depends on SP-006 too, whose list it extends. The refusal of the sign option with debit and credit columns moves to SP-005, which creates those columns. The texts follow what SP-004 shows since its version 6; the sentence about card purchases goes away once there is a card file (TC-4). No story criterion changed. Why: the owner has a card export and the screen says that card purchases do not appear; the owner's bank exports CSV. QA finding 6 of cycle 04 (accounts not named) is Behavior 5 and S-005/AC-9, as before. Tasks: T-057 new; T-028, T-029 updated. Change record: to be opened by the orchestrator. The spec had not started.
 
 - **Version 6 — 2026-12-27.** What changed: only the place in the sequence (order 10, wave 8). It comes after SP-016 on purpose, so that a card file read the wrong way can be deleted; it does not depend on it. Content is the same.
+
+- **Version 7 — 2026-12-27.** What changed: order 12, in the same cycle as SP-007, whose tasks come first. The tasks of both pass one gate: if SP-007 is sent back, so is this one. Added: the categories of the summary lead to their movements (Behavior 5, TC-5; QA, second look of cycle 06), here because T-029 changes that panel; the journey end to end (T-072 new). No story criterion changed. Tasks updated: T-028, T-029, T-057. Change record: to be opened by the orchestrator. The spec had not started.

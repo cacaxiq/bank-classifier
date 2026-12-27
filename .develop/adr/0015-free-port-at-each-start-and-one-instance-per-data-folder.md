@@ -38,3 +38,7 @@ The fixed port also did one useful thing by accident: a second start failed beca
 - The person sees no difference: `scripts/start` prints the full address, as before.
 - Tests need no reserved port, so two runs do not collide.
 - Browsers keep a little empty state for each old origin. Nothing personal is in it.
+
+## Amendments
+
+**2026-12-27 (SP-017).** The process now chooses the port at random between 49152 and 65535, with the random bytes it already uses for the token, tries again when it is taken, and only after 50 attempts asks the system. This replaces point 1 of the decision and takes the last alternative, rejected then for having no measured gain on Linux: the product is now offered on Windows and macOS, whose way of choosing was never verified. The chance of meeting a planted port is about one in 16 000 on every system. Beside the two session files there are now `session.html` and `session.version`, with the same life.

@@ -15,7 +15,7 @@ Spec: [[SP-014-delete-an-import-an-account-or-all-data]] · Story: [[S-008-delet
 
 ## What to do
 
-`DeleteAccount`, the two `PurgeOwner` ports, `DeleteAllData` in `datacontrol` (purge, reload starting data, compact, remove the pre-migration copy — the only way a store receives a newer starting list) and `GetStorageLocation` with `folder_readable_by_others` — SP-014 Behavior 2 to 4. `DeleteImport` exists since T-059. Extend the contract file.
+`DeleteAccount`, the two `PurgeOwner` ports, `DeleteAllData` in `datacontrol` (purge, reload starting data, compact, remove the pre-migration copy — the only way a store receives a newer starting list) and `GetStorageLocation` with `folder_readable_by_others` — SP-014 Behavior 2 to 4. `DeleteImport` exists since T-059, and since T-070 it removes the copy made before a migration first: `DeleteAccount` does the same. Extend the contract file.
 
 ## Contracts and boundaries
 

@@ -3,7 +3,7 @@ id: SP-005
 title: Excel files, header row, debit and credit columns, more CSV formats
 type: feature
 status: pending          # pending | in progress | accepted
-order: 16
+order: 18
 wave: 10
 depends_on: [SP-003, SP-004, SP-007, SP-011]
 story: S-002
@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 3
 estimate: L
 change:
-version: 7
+version: 8
 external:
 date: 2026-12-26
 ---
@@ -128,3 +128,5 @@ Read [[architecture]] sections 5.1, 7.4 (SR-5, SR-7), 9.3 (R6, R7, R19), 10.1 an
 - **Version 6 — 2026-12-27.** What changed: comes last (order 15, wave 9), after the card and the reports; depends on SP-007 and SP-011, and proves with its own columns what they built (5a, TC-9). Content otherwise the same; no story criterion changed. Why: nothing here is needed by the files of the owner, whose bank exports CSV; the readings it corrects do not happen with them. Tasks updated: T-016, T-017. Change record: to be opened by the orchestrator. The spec had not started.
 
 - **Version 7 — 2026-12-27.** What changed: only the place in the sequence (order 16, wave 10). It is still the last.
+
+- **Version 8 — 2026-12-27.** What changed: only the place in the sequence (order 18): SP-017 and SP-018 come first ([[plan]]). Wave, dependencies and content are the same.

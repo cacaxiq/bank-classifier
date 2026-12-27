@@ -31,11 +31,11 @@
 31|closed|security|dev-backend|low|SP-015|Two ranges of invisible characters are still accepted in account names
 32|closed|qa|architect|medium|SP-006|A wrong rule cannot be undone, and a message points to a list of rules that does not exist yet
 33|closed|qa|dev-backend|medium|SP-006|Going back to Por categorizar offers a rule that holds back later ones
-34|open|dev-backend|architect|medium|SP-016|The safety copy of a future update would keep imports deleted later
+34|closed|dev-backend|architect|medium|SP-016|The safety copy of a future update would keep imports deleted later
 35|closed|security|dev-backend|low|SP-016|After a deletion, a later failed import can leave movements in free pages
 36|closed|reviewer|dev-frontend|high|SP-010|Next page can skip movements in silence after a correction
 37|closed|qa|dev-frontend|medium|SP-010|Undoing a rule leaves the corrected movement hidden in the wrong category
 38|closed|qa|dev-frontend|medium|SP-010|The rule-created message does not name the rule
-39|open|security|architect|low|SP-014|Killed within 5 ms of a deletion's end, deleted rows can stay past the end of the file
-40|open|reviewer|dev-frontend|low|SP-010|By date, going back to the first page is often needless; a changed order can open page 2 unannounced
-41|open|qa|dev-frontend|low|SP-010|Next page shows page 1 once again after a correction without a rule
+39|closed|security|architect|low|SP-014|Killed within 5 ms of a deletion's end, deleted rows can stay past the end of the file
+40|closed|reviewer|dev-frontend|low|SP-010|By date, going back to the first page is often needless; a changed order can open page 2 unannounced
+41|closed|qa|dev-frontend|low|SP-010|Next page shows page 1 once again after a correction without a rule

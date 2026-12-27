@@ -8,7 +8,7 @@ author: architect
 
 # Spec plan — Bank Classifier
 
-The sequence the team executes, from [[architecture]] (revision 11, variant `rust`) and the eight MVP stories of [[backlog]]. Nothing is implemented without a spec; a spec starts only when the specs it depends on are accepted. Specs of the same wave do not depend on each other and may run at the same time; waves never overlap. With `cycle.worktrees: false` the team runs one spec at a time, in `order`.
+The sequence the team executes, from [[architecture]] (revision 13, variant `rust`) and the eight MVP stories of [[backlog]]. Nothing is implemented without a spec; a spec starts only when the specs it depends on are accepted. Specs of the same wave do not depend on each other and may run at the same time; waves never overlap. With `cycle.worktrees: false` the team runs one spec at a time, in `order`.
 
 ## Sequence
 
@@ -22,18 +22,22 @@ The sequence the team executes, from [[architecture]] (revision 11, variant `rus
 | 5 | 6 | [[SP-015-safe-updates-explained-refusals-and-home-screen]] | — (reports of cycles 02 and 04) | SP-003 | dev-database, dev-backend, dev-ux | M | 12 technical |
 | 6 | 7 | [[SP-010-manage-rules]] | S-004, S-003 | SP-006 | dev-backend, dev-frontend | L | S-004/AC-7 to 10; S-003/AC-12; 6 technical |
 | 6 | 8 | [[SP-016-import-history-and-delete-an-import]] | S-008, S-002 | SP-004 | dev-backend, dev-frontend | M | S-002/AC-10; S-008/AC-1, 2, 3; 3 technical |
-| 7 | 9 | [[SP-007-remembered-mapping-duplicates-and-import-history]] | S-002 | SP-004 | dev-backend, dev-frontend | M | S-002/AC-4, 5; 4 technical |
-| 8 | 10 | [[SP-011-credit-card-accounts-and-internal-transfers]] | S-005 | SP-004, SP-006, SP-007 | dev-backend, dev-frontend | M | S-005/AC-1 to 9; 4 technical |
-| 8 | 11 | [[SP-008-manage-categories]] | S-004 | SP-006, SP-010 | dev-backend, dev-frontend | M | S-004/AC-1 to 6, 11 |
-| 8 | 12 | [[SP-009-group-transactions-by-merchant]] | S-006 | SP-006 | dev-backend, dev-frontend | M | S-006/AC-1 to 7; 1 technical |
-| 9 | 13 | [[SP-012-monthly-report]] | S-007 | SP-008, SP-009, SP-011 | dev-backend, dev-ux, dev-frontend | L | S-007/AC-1 to 8; 2 technical |
-| 10 | 14 | [[SP-013-evolution-over-time]] | S-007 | SP-012 | dev-backend, dev-frontend | M | S-007/AC-9 to 13 |
-| 10 | 15 | [[SP-014-delete-an-import-an-account-or-all-data]] | S-008 | SP-008, SP-011, SP-016 | dev-database, dev-backend, dev-frontend | M | S-008/AC-4 to 8; 2 technical |
-| 10 | 16 | [[SP-005-excel-files-header-row-and-more-formats]] | S-002 | SP-003, SP-004, SP-007, SP-011 | dev-backend, dev-frontend | L | S-002/AC-1, 2, 3, 8, 9; 9 technical |
+| 7 | 9 | [[SP-017-a-program-the-owner-can-open]] | — (report of cycle 06) | SP-015 | infra, dev-backend, dev-frontend | L | 12 technical |
+| 7 | 10 | [[SP-018-corrections-before-daily-use]] | — (reports of cycle 06) | SP-010, SP-016 | dev-frontend, dev-database | S | 7 technical |
+| 7 | 11 | [[SP-007-remembered-mapping-duplicates-and-import-history]] | S-002 | SP-004 | dev-backend, dev-frontend | M | S-002/AC-4, 5; 4 technical |
+| 8 | 12 | [[SP-011-credit-card-accounts-and-internal-transfers]] | S-005 | SP-004, SP-006, SP-007 | dev-backend, dev-frontend | M | S-005/AC-1 to 9; 5 technical |
+| 8 | 13 | [[SP-008-manage-categories]] | S-004 | SP-006, SP-010 | dev-backend, dev-frontend | M | S-004/AC-1 to 6, 11 |
+| 8 | 14 | [[SP-009-group-transactions-by-merchant]] | S-006 | SP-006 | dev-backend, dev-frontend | M | S-006/AC-1 to 7; 1 technical |
+| 9 | 15 | [[SP-012-monthly-report]] | S-007 | SP-008, SP-009, SP-011 | dev-backend, dev-ux, dev-frontend | L | S-007/AC-1 to 8; 2 technical |
+| 10 | 16 | [[SP-013-evolution-over-time]] | S-007 | SP-012 | dev-backend, dev-frontend | M | S-007/AC-9 to 13 |
+| 10 | 17 | [[SP-014-delete-an-import-an-account-or-all-data]] | S-008 | SP-008, SP-011, SP-016 | dev-database, dev-backend, dev-frontend | M | S-008/AC-4 to 8; 2 technical |
+| 10 | 18 | [[SP-005-excel-files-header-row-and-more-formats]] | S-002 | SP-003, SP-004, SP-007, SP-011 | dev-backend, dev-frontend | L | S-002/AC-1, 2, 3, 8, 9; 9 technical |
+
+**Why SP-017 and SP-018 come first (2026-12-27, after cycle 06).** QA approves the use with the real checking files, and the owner has no way to run the product. SP-018 corrects what the owner would meet in the first sessions. Then the card, which the owner has and the screen says is missing.
 
 **Why this order (2026-12-27, after cycle 05).** Two things could not be undone: a rule and an import. The owner is waiting to correct the real movements until a wrong rule can be removed, so SP-010 comes next; it needed SP-008 only for `GET /rules`, which it now builds. Deleting an import comes in the same cycle: it touches other files, and once rules have been taught, starting again with an empty folder is no longer a way out. It must also exist before the card, where a second account and the choice of sign make a wrong import more likely. After that the order is the earlier one: remembered mapping, card, categories, groups, reports, the rest of the deletions, and Excel last, because the owner's bank exports CSV.
 
-16 specs, 64 tasks (dev-backend 29, dev-frontend 26, infra 3, dev-ux 3, dev-database 3), 86 story criteria (77 at first; the requirement points added S-002/AC-11, S-003/AC-10, S-003/AC-11 and S-004/AC-11; the real files added S-001/AC-12, AC-13, AC-14 and S-002/AC-12; the checks of cycle 05 added S-003/AC-12).
+18 specs, 72 tasks (dev-backend 31, dev-frontend 29, infra 5, dev-database 4, dev-ux 3), 86 story criteria (77 at first; the requirement points added S-002/AC-11, S-003/AC-10, S-003/AC-11 and S-004/AC-11; the real files added S-001/AC-12, AC-13, AC-14 and S-002/AC-12; the checks of cycle 05 added S-003/AC-12).
 
 ## Stories and their specs
 
@@ -52,9 +56,9 @@ The sequence the team executes, from [[architecture]] (revision 11, variant `rus
 
 `SP-001 → SP-002 → SP-003 → SP-004 → SP-006 → SP-010 → SP-008 → SP-012 → SP-013` (nine specs). One shorter: `… SP-004 → SP-007 → SP-011 → SP-012 → SP-013`, also with SP-006 or SP-009 in the place of SP-007. Anything that delays SP-010, SP-008, SP-007 or SP-011 delays the report.
 
-**What the owner can do, and when.** Since SP-004: load the exports of the checking account, which overlap. **After cycle 06 (SP-010 and SP-016): load the real files for good, correct and teach, and undo either.** After SP-007: import without choosing columns. After SP-011: load the card. After SP-013: every report, which is the point the owner named as finished. After SP-014: delete an account or everything. After SP-005: Excel and the exports of other banks.
+**What the owner can do, and when.** Since SP-004: load the exports of the checking account, which overlap. After cycle 06 (SP-010 and SP-016): load the real files for good, correct and teach, and undo either, but only in the container of the team. **After cycle 07: do it on their own computer (SP-017), import without choosing columns (SP-007) and load the card (SP-011).** After SP-013: every report, which is the point the owner named as finished. After SP-014: delete an account or everything. After SP-005: Excel and the exports of other banks.
 
-Not on the critical path: SP-015, SP-016, SP-014 and SP-005.
+Not on the critical path: SP-015, SP-016, SP-017, SP-018, SP-014 and SP-005.
 
 ## What may run in parallel
 
@@ -74,8 +78,22 @@ T-027 and T-056 may start after T-058 and T-059 respectively; T-026, T-060, T-02
 
 Each agent builds in its own target folder. Each spec keeps its own change record. If SP-016 is sent back, SP-010 is committed without it, and the other way round: neither needs the other.
 
-- Wave 7: SP-007 alone: T-055, T-020, T-021.
-- Wave 8: SP-011, SP-008, SP-009, in this order; SP-008 and SP-009 work in other files and could share a cycle. All add a navigation entry. Inside SP-011, T-028 beside T-029, then T-057.
+**Cycle 07: SP-017, SP-018, SP-007 and SP-011.**
+
+| Step | Tasks at the same time | Files |
+|---|---|---|
+| 1 | T-055 contract (dev-backend) · T-070 store (dev-database) · T-071 list (dev-frontend) | contract, generated types, `platform/http.rs`, `logging.rs`, `refusal_text.rs` · `platform/store.rs`, `migrations.rs`, the deletion in `importing/store.rs` · `walk.ts`, `TransactionsScreen`, `Pages` |
+| 2 | T-065, then T-066, by one dev-backend · T-020, then T-028, by another · T-029 (dev-frontend, after T-071) | `platform/startup.rs`, `session.rs`, `refusal_text.rs`, `logging.rs`, `files.rs` · `importing`, `reporting` tests · the new screen "Contas", `TransactionsScreen`, `SummaryPanel`, `App.tsx`, `navigation.ts` |
+| 3 | T-067 (dev-frontend, after T-065) · T-021 (dev-frontend, after T-020), then T-057 (after T-028 too) | two screens, `e2e/start`, `e2e/stopped-program`, the harness · `ImportScreen`, `screens/import`, `api/client.ts`, `Shell` |
+| 4 | T-068, then T-069 (infra) · T-072 (dev-frontend) | `.github`, `scripts/check-program.mjs`, `infra.md`, `config.yml`, `docs`, README · `e2e` |
+
+T-065 may start in step 1 on `session.rs`; it writes `logging.rs` and `refusal_text.rs` after T-055. T-068 may write the workflow from the table in SP-017 Behavior 1 before T-066 ends.
+
+**Files more than one task touches**, each only its own lines: `messages/pt-PT.ts` (T-067 `openFromStart` and `notResponding`; T-021, then T-057 `import`; T-029 `accounts` and `transactions`; T-071 `transactions`); `tests/business/main.rs` (T-055, T-070, T-065, T-066, T-020, T-028); `importing/store.rs` (T-070 what deletes, T-020 the rest); `styles/components.css`, the gallery and [[design-system]] (T-021, T-029, T-057). One after the other: `TransactionsScreen` (T-071, T-029), `ImportScreen` (T-021, T-057), `logging.rs` and `refusal_text.rs` (T-055, T-065, T-066), the mapping (T-055, T-020, T-028).
+
+**Gate and commits.** Four change records, one gate, commits in the order SP-017, SP-018, SP-007, SP-011. None needs a later one: if the card is late, the cycle closes with SP-017 and SP-018 and the other two pass to cycle 08. SP-011 depends on SP-007 and shares its cycle, an exception to the rule of waves: its tasks T-028, T-057 and T-072 start only when those of SP-007 they name are done, and if SP-007 is sent back so is SP-011. SP-017 is accepted only with a green run on the three machines, which exists after the push, and the first push of the workflow waits for the yes of the owner.
+
+- Wave 8, after SP-011: SP-008 and SP-009, in this order; they work in other files and could share a cycle. Both add a navigation entry.
 - Wave 9: SP-012.
 - Wave 10: SP-013 (evolution), SP-014 (deletion, settings, start) and SP-005 (file readers). Inside SP-014, T-064, then T-035, then T-036. Inside SP-005, T-051 beside T-015, then T-016, then T-017.
 
@@ -215,6 +233,31 @@ New: SP-016 and [[0017-choosing-por-categorizar-gives-the-movement-back-to-the-r
 | Board 25 another date column | SP-007 Behavior 5a, as planned (T-021) |
 | Tests proposed by QA | Wrong rule, right rule, import: T-026. Thirty corrections by keyboard, reload with the dialog open, two tabs: T-062. Damaged store: T-064. The preview equal to what changes: built |
 | Found while planning | Deleting an import also removes movements that a later, overlapping file had: SP-016 Behavior 3, TC-3; T-056, T-059 |
+
+## Reports of cycle 06 — what they changed
+
+New: SP-017, SP-018 and [[0018-one-file-per-system-built-by-github-actions]]. SP-007 (version 8), SP-011 (7), SP-008 (6), SP-014 (7); SP-009, SP-012, SP-013 and SP-005 change place; architecture revision 13. No story changed.
+
+| Finding | Where it is closed |
+|---|---|
+| QA, patience: started by a command in a terminal | SP-017 |
+| QA, there is no other copy of the data and the product does not say so | The guide: SP-017 Behavior 13. "Definições": SP-014, as planned |
+| Not verified in any cycle: Windows, macOS, Firefox, WebKit | SP-017 Behavior 12, TC-11 |
+| QA, do not import the card yet | SP-007 and SP-011 |
+| Board 40, review 6: by date, going back is often needless | SP-018 Behavior 1, TC-3; T-071 |
+| Board 41, QA 6: "Seguinte" shows page 1 again after a correction without a rule | SP-018 Behavior 1, TC-1; T-071 |
+| Board 40, review 5: a changed order opens page 2 without a message | SP-018 Behavior 3, TC-4; T-071 |
+| QA 7, the message says somebody else changed the list | SP-018 Behavior 2, TC-5; T-071 |
+| QA 1, the part left: a wrong rule changed later does not name the movement it began with | SP-008, with `released_count`: same answer, same screen. Until then the guide of QA stands: correct that movement too |
+| QA 1, a category has no link to its movements | SP-011 Behavior 5, TC-5; T-029 |
+| QA 5, how many leave the rule | SP-008, `released_count`, as noted |
+| Board 34, security C14: the copy keeps deleted imports | SP-018 Behavior 5, TC-7; T-070. For an account: SP-014 |
+| Board 39, security C15: rows past the end of the file | SP-018 Behavior 4, TC-6; T-070 |
+| Security C10 | SP-005, as planned (T-051) |
+| Security, rules slow on a hostile store | **No work now.** [[architecture]] §7.5 names the routes |
+| Security, a file name that is empty or invisible | **Dropped:** a browser does not send one, and the date, the account and the count identify the import |
+| 10 MB of screenshots in a cycle | [[architecture]] §6: at most 12 and 2 MB for each cycle. What is sealed stays |
+| Tests proposed by QA | Double click on destructive buttons: T-071. Program killed during a deletion: T-070. The first session: T-072. The others were built in cycle 06 |
 
 ## Before the first spec starts
 
