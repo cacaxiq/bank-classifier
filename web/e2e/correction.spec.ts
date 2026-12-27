@@ -1,19 +1,30 @@
 // SP-006 on the real program: she corrects what arrived without a category
 // and teaches a rule. Every request to another host fails the test (`test.ts`).
-import type { Page } from '@playwright/test';
 import { formatMoney } from '../src/format';
 import { messages } from '../src/messages';
 import { expectAccessible, inEveryLook } from './checks';
-import { button, copy as columnsCopy, expectResult, read, resultCopy, step, test } from './importing';
-import { bankExport, inMemory } from './statement.mjs';
+import { button, step, test } from './importing';
+import {
+  categoryOf,
+  chosen,
+  count,
+  dialog,
+  importAndShow,
+  LEISURE,
+  notice,
+  preview,
+  rows,
+  ruleText,
+  spendingOf,
+  UNCATEGORIZED,
+  wide,
+  type Row,
+} from './movements';
 import { expect } from './test';
 
-const { summary: summaryCopy, list: listCopy } = messages.transactions;
-const UNCATEGORIZED = 'Por categorizar';
-const LEISURE = 'Lazer e cultura';
+const { list: listCopy } = messages.transactions;
 const FUEL = 'Transportes e combustível';
 
-type Row = readonly [day: string, description: string, amount: string];
 const MARCH: readonly Row[] = [
   ['30', 'COMPRA 4821 GINASIO FITUP PORTO', '-29.90'],
   ['29', 'COMPRA CONTINENTE MATOSINHOS', '-45.10'],
@@ -22,34 +33,6 @@ const MARCH: readonly Row[] = [
   ['12', 'PAG 9876 QUIOSQUE DE LADO NENHUM', '-1.20'],
   ['02', 'COMPRA 5555 GINÁSIO FITUP PORTO', '-29.90'],
 ];
-
-const rows = (page: Page) =>
-  page.getByRole('table', { name: new RegExp(`^${listCopy.heading}`) }).locator('tbody').getByRole('row');
-const categoryOf = (page: Page, description: string) =>
-  page.getByRole('combobox', { name: `Categoria de ${description}`, exact: true });
-const chosen = (page: Page, description: string) => categoryOf(page, description).locator('option:checked');
-const count = (page: Page, text: string) => page.getByText(text, { exact: true });
-const dialog = (page: Page) => page.getByRole('dialog', { name: 'Criar uma regra?' });
-const ruleText = (page: Page) => dialog(page).getByRole('textbox');
-const preview = (page: Page) => dialog(page).getByRole('status');
-const notice = (page: Page) => page.locator('.notice');
-const spendingOf = (page: Page, category: string) =>
-  page
-    .getByRole('table', { name: summaryCopy.spendingByCategory })
-    .getByRole('row')
-    .filter({ hasText: category })
-    .getByRole('cell');
-
-/** From wherever she is to the movements, with this file imported. */
-async function importAndShow(page: Page, name: string, movements: readonly Row[]) {
-  await page.getByRole('link', { name: messages.navigation.entries.import, exact: true }).click();
-  await read(page, inMemory(name, bankExport(movements)));
-  await button(page, columnsCopy.submit).click();
-  await expectResult(page, movements.length === 1 ? '1 movimento importado.' : `${movements.length} movimentos importados.`);
-  await page.getByRole('link', { name: resultCopy.transactions }).click();
-  await expect(rows(page).first()).toBeVisible();
-}
-const wide = (page: Page) => page.setViewportSize({ width: 1280, height: 800 });
 
 test('S-003/AC-1 to AC-6, SP-006/TC-1: from the summary to what is uncategorized, one rule, the next import @a11y', async ({
   importing: page,
@@ -94,7 +77,7 @@ test('S-003/AC-1 to AC-6, SP-006/TC-1: from the summary to what is uncategorized
   await wide(page);
   await page.keyboard.press('Enter');
 
-  await expect(notice(page)).toContainText('Regra criada. 2 movimentos foram alterados.');
+  await expect(notice(page)).toContainText('criada. 2 movimentos foram alterados.');
   await expect(notice(page).getByRole('paragraph')).toHaveCount(1);
   await expect(rows(page)).toHaveCount(2);
   await expect(count(page, '2 movimentos')).toBeVisible();
@@ -141,9 +124,9 @@ test('S-003/AC-10, AC-11: an older rule keeps its movements, and she is told wha
   await wide(page);
   await button(page, 'Criar regra').click();
   await expect(notice(page).getByRole('paragraph')).toHaveText([
-    'Regra guardada. Nenhum movimento mudou.',
+    `Regra «CONTINENTE COMBUSTIVEL MAIA» → ${FUEL} guardada. Nenhum movimento mudou.`,
     '2 movimentos que correspondem não foram alterados, porque a regra mais antiga «CONTINENTE» → Supermercado já os decide.',
-    'Uma regra mais antiga tem sempre prioridade. Se quiser mudar esses movimentos, corrija-os um a um na lista.',
+    'Uma regra mais antiga tem sempre prioridade. Se quiser mudar esses movimentos, corrija-os um a um na lista. Ou altere ou elimine a regra mais antiga na lista de regras.',
   ]);
   await expect(categoryOf(page, corrected)).toBeFocused();
   await expect(chosen(page, corrected)).toHaveText(FUEL);
@@ -152,7 +135,7 @@ test('S-003/AC-10, AC-11: an older rule keeps its movements, and she is told wha
   await inEveryLook(page, () => expect(notice(page)).toBeVisible());
 });
 
-test('back to "Por categorizar": saved, no rule offered, and a later rule leaves it alone', async ({ importing: page }) => {
+test('S-003/AC-12: back to "Por categorizar": no mark, no rule offered, and a later rule takes it', async ({ importing: page }) => {
   await importAndShow(page, 'marco.csv', MARCH);
   const first = 'COMPRA 4821 GINASIO FITUP PORTO';
   await categoryOf(page, first).selectOption('Saúde');
@@ -164,15 +147,15 @@ test('back to "Por categorizar": saved, no rule offered, and a later rule leaves
   await expect(page.getByText('5 movimentos ainda não têm categoria.')).toBeVisible();
   await expect(chosen(page, first)).toHaveText(UNCATEGORIZED);
   await expect(dialog(page)).toHaveCount(0);
-  // Still her choice, so no rule changes it.
-  await expect(page.getByText('Definida manualmente')).toHaveCount(1);
+  // Taking a category away is not choosing one.
+  await expect(page.getByText('Definida manualmente')).toHaveCount(0);
 
   await categoryOf(page, 'COMPRA 1234 GINASIO FITUP MAIA').selectOption(LEISURE);
   await ruleText(page).fill('GINASIO FITUP');
-  await expect(preview(page)).toContainText('1 passa para a categoria');
+  await expect(preview(page)).toContainText('2 passam para a categoria');
   await page.keyboard.press('Enter');
-  await expect(notice(page)).toContainText('Regra criada. 1 movimento foi alterado.');
-  await expect(chosen(page, first)).toHaveText(UNCATEGORIZED);
+  await expect(notice(page)).toContainText('criada. 2 movimentos foram alterados.');
+  await expect(chosen(page, first)).toHaveText(LEISURE);
 });
 
 test('two corrections waiting: the second offer counts what the first rule did', async ({ importing: page }) => {
@@ -265,6 +248,8 @@ test('the whole correction with the keyboard only, one movement after another @a
   await expect(step(page, listCopy.heading)).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: listCopy.showAll })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('combobox', { name: messages.transactions.order.label })).toBeFocused();
 
   // The first one: letters, Enter for the category, Enter for the rule.
   const first = 'COMPRA 4821 GINASIO FITUP PORTO';
@@ -283,7 +268,7 @@ test('the whole correction with the keyboard only, one movement after another @a
   await expect(step(page, listCopy.heading)).toBeFocused();
 
   // One Tab goes on to the one that took its place.
-  const second = 'COMPRA 0000 LOJA INVENTADA';
+  const second = 'COMPRA 1234 GINASIO FITUP MAIA';
   await page.keyboard.press('Tab');
   await expect(categoryOf(page, second)).toBeFocused();
   // An arrow alone saves nothing, and Escape goes back.
@@ -297,7 +282,7 @@ test('the whole correction with the keyboard only, one movement after another @a
   await expect(ruleText(page)).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(rows(page)).toHaveCount(2);
-  const third = 'COMPRA 1234 GINASIO FITUP MAIA';
+  const third = 'COMPRA 0000 LOJA INVENTADA';
   await page.keyboard.press('Tab');
   await expect(categoryOf(page, third)).toBeFocused();
   // With the list open, the choice is saved at once.
@@ -319,6 +304,8 @@ test('the place in the list is kept, one correction after another far down', asy
   ]);
   await importAndShow(page, 'lojas.csv', many);
   await page.getByRole('link', { name: 'Categorizar estes movimentos' }).click();
+  // The same number as before, in another order.
+  await expect(page.locator('.filter')).toBeVisible();
   await expect(count(page, '45 movimentos')).toBeVisible();
   const order = await rows(page).getByRole('rowheader').allTextContents();
   const place = async (description: string) => (await categoryOf(page, description).boundingBox())!.y;
@@ -368,5 +355,5 @@ test('SP-006/TC-3: a correction that fails goes back; a rule that fails keeps wh
   await expect(ruleText(page)).toHaveValue('LOJA INV');
   await inEveryLook(page, () => expect(dialog(page).getByRole('alert')).toBeVisible());
   await button(page, 'Criar regra').click();
-  await expect(notice(page)).toContainText('Regra guardada. Vai aplicar-se aos próximos movimentos que importar.');
+  await expect(notice(page)).toContainText('guardada. Vai aplicar-se aos próximos movimentos que importar.');
 });

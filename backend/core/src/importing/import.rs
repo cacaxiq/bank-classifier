@@ -12,7 +12,7 @@ use super::statement_file::ReadStatement;
 use super::use_cases::AccountRepository;
 use crate::events::{EventPublisher, TransactionsImported};
 use crate::ports::{Clock, CurrentOwner, IdGenerator, StoreFailure};
-use crate::shared::{normalize, Money, OwnerId};
+use crate::shared::{normalize, Money, OwnerId, Page};
 
 /// The record of a statement file that was imported. It does not change.
 #[derive(Clone, PartialEq, Eq)]
@@ -53,6 +53,14 @@ pub trait ImportRepository {
         account_id: &str,
         dates: RangeInclusive<Date>,
     ) -> Result<HashMap<MovementKey, u32>, StoreFailure>;
+
+    /// The newest first; of the same second, the later one first.
+    fn page(&self, owner: &OwnerId, page: Page) -> Result<ImportPage, StoreFailure>;
+
+    /// Removes an import with its transactions and their assignments, for
+    /// good. How many transactions it had; nothing when the owner has no such
+    /// import.
+    fn delete(&self, owner: &OwnerId, id: &str) -> Result<Option<u32>, StoreFailure>;
 }
 
 /// The second half of an import: stores what was read from the file. Runs in
@@ -70,6 +78,42 @@ pub struct ImportStatementFile<'a> {
 pub struct StoredImport {
     pub import: Import,
     pub account_name: String,
+    /// Those that exist now.
+    pub transaction_count: u32,
+}
+
+pub struct ImportPage {
+    pub items: Vec<StoredImport>,
+    /// Of all the imports, not of the page.
+    pub total_count: u32,
+}
+
+/// The imports of the current owner, the newest first.
+pub struct ListImports<'a> {
+    pub imports: &'a dyn ImportRepository,
+    pub current_owner: &'a dyn CurrentOwner,
+}
+
+impl ListImports<'_> {
+    pub fn run(&self, page: Page) -> Result<ImportPage, StoreFailure> {
+        self.imports.page(&self.current_owner.current_owner(), page)
+    }
+}
+
+/// Removes an import of the current owner and exactly its transactions. Runs
+/// in one unit of work. Rules stay, those made from its movements included.
+pub struct DeleteImport<'a> {
+    pub imports: &'a dyn ImportRepository,
+    pub current_owner: &'a dyn CurrentOwner,
+}
+
+impl DeleteImport<'_> {
+    /// How many transactions were removed; nothing when there is no such
+    /// import.
+    pub fn run(&self, import_id: &str) -> Result<Option<u32>, StoreFailure> {
+        let owner = self.current_owner.current_owner();
+        self.imports.delete(&owner, import_id)
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
@@ -130,6 +174,8 @@ impl ImportStatementFile<'_> {
             occurred_at: import.imported_at,
         })?;
         Ok(StoredImport {
+            // Just stored: every transaction added is there.
+            transaction_count: import.added_count,
             import,
             account_name,
         })

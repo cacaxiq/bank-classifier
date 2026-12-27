@@ -2,6 +2,7 @@
 
 mod assignment;
 mod category;
+mod change;
 mod correction;
 mod matching;
 mod reevaluation;
@@ -15,17 +16,19 @@ pub use assignment::{
     CategoryAssignment, TransactionLookup, TransactionText,
 };
 pub use category::{Category, CategoryKind, CategorySummary};
+pub use change::{ChangeRule, DeleteRule, RuleChange};
 pub use correction::{
     CorrectCategory, CorrectCategoryError, CreateRule, HeldBack, NewRule, PreviewRule, RuleOutcome,
     RulePreview, RuleProposal, RuleRefused,
 };
 pub use matching::RuleMatcher;
 pub use reevaluation::Example;
-pub use rule::{Rule, RuleDirection, RuleOrigin};
+pub use rule::{Rule, RuleDirection, RuleOrigin, RulePage, RuleSummary};
 pub use rule_text::{rule_text_of, RuleText, RuleTextInvalid};
 pub use starting_data::{
     StartingCategory, StartingData, StartingDataFlaw, StartingDataSource, StartingRule,
 };
 pub use use_cases::{
-    CategoryRepository, ListCategories, LoadStartingData, LoadStartingDataError, RuleRepository,
+    CategoryRepository, ListCategories, ListRules, LoadStartingData, LoadStartingDataError,
+    RuleRepository,
 };

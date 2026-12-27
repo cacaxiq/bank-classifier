@@ -1,19 +1,21 @@
 //! Reporting: the list of transactions and the figures calculated from it.
 //! It reads one row per transaction, with its category, and writes nothing.
 
+mod order;
 mod summary;
 mod transactions;
 
+pub use order::{ListedTransaction, TransactionOrder};
 pub use summary::{
     CategoryAmount, CategoryTotal, GetSummary, MovementTotals, Summary, SummaryFilter,
 };
 pub use transactions::{
-    AssignmentSource, CategorizedTransaction, CountedAs, GetTransaction, ListTransactions, Page,
+    AssignmentSource, CategorizedTransaction, CountedAs, GetTransaction, ListTransactions,
     TransactionFilter, TransactionPage,
 };
 
 use crate::ports::StoreFailure;
-use crate::shared::OwnerId;
+use crate::shared::{OwnerId, Page};
 
 /// The read model: every transaction with its category. Every method sees one
 /// owner only.
@@ -26,12 +28,20 @@ pub trait CategorizedTransactionReader {
         page: Page,
     ) -> Result<TransactionPage, StoreFailure>;
 
-    /// One transaction of the owner.
+    /// All that match, in the order of `page`, with only what another order
+    /// looks at.
+    fn listed(
+        &self,
+        owner: &OwnerId,
+        filter: &TransactionFilter,
+    ) -> Result<Vec<ListedTransaction>, StoreFailure>;
+
+    /// The transactions of the owner among these, in the same order.
     fn find(
         &self,
         owner: &OwnerId,
-        transaction_id: &str,
-    ) -> Result<Option<CategorizedTransaction>, StoreFailure>;
+        transaction_ids: &[String],
+    ) -> Result<Vec<CategorizedTransaction>, StoreFailure>;
 
     /// What moved in each category, money in and money out apart.
     fn amounts(

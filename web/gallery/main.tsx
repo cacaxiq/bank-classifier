@@ -17,6 +17,7 @@ import { AccountsSample, FirstRunSample } from './samples';
 import {
   AllCategorizedSample,
   CorrectedSample,
+  EarlierRuleSample,
   FailedPageSample,
   FilteredSample,
   HeldBackSample,
@@ -31,8 +32,10 @@ import {
   RuleSample,
   RuleShortSample,
   UncategorizedSample,
+  UndoSample,
   YearSample,
 } from './transactions-samples';
+import { undoViews } from './undo-samples';
 
 const views = {
   components: { path: '/', view: <Components /> },
@@ -51,6 +54,8 @@ const views = {
   'transactions-loading': { path: '/movimentos', view: <LoadingSample /> },
   'transactions-failed': { path: '/movimentos', view: <FailedPageSample /> },
   'transactions-corrected': { path: '/movimentos', view: <CorrectedSample /> },
+  'transactions-earlier-rule': { path: '/movimentos', view: <EarlierRuleSample /> },
+  'transactions-undo': { path: '/movimentos', view: <UndoSample /> },
   'transactions-not-saved': { path: '/movimentos', view: <NotSavedSample /> },
   'transactions-nothing-yet': { path: '/movimentos', view: <NothingYetSample /> },
   'transactions-held-back': { path: '/movimentos', view: <HeldBackSample /> },
@@ -61,6 +66,7 @@ const views = {
   'rule-alone': { path: '/movimentos', view: <RuleAloneSample /> },
   'rule-short': { path: '/movimentos', view: <RuleShortSample /> },
   'rule-long': { path: '/movimentos', view: <RuleLongSample /> },
+  ...undoViews,
 };
 
 // ?view=first-run&theme=dark

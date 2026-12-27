@@ -6,7 +6,7 @@ use utoipa::{Modify, OpenApi, ToResponse};
 
 use super::http::{self, Health, HealthStatus, Problem, ProblemCode};
 use crate::categorization::{http as categorization, rules_http as rules};
-use crate::importing::{http as importing, imports_http as imports};
+use crate::importing::{history_http as history, http as importing, imports_http as imports};
 use crate::reporting::http as reporting;
 
 /// Name of the bearer scheme in the document.
@@ -52,10 +52,15 @@ impl Modify for StartupTokenScheme {
         importing::create_account,
         imports::preview_statement_file,
         imports::import_statement_file,
+        history::list_imports,
+        history::delete_import,
         categorization::list_categories,
         rules::correct_category,
         rules::preview_rule,
+        rules::list_rules,
         rules::create_rule,
+        rules::change_rule,
+        rules::delete_rule,
         reporting::list_transactions,
         reporting::get_summary
     ),
@@ -79,6 +84,8 @@ impl Modify for StartupTokenScheme {
             imports::ImportResult,
             imports::Import,
             imports::RejectedRow,
+            history::ImportPage,
+            history::RemovedCount,
             categorization::Category,
             categorization::CategoryKind,
             rules::CorrectionInput,
@@ -93,8 +100,12 @@ impl Modify for StartupTokenScheme {
             rules::RuleOrigin,
             rules::RuleDirection,
             rules::RuleOutcome,
+            rules::RulePage,
+            rules::RuleChange,
+            rules::RuleDeletion,
             reporting::Month,
             reporting::CountedAs,
+            reporting::TransactionOrder,
             reporting::Transaction,
             reporting::AssignmentSource,
             reporting::TransactionPage,

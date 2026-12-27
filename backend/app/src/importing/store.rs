@@ -3,16 +3,16 @@ use std::ops::RangeInclusive;
 
 use bank_classifier_core::categorization::{TransactionLookup, TransactionText};
 use bank_classifier_core::importing::{
-    Account, AccountName, AccountRepository, AccountSummary, AccountType, Import, ImportRepository,
-    MovementKey, Transaction,
+    Account, AccountName, AccountRepository, AccountSummary, AccountType, Import, ImportPage,
+    ImportRepository, MovementKey, StoredImport, Transaction,
 };
 use bank_classifier_core::ports::StoreFailure;
-use bank_classifier_core::shared::{Money, OwnerId};
+use bank_classifier_core::shared::{Money, OwnerId, Page};
 use rusqlite::{params, OptionalExtension};
 use time::Date;
 
 use crate::platform::application::{date_text, instant_text};
-use crate::platform::store::{failure, stored_date, UnitOfWork};
+use crate::platform::store::{failure, stored_date, stored_instant, UnitOfWork};
 
 const CHECKING: &str = "checking";
 const CREDIT_CARD: &str = "credit_card";
@@ -164,6 +164,64 @@ impl ImportRepository for UnitOfWork<'_> {
                     .collect()
             })
             .map_err(failure)
+    }
+
+    fn page(&self, owner: &OwnerId, page: Page) -> Result<ImportPage, StoreFailure> {
+        let read = || -> rusqlite::Result<ImportPage> {
+            let total_count = self.connection().query_row(
+                "SELECT count(*) FROM imports WHERE owner_id = ?1",
+                [owner.as_str()],
+                |row| row.get(0),
+            )?;
+            // Instants are whole seconds. The number SQLite gives each row is
+            // higher than those there are, so it tells the later one.
+            let mut statement = self.connection().prepare(
+                "SELECT id, account_id, file_name, imported_at, added_count, skipped_count,
+                     rejected_count,
+                     (SELECT name FROM accounts WHERE id = account_id),
+                     (SELECT count(*) FROM transactions WHERE import_id = imports.id)
+                 FROM imports WHERE owner_id = ?1
+                 ORDER BY imported_at DESC, rowid DESC LIMIT ?2 OFFSET ?3",
+            )?;
+            let items = statement
+                .query_map(params![owner.as_str(), page.limit, page.offset], |row| {
+                    Ok(StoredImport {
+                        import: Import {
+                            id: row.get(0)?,
+                            owner: owner.clone(),
+                            account_id: row.get(1)?,
+                            file_name: row.get(2)?,
+                            imported_at: stored_instant(row, 3)?,
+                            added_count: row.get(4)?,
+                            skipped_count: row.get(5)?,
+                            rejected_count: row.get(6)?,
+                        },
+                        account_name: row.get(7)?,
+                        transaction_count: row.get(8)?,
+                    })
+                })?
+                .collect::<Result<_, _>>()?;
+            Ok(ImportPage { items, total_count })
+        };
+        read().map_err(failure)
+    }
+
+    fn delete(&self, owner: &OwnerId, id: &str) -> Result<Option<u32>, StoreFailure> {
+        let delete = || -> rusqlite::Result<Option<u32>> {
+            let count = self.connection().query_row(
+                "SELECT count(*) FROM transactions WHERE import_id = ?1",
+                [id],
+                |row| row.get(0),
+            )?;
+            // The transactions and their assignments follow by their foreign
+            // keys, and what is freed is overwritten (`secure_delete`).
+            let deleted = self.connection().execute(
+                "DELETE FROM imports WHERE id = ?1 AND owner_id = ?2",
+                [id, owner.as_str()],
+            )?;
+            Ok((deleted > 0).then_some(count))
+        };
+        delete().map_err(failure)
     }
 }
 

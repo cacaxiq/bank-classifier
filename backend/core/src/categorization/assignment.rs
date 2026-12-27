@@ -14,7 +14,8 @@ pub struct CategoryAssignment {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AssignmentSource {
-    /// The person; no rule ever changes it.
+    /// The person; no rule ever changes the category. Never with the
+    /// uncategorized one, but for what an earlier version stored (ADR 0017).
     Manual,
     /// This rule; the category is the one of the rule.
     Rule { rule_id: String },
@@ -35,6 +36,8 @@ pub trait AssignmentRepository {
         &self,
         transactions: Vec<TransactionText>,
     ) -> Result<Vec<AssignedTransaction>, StoreFailure>;
+    /// The ids of the transactions whose category comes from this rule.
+    fn decided_by(&self, rule_id: &str) -> Result<Vec<String>, StoreFailure>;
 }
 
 /// What a rule looks at in a transaction.

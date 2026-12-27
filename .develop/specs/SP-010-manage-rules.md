@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 1
 estimate: L
 change: C-009
-version: 5
+version: 6
 external:
 date: 2026-12-26
 ---
@@ -119,3 +119,11 @@ It does not need SP-008: `GET /rules` is built here, and the form offers whateve
 - **Version 4 — 2026-12-27.** What changed: only the place in the sequence (order 11, wave 8): the wave moves with SP-008 ([[plan]]). Dependencies and content are the same.
 
 - **Version 5 — 2026-12-27.** What changed: comes next (order 7, wave 6; was 11, wave 8) and no longer depends on SP-008: `GET /rules` comes back here and SP-008 uses it. Added: undo of a rule just created (Behavior 7, TC-3), asking again for a declined rule (TC-4), "Por categorizar" gives the movement back to the rules (Behavior 8, S-003/AC-12), most repeated first (Behavior 9, TC-5), invisible characters in rule texts (Behavior 10, TC-6); the wording of a change that changes nothing and of a rule that is gone. Estimate from S to L. Why: a wrong rule wins over every later one and could not be undone, and the owner is waiting for this to correct the real movements (QA findings 1, 2, 6 and 7, observation of security, cycle 05). Tasks: T-058, T-060, T-061, T-062 new; T-026, T-027 updated. Change record: to be opened by the orchestrator. The spec had not started.
+
+- **Version 6 — 2026-12-27.** What changed, after the review and QA of cycle 06; where this differs from the behavior above, this wins:
+  - After a correction that changed the list, "Seguinte" and "Anterior" go to its first page with one sentence saying why, so that no movement is skipped (SP-006 Behavior 7).
+  - The rule-created message names the rule: "Regra «X» → C criada. N movimentos foram alterados." After a later correction without a rule it reads "Regra criada antes: «X» → C."
+  - After "Anular regra": "… O movimento que corrigiu, «D», mantém a categoria que escolheu, «C». Se também estava errada, devolva-o a «Por categorizar».", with the button "Devolver o movimento".
+  - Deleting a rule: "Não é possível desfazer a eliminação.", "Os movimentos com categoria escolhida à mão ficam como estão." and, for a rule that came with the product, "Esta regra veio com a aplicação: se a criar de novo, passa a contar como a mais recente." The number it decides is read when the dialog opens.
+  - The preview of a change says how many movements leave the rule only when the new text is narrower or matches nothing; the general case needs `released_count` in `RulePreview` and goes to the next spec that touches rules (SP-008).
+  Decided by the team under the owner's autonomy grant.

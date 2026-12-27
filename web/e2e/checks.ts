@@ -4,6 +4,10 @@ import { expect } from './test';
 
 export async function expectAccessible(page: Page) {
   const { violations } = await new AxeBuilder({ page })
+    // The same rules on the whole page, which has no frames: run at once in it, and
+    // without listing every element that passed. That took most of the time.
+    .setLegacyMode(true)
+    .options({ resultTypes: ['violations'] })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
     .analyze();
   expect(violations.map(({ id, nodes }) => `${id} (${nodes.length})`)).toEqual([]);

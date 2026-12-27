@@ -43,15 +43,27 @@ async fn sp001_tc10_every_documented_path_is_served() {
             "/api/health",
             "/api/imports",
             "/api/imports/preview",
+            "/api/imports/{importId}",
             "/api/reports/summary",
             "/api/rules",
             "/api/rules/preview",
+            "/api/rules/{ruleId}",
             "/api/session",
             "/api/transactions",
             "/api/transactions/{transactionId}/category"
         ]
     );
     for path in paths {
+        if path.ends_with("{importId}") {
+            // An unknown import is like an unknown path: see `sp016_imports`.
+            continue;
+        }
+        if path.ends_with("{ruleId}") {
+            let refused = app.patch(&path, &serde_json::json!([])).await;
+            let status = StatusCode::UNPROCESSABLE_ENTITY;
+            assert_problem(&refused, status, "validation_failed");
+            continue;
+        }
         if path.starts_with("/api/imports") {
             // Served, and only for a form with a file.
             let refused = app.post(&path, &serde_json::json!({})).await;
@@ -103,7 +115,7 @@ async fn sp001_tc10_no_documentation_is_served() {
 #[test]
 fn sp004_no_parameter_of_an_address_is_free_text() {
     let parameters = contract::address_parameters();
-    assert_eq!(parameters.len(), 13);
+    assert_eq!(parameters.len(), 22);
     for (operation, name, schema) in parameters {
         let is_bounded = match schema["type"].as_str() {
             Some("string") => ["enum", "pattern", "format"]

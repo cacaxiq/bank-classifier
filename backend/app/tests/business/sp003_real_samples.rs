@@ -1,5 +1,6 @@
 //! Optional: the private exports in `BANK_CLASSIFIER_SAMPLES_DIR`, read by
-//! the product into a temporary store (SP-003, SP-004 and SP-006, "Tests").
+//! the product into a temporary store (SP-003, SP-004, SP-006,
+//! SP-010 and SP-016, "Tests").
 //!
 //! Nothing of a file is ever printed: a message has the position of the file
 //! in the folder, line numbers and counts. For the same reason every check is
@@ -12,7 +13,6 @@ use std::process::Stdio;
 use axum::http::StatusCode;
 use axum_test::multipart::{MultipartForm, Part};
 use bank_classifier::testing::read_lines;
-use bank_classifier_core::categorization::rule_text_of;
 use rusqlite::Connection;
 use serde_json::{json, Value};
 
@@ -51,6 +51,7 @@ async fn real_samples() {
     checking.reverse();
     check_together(&checking).await;
     teach_a_rule(&checking);
+    delete_and_import_again(&checking);
     teach_everything(&checking);
 }
 
@@ -175,9 +176,53 @@ async fn check_together(files: &[(usize, Vec<u8>)]) {
     );
 }
 
+/// On the real process, with every checking file: removes each import in turn
+/// and imports all the files again. Every movement is back, once, and the
+/// other imports kept theirs (S-008/AC-1 and AC-2, SP-016/TC-3).
+fn delete_and_import_again(files: &[(usize, Vec<u8>)]) {
+    let folder = data_folder();
+    let process = RunningProcess::start(folder.path());
+    let account = process.new_account("Conta");
+    for (_, file) in files {
+        process.import(&account, file);
+    }
+    let get = |address: &str| process.send_json("GET", address, &Value::Null).1;
+    let number = |value: &Value| value.as_u64().unwrap_or(u64::MAX);
+    let whole = || {
+        let page = get("/api/transactions?limit=1");
+        (number(&page["total_count"]), page["sum_cents"].as_i64())
+    };
+    let history = || get("/api/imports")["items"].as_array().cloned();
+    let before = whole();
+    for (position, import) in history().unwrap_or_default().iter().enumerate() {
+        let address = format!("/api/imports/{}", import["id"].as_str().unwrap_or_default());
+        let (status, answer) = process.send_json("DELETE", &address, &Value::Null);
+        assert!(status == 200, "the deletion is refused: {status}");
+        let removed = number(&answer["removed_transactions"]);
+        assert!(removed == number(&import["transaction_count"]));
+        let left = whole().0;
+        assert!(left == before.0 - removed, "{left} left of {}", before.0);
+        let held: u64 = history()
+            .into_iter()
+            .flatten()
+            .map(|one| number(&one["transaction_count"]))
+            .sum();
+        assert!(held == left, "{held} in the history, {left} in the list");
+        let added: u64 = files
+            .iter()
+            .map(|(_, file)| number(&process.import(&account, file)["import"]["added_count"]))
+            .sum();
+        assert!(added == removed && whole() == before);
+        println!(
+            "import {position} deleted: {} movements, {left} left, {added} back",
+            before.0
+        );
+    }
+}
+
 /// On the real process, with every checking file: corrects movements until all
-/// have a category, each time one whose proposed text is that of the most
-/// others, and accepts every rule as it is proposed. How good the proposals
+/// have a category, each time the first of the list with the most repeated
+/// first, and accepts every rule as it is proposed. How good the proposals
 /// are, in counts.
 fn teach_everything(files: &[(usize, Vec<u8>)]) {
     let folder = data_folder();
@@ -198,20 +243,12 @@ fn teach_everything(files: &[(usize, Vec<u8>)]) {
     };
     let uncategorized = category(|one| one["kind"] == "uncategorized");
     let chosen = category(|one| one["name"] == "Outras despesas");
-    let left = || {
-        let mut found = Vec::new();
-        loop {
-            let address = format!(
-                "/api/transactions?limit=200&offset={}&category_id={uncategorized}",
-                found.len()
-            );
-            let page = get(&address);
-            let items = page["items"].as_array().cloned().unwrap_or_default();
-            if items.is_empty() {
-                return found;
-            }
-            found.extend(items);
-        }
+    let next = || {
+        let address =
+            format!("/api/transactions?limit=1&order=most_repeated&category_id={uncategorized}");
+        let page = get(&address);
+        let left = page["total_count"].as_u64().unwrap_or(u64::MAX) as usize;
+        (left, page["items"][0]["id"].as_str().map(str::to_string))
     };
     let total = get("/api/transactions?limit=1")["total_count"]
         .as_u64()
@@ -220,30 +257,15 @@ fn teach_everything(files: &[(usize, Vec<u8>)]) {
     let (mut corrections, mut catching, mut refused) = (0, 0, 0);
     let mut reached = Vec::new();
     loop {
-        let remaining = left();
+        let (remaining, first) = next();
         for percent in [25, 10, 0] {
             let is_new = !reached.iter().any(|(known, _)| *known == percent);
-            if is_new && remaining.len() * 100 <= total * percent {
+            if is_new && remaining * 100 <= total * percent {
                 reached.push((percent, corrections));
             }
         }
-        if remaining.is_empty() {
-            break;
-        }
-        let texts: Vec<_> = remaining
-            .iter()
-            .map(|item| {
-                let description = item["description"].as_str().unwrap_or_default();
-                (rule_text_of(description), item["direction"].to_string())
-            })
-            .collect();
-        let alike = |text| texts.iter().filter(|other| *other == text).count();
-        // The first in the list, of those with as many.
-        let next = (0..texts.len())
-            .rev()
-            .max_by_key(|index| alike(&texts[*index]));
-        let id = next.and_then(|index| remaining[index]["id"].as_str());
-        let address = format!("/api/transactions/{}/category", id.unwrap_or_default());
+        let Some(id) = first else { break };
+        let address = format!("/api/transactions/{id}/category");
         let input = json!({ "category_id": chosen });
         let (status, correction) = process.send_json("PUT", &address, &input);
         assert!(status == 200, "the correction is refused: {status}");

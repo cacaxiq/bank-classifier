@@ -14,16 +14,21 @@ export type ImportPreview = Schemas['ImportPreview'];
 export type InterpretedRow = Schemas['InterpretedRow'];
 export type ImportResult = Schemas['ImportResult'];
 export type RejectedRow = Schemas['RejectedRow'];
+export type Import = Schemas['Import'];
+export type ImportPage = Schemas['ImportPage'];
 export type Transaction = Schemas['Transaction'];
 export type TransactionPage = Schemas['TransactionPage'];
 export type Summary = Schemas['Summary'];
 export type Category = Schemas['Category'];
 export type CategoryTotal = Schemas['CategoryTotal'];
 export type Correction = Schemas['Correction'];
+export type Rule = Schemas['Rule'];
+export type RulePage = Schemas['RulePage'];
 export type RuleProposal = Schemas['RuleProposal'];
 export type RulePreview = Schemas['RulePreview'];
 export type RulePreviewInput = Schemas['RulePreviewInput'];
 export type RuleInput = Schemas['RuleInput'];
+export type RuleChange = Schemas['RuleChange'];
 export type RuleOutcome = Schemas['RuleOutcome'];
 export type RuleDirection = Schemas['RuleDirection'];
 export type HeldBack = Schemas['HeldBack'];
@@ -57,7 +62,7 @@ const get = (path: PathWith<'get'>, query: Readonly<Record<string, number | stri
   );
   return send(values.length > 0 ? `${path}?${values.join('&')}` : path);
 };
-const sendJson = (method: 'POST' | 'PUT', path: string, body: unknown) =>
+const sendJson = (method: 'POST' | 'PUT' | 'PATCH', path: string, body: unknown) =>
   send(path, {
     method,
     headers: { 'Content-Type': 'application/json' },
@@ -65,8 +70,10 @@ const sendJson = (method: 'POST' | 'PUT', path: string, body: unknown) =>
   });
 const post = (path: PathWith<'post'>, body: unknown) => sendJson('POST', path, body);
 /** `{name}` in the path is the identifier given. */
-const put = (path: PathWith<'put'>, id: string, body: unknown) =>
-  sendJson('PUT', path.replace(/\{\w+\}/, encodeURIComponent(id)), body);
+const withId = (path: string, id: string) => path.replace(/\{\w+\}/, encodeURIComponent(id));
+const put = (path: PathWith<'put'>, id: string, body: unknown) => sendJson('PUT', withId(path, id), body);
+const patch = (path: PathWith<'patch'>, id: string, body: unknown) => sendJson('PATCH', withId(path, id), body);
+const remove = (path: PathWith<'delete'>, id: string) => send(withId(path, id), { method: 'DELETE' });
 /** The browser writes the content type, with the boundary of the parts. */
 const upload = (
   path: PathWith<'post'>,
@@ -168,11 +175,26 @@ export async function importStatement(
   return stored;
 }
 
+/** One page of the files imported, the newest first. */
+export const listImports = (page: { limit: number; offset: number }) => result<ImportPage>(get('/imports', page));
+
+/** Removes the import and its movements. Answers with how many went. */
+export const deleteImport = (importId: string) =>
+  result<Schemas['RemovedCount']>(remove('/imports/{importId}', importId));
+
 /** The categories, with the kind of each one. */
 export const listCategories = () => result<Category[]>(get('/categories'));
 
-/** One page of the movements, newest first: all, or those of a category. */
-export const listTransactions = (page: { limit: number; offset: number; category_id?: string }) =>
+/** `most_repeated`: first the movements whose place appears most often. */
+export type TransactionOrder = Schemas['TransactionOrder'];
+
+/** One page of the movements, newest first unless `order` says otherwise: all, or those of a category. */
+export const listTransactions = (page: {
+  limit: number;
+  offset: number;
+  category_id?: string;
+  order?: TransactionOrder;
+}) =>
   result<TransactionPage>(get('/transactions', page));
 
 /** The category chosen by hand. Answers with the rule to offer. */
@@ -181,6 +203,28 @@ export const correctCategory = (transactionId: string, categoryId: string) =>
 
 /** What a new rule would change, and what older rules would keep. Stores nothing. */
 export const previewRule = (input: RulePreviewInput) => result<RulePreview>(post('/rules/preview', input));
+
+/** The most the application gives at once. */
+const RULES_AT_ONCE = 200;
+
+/** Every rule, from the oldest to the newest: the order in which they win. */
+export async function listRules(): Promise<Rule[]> {
+  const rules = new Map<string, Rule>();
+  for (let offset = 0; ; offset += RULES_AT_ONCE) {
+    const { items, total_count } = await result<RulePage>(get('/rules', { limit: RULES_AT_ONCE, offset }));
+    items.forEach((rule) => rules.set(rule.id, rule));
+    if (items.length === 0 || offset + items.length >= total_count) {
+      return [...rules.values()];
+    }
+  }
+}
+
+/** Changes the rule, which keeps its age, and applies every rule again to what it touched. */
+export const changeRule = (ruleId: string, change: RuleChange) =>
+  result<RuleOutcome>(patch('/rules/{ruleId}', ruleId, change));
+
+/** Removes the rule; the other rules decide what it had decided. */
+export const deleteRule = (ruleId: string) => result<Schemas['RuleDeletion']>(remove('/rules/{ruleId}', ruleId));
 
 /** Creates the rule and applies it to what was not set by hand. */
 export const createRule = (input: RuleInput) => result<RuleOutcome>(post('/rules', input));

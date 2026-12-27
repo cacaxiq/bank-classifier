@@ -4,22 +4,23 @@
 use std::time::Instant;
 
 use axum::body::Bytes;
-use axum::extract::rejection::PathRejection;
-use axum::extract::{Path, State};
+use axum::extract::rejection::{PathRejection, QueryRejection};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
-use axum::routing::{post, put};
+use axum::routing::{patch, post, put};
 use axum::{Json, Router};
 use bank_classifier_core::categorization::{
-    self, CorrectCategory, CorrectCategoryError, CreateRule, NewRule, PreviewRule, RuleRefused,
-    RuleText, RuleTextInvalid,
+    self, ChangeRule, CorrectCategory, CorrectCategoryError, CreateRule, DeleteRule, ListRules,
+    NewRule, PreviewRule, RuleRefused, RuleText, RuleTextInvalid,
 };
 use bank_classifier_core::reporting::GetTransaction;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 use crate::platform::application::Application;
-use crate::platform::http::{read_json, ApiError, ProblemCode};
-use crate::platform::logging::{self, Cause, Event, Field};
+use crate::platform::http::{
+    default_limit, page, present, read_json, read_query, ApiError, Id, ProblemCode,
+};
+use crate::platform::logging::{identifier, record, Cause, Event, Field};
 use crate::reporting::http::Transaction;
 
 pub fn routes() -> Router<Application> {
@@ -28,17 +29,24 @@ pub fn routes() -> Router<Application> {
             "/api/transactions/{transactionId}/category",
             put(correct_category),
         )
-        .route("/api/rules", post(create_rule))
+        .route("/api/rules", post(create_rule).get(list_rules))
         .route("/api/rules/preview", post(preview_rule))
+        .route(
+            "/api/rules/{ruleId}",
+            patch(change_rule).delete(delete_rule),
+        )
 }
 
 #[derive(Debug, Deserialize)]
 #[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
 pub struct CorrectionInput {
+    /// The uncategorized one takes the category away: the transaction is not
+    /// set by hand (source `default`), and a rule created or changed later
+    /// can give it a category.
     category_id: String,
 }
 
-/// The transaction as it is now, set by hand, and the rule to offer.
+/// The transaction as it is now, and the rule to offer.
 #[derive(Debug, Serialize)]
 #[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
 pub struct Correction {
@@ -81,9 +89,16 @@ pub struct RulePreviewInput {
     /// is refused as when creating the rule; it changes nothing else.
     #[cfg_attr(feature = "test-support", schema(nullable = false))]
     category_id: Option<String>,
+    /// To preview a change of this rule: the text and the direction are
+    /// evaluated in its place and at its age, so only older rules hold them
+    /// back, and `applies_count` includes what it decides already. Without
+    /// it, they are those of a new rule.
+    #[cfg_attr(feature = "test-support", schema(format = "uuid", nullable = false))]
+    #[serde(default, deserialize_with = "present")]
+    rule_id: Option<String>,
 }
 
-/// What a new rule would do. Transactions set by hand are never counted;
+/// What a rule would do. Transactions set by hand are never counted;
 /// `match_count` is `applies_count` plus the counts of `held_back`.
 #[derive(Debug, Serialize)]
 #[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
@@ -133,6 +148,26 @@ pub struct RuleInput {
     category_id: String,
 }
 
+/// What to change in a rule; what is absent stays as it is. Its age never
+/// changes.
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+pub struct RuleChange {
+    #[cfg_attr(
+        feature = "test-support",
+        schema(min_length = 3, max_length = 100, nullable = false)
+    )]
+    #[serde(default, deserialize_with = "present")]
+    text: Option<String>,
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(default, deserialize_with = "present")]
+    direction: Option<RuleDirection>,
+    /// Not the uncategorized one.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(default, deserialize_with = "present")]
+    category_id: Option<String>,
+}
+
 /// Delivered with the product, or made by the person.
 #[derive(Debug, Clone, Copy, Serialize)]
 #[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
@@ -166,6 +201,44 @@ pub struct RuleOutcome {
     changed_count: u32,
     /// The oldest rule first; empty when nothing is held back.
     held_back: Vec<HeldBack>,
+}
+
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+pub struct RulePage {
+    items: Vec<Rule>,
+    /// Of all the rules that match, not of the page.
+    total_count: u32,
+}
+
+/// What the deletion of a rule did.
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+pub struct RuleDeletion {
+    /// Transactions whose category changed.
+    changed_count: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[cfg_attr(
+    feature = "test-support",
+    derive(utoipa::IntoParams),
+    into_params(parameter_in = Query)
+)]
+#[serde(deny_unknown_fields)]
+pub struct RuleQuery {
+    /// Only the rules that give this category.
+    #[cfg_attr(feature = "test-support", param(value_type = Option<String>, format = "uuid", nullable = false))]
+    category_id: Option<Id>,
+    #[cfg_attr(
+        feature = "test-support",
+        param(minimum = 1, maximum = 200, default = 50)
+    )]
+    #[serde(default = "default_limit")]
+    limit: u32,
+    #[cfg_attr(feature = "test-support", param(default = 0))]
+    #[serde(default)]
+    offset: u32,
 }
 
 #[cfg_attr(feature = "test-support", utoipa::path(
@@ -229,11 +302,12 @@ pub async fn correct_category(
     path = "/rules/preview",
     operation_id = "previewRule",
     tag = "categorization",
-    summary = "What a new rule would match, take and leave with older rules. Changes nothing",
+    summary = "What a new or changed rule would match, take and leave with older rules. Changes nothing",
     request_body = RulePreviewInput,
     responses(
         (status = 200, description = "The counts", body = RulePreview),
         (status = 401, response = crate::platform::contract::ProblemResponse),
+        (status = 404, response = crate::platform::contract::ProblemResponse),
         (status = 422, response = crate::platform::contract::ProblemResponse)
     )
 ))]
@@ -252,7 +326,12 @@ pub async fn preview_rule(
                 assignments: unit,
                 current_owner: &application.current_owner,
             }
-            .run(&text, input.direction.into(), input.category_id.as_deref())
+            .run(
+                &text,
+                input.direction.into(),
+                input.category_id.as_deref(),
+                input.rule_id.as_deref(),
+            )
         })
         .await?;
     Ok(Json(preview.into()))
@@ -296,34 +375,144 @@ pub async fn create_rule(
             .run(&new)
         })
         .await?;
+    record_outcome(Event::RuleCreated, started, &outcome);
+    Ok((StatusCode::CREATED, Json(outcome.into())))
+}
+
+#[cfg_attr(feature = "test-support", utoipa::path(
+    get,
+    path = "/rules",
+    operation_id = "listRules",
+    tag = "categorization",
+    summary = "The rules, starting ones and own, the oldest first: the order in which they win",
+    params(RuleQuery),
+    responses(
+        (status = 200, description = "A page of the rules", body = RulePage),
+        (status = 401, response = crate::platform::contract::ProblemResponse),
+        (status = 422, response = crate::platform::contract::ProblemResponse)
+    )
+))]
+pub async fn list_rules(
+    State(application): State<Application>,
+    query: Result<Query<RuleQuery>, QueryRejection>,
+) -> Result<Json<RulePage>, ApiError> {
+    let query = read_query(query)?;
+    let page = page(query.limit, query.offset)?;
+    let found = application
+        .run(move |application, unit| {
+            ListRules {
+                rules: unit,
+                current_owner: &application.current_owner,
+            }
+            .run(query.category_id.as_ref().map(|id| id.0.as_str()), page)
+        })
+        .await?;
+    Ok(Json(RulePage {
+        items: found.items.into_iter().map(Rule::from).collect(),
+        total_count: found.total_count,
+    }))
+}
+
+#[cfg_attr(feature = "test-support", utoipa::path(
+    patch,
+    path = "/rules/{ruleId}",
+    operation_id = "changeRule",
+    tag = "categorization",
+    summary = "Changes a rule, which keeps its age, and evaluates again what it decided or matches now",
+    params(("ruleId" = String, Path, format = "uuid")),
+    request_body = RuleChange,
+    responses(
+        (status = 200, description = "The rule, and what the change did", body = RuleOutcome),
+        (status = 401, response = crate::platform::contract::ProblemResponse),
+        (status = 404, response = crate::platform::contract::ProblemResponse),
+        (status = 422, response = crate::platform::contract::ProblemResponse)
+    )
+))]
+pub async fn change_rule(
+    State(application): State<Application>,
+    rule_id: Result<Path<String>, PathRejection>,
+    body: Bytes,
+) -> Result<Json<RuleOutcome>, ApiError> {
+    let started = Instant::now();
+    let Path(rule_id) = rule_id.map_err(|_| ApiError::not_found())?;
+    let input: RuleChange = read_json(&body)?;
+    let change = categorization::RuleChange {
+        text: input.text.as_deref().map(RuleText::new).transpose()?,
+        direction: input.direction.map(RuleDirection::into),
+        category_id: input.category_id,
+    };
+    let outcome = application
+        .run(move |application, unit| {
+            ChangeRule {
+                categories: unit,
+                rules: unit,
+                transactions: unit,
+                assignments: unit,
+                current_owner: &application.current_owner,
+            }
+            .run(&rule_id, change)
+        })
+        .await?;
+    record_outcome(Event::RuleChanged, started, &outcome);
+    Ok(Json(outcome.into()))
+}
+
+#[cfg_attr(feature = "test-support", utoipa::path(
+    delete,
+    path = "/rules/{ruleId}",
+    operation_id = "deleteRule",
+    tag = "categorization",
+    summary = "Deletes a rule and evaluates what it decided again with the others",
+    params(("ruleId" = String, Path, format = "uuid")),
+    responses(
+        (status = 200, description = "What the deletion did", body = RuleDeletion),
+        (status = 401, response = crate::platform::contract::ProblemResponse),
+        (status = 404, response = crate::platform::contract::ProblemResponse)
+    )
+))]
+pub async fn delete_rule(
+    State(application): State<Application>,
+    rule_id: Result<Path<String>, PathRejection>,
+) -> Result<Json<RuleDeletion>, ApiError> {
+    let started = Instant::now();
+    let Path(rule_id) = rule_id.map_err(|_| ApiError::not_found())?;
+    // Written in the log only after a rule with it was found.
+    let logged_id = identifier(&rule_id, Field::Rule);
+    let changed_count = application
+        .run(move |application, unit| {
+            DeleteRule {
+                categories: unit,
+                rules: unit,
+                transactions: unit,
+                assignments: unit,
+                current_owner: &application.current_owner,
+            }
+            .run(&rule_id)
+        })
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    record(
+        Event::RuleDeleted,
+        started,
+        [logged_id, Some(Field::Changed(changed_count))],
+    );
+    Ok(Json(RuleDeletion { changed_count }))
+}
+
+/// The log line of a rule created or changed.
+fn record_outcome(event: Event, started: Instant, outcome: &categorization::RuleOutcome) {
+    let rule = &outcome.rule.rule;
     let held_back = outcome.held_back.iter().map(|held| held.transaction_count);
     record(
-        Event::RuleCreated,
+        event,
         started,
         [
-            identifier(&outcome.rule.id, Field::Rule),
-            identifier(&outcome.rule.category_id, Field::Category),
+            identifier(&rule.id, Field::Rule),
+            identifier(&rule.category_id, Field::Category),
             Some(Field::Changed(outcome.changed_count)),
             Some(Field::HeldBack(held_back.sum())),
         ],
     );
-    Ok((StatusCode::CREATED, Json(outcome.into())))
-}
-
-/// The log line of a change that is kept: identifiers, counts and duration,
-/// never a description or the text of a rule.
-fn record<const COUNT: usize>(event: Event, started: Instant, fields: [Option<Field>; COUNT]) {
-    let duration = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
-    let fields: Vec<_> = fields
-        .into_iter()
-        .flatten()
-        .chain([Field::DurationMs(duration)])
-        .collect();
-    logging::log(event, &fields);
-}
-
-fn identifier(id: &str, field: fn(Uuid) -> Field) -> Option<Field> {
-    Uuid::parse_str(id).ok().map(field)
 }
 
 impl From<CorrectCategoryError> for ApiError {
@@ -340,6 +529,8 @@ impl From<CorrectCategoryError> for ApiError {
 impl From<RuleRefused> for ApiError {
     fn from(refused: RuleRefused) -> Self {
         match refused {
+            RuleRefused::RuleUnknown => ApiError::not_found(),
+            RuleRefused::TextInvalid(invalid) => invalid.into(),
             RuleRefused::CategoryUncategorized => ApiError::validation_failed(),
             RuleRefused::CategoryUnknown => {
                 ApiError::unprocessable(ProblemCode::ValidationFailed, Cause::CategoryUnknown)
@@ -422,23 +613,29 @@ impl From<categorization::HeldBack> for HeldBack {
     }
 }
 
+impl From<categorization::RuleSummary> for Rule {
+    fn from(summary: categorization::RuleSummary) -> Self {
+        let rule = summary.rule;
+        Rule {
+            id: rule.id,
+            text: rule.text,
+            direction: rule.direction.into(),
+            category_id: rule.category_id,
+            category_name: summary.category_name,
+            origin: match rule.origin {
+                categorization::RuleOrigin::Starting => RuleOrigin::Starting,
+                categorization::RuleOrigin::Own => RuleOrigin::Own,
+            },
+            sequence: rule.sequence,
+            decided_count: summary.decided_count,
+        }
+    }
+}
+
 impl From<categorization::RuleOutcome> for RuleOutcome {
     fn from(outcome: categorization::RuleOutcome) -> Self {
-        let rule = outcome.rule;
         RuleOutcome {
-            rule: Rule {
-                id: rule.id,
-                text: rule.text,
-                direction: rule.direction.into(),
-                category_id: rule.category_id,
-                category_name: outcome.category_name,
-                origin: match rule.origin {
-                    categorization::RuleOrigin::Starting => RuleOrigin::Starting,
-                    categorization::RuleOrigin::Own => RuleOrigin::Own,
-                },
-                sequence: rule.sequence,
-                decided_count: outcome.decided_count,
-            },
+            rule: outcome.rule.into(),
             changed_count: outcome.changed_count,
             held_back: outcome.held_back.into_iter().map(HeldBack::from).collect(),
         }

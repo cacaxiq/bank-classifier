@@ -8,6 +8,7 @@
 
 use std::io::Write;
 use std::panic::Location;
+use std::time::Instant;
 
 use axum::extract::MatchedPath;
 use bank_classifier_core::ports::StoreFailure;
@@ -26,6 +27,9 @@ pub enum Event {
     ImportRefused,
     CategoryCorrected,
     RuleCreated,
+    RuleChanged,
+    RuleDeleted,
+    ImportDeleted,
     Panic,
     /// Something is wrong that does not stop the process; the cause says what.
     Warning,
@@ -43,6 +47,9 @@ impl Event {
             Event::ImportRefused => "import_refused",
             Event::CategoryCorrected => "category_corrected",
             Event::RuleCreated => "rule_created",
+            Event::RuleChanged => "rule_changed",
+            Event::RuleDeleted => "rule_deleted",
+            Event::ImportDeleted => "import_deleted",
             Event::Panic => "panic",
             Event::Warning => "warning",
         }
@@ -284,6 +291,8 @@ pub enum Field {
     Added(u32),
     Skipped(u32),
     Rejected(u32),
+    /// Transactions removed with their import.
+    Removed(u32),
     /// Transactions whose category a rule changed.
     Changed(u32),
     /// Transactions that older rules keep from a rule.
@@ -323,6 +332,7 @@ pub fn render(event: Event, fields: &[Field]) -> String {
             Field::Added(count) => line.insert("added_count".into(), Value::from(*count)),
             Field::Skipped(count) => line.insert("skipped_count".into(), Value::from(*count)),
             Field::Rejected(count) => line.insert("rejected_count".into(), Value::from(*count)),
+            Field::Removed(count) => line.insert("removed_count".into(), Value::from(*count)),
             Field::Changed(count) => line.insert("changed_count".into(), Value::from(*count)),
             Field::HeldBack(count) => line.insert("held_back_count".into(), Value::from(*count)),
             Field::Source(source) => {
@@ -341,6 +351,23 @@ pub fn log(event: Event, fields: &[Field]) {
     // A closed standard output must not take the process down, and there is
     // nowhere else to report it.
     let _ = std::io::stdout().lock().write_all(line.as_bytes());
+}
+
+/// The log line of a change that is kept: identifiers, counts and duration,
+/// never a description, the text of a rule or a name.
+pub fn record<const COUNT: usize>(event: Event, started: Instant, fields: [Option<Field>; COUNT]) {
+    let duration = u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX);
+    let fields: Vec<_> = fields
+        .into_iter()
+        .flatten()
+        .chain([Field::DurationMs(duration)])
+        .collect();
+    log(event, &fields);
+}
+
+/// The field of an identifier; nothing for a text that is none.
+pub fn identifier(id: &str, field: fn(Uuid) -> Field) -> Option<Field> {
+    Uuid::parse_str(id).ok().map(field)
 }
 
 /// Replaces the default panic hook, which would print the panic message —
@@ -402,6 +429,9 @@ mod tests {
             Event::ImportRefused,
             Event::CategoryCorrected,
             Event::RuleCreated,
+            Event::RuleChanged,
+            Event::RuleDeleted,
+            Event::ImportDeleted,
             Event::Panic,
             Event::Warning,
         ] {

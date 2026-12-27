@@ -16,8 +16,8 @@ pub use account::{Account, AccountName, AccountNameInvalid, AccountSummary, Acco
 pub use duplicates::MovementKey;
 pub use file_name::clean_file_name;
 pub use import::{
-    Import, ImportRepository, ImportStatementFile, ImportStatementFileError, StoredImport,
-    Transaction,
+    DeleteImport, Import, ImportPage, ImportRepository, ImportStatementFile,
+    ImportStatementFileError, ListImports, StoredImport, Transaction,
 };
 pub use mapping::ColumnMapping;
 pub use row::{RejectReason, StatementRow};

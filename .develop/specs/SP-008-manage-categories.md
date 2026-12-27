@@ -106,3 +106,5 @@ S-004/AC-4 and AC-11 are checked here on the summary's `fixed_commitments_cents`
 - **Version 4 — 2026-12-27.** What changed: only the place in the sequence (order 9, wave 7): the card comes first, and Excel last ([[plan]]). Dependencies and content are the same.
 
 - **Version 5 — 2026-12-27.** What changed: order 11, wave 8; depends on SP-010, which now comes first and builds `GET /rules`. S-004/AC-5 copied again as revised: movements that "Por categorizar" receives are open to rules, also those set by hand. The proof that "Regras" shows new and renamed categories is here. Tasks updated: T-022, T-023. Change record: to be opened by the orchestrator. The spec had not started.
+
+- **To take in when this spec is prepared (from cycle 06):** `RulePreview` with `rule_id` gains `released_count`, how many movements the rule decides now and would lose, and "Regras" shows it for every change.

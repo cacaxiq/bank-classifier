@@ -63,7 +63,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** The files imported, the newest first, one that added nothing included */
+        get: operations["listImports"];
         put?: never;
         /** Imports the file with the mapping sent */
         post: operations["importStatementFile"];
@@ -85,6 +86,23 @@ export interface paths {
         /** Reads the file and returns what is needed to map it. Stores nothing */
         post: operations["previewStatementFile"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/imports/{importId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Removes an import and its transactions for good. Rules stay */
+        delete: operations["deleteImport"];
         options?: never;
         head?: never;
         patch?: never;
@@ -114,7 +132,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** The rules, starting ones and own, the oldest first: the order in which they win */
+        get: operations["listRules"];
         put?: never;
         /** Creates a rule, the newest, and applies it to what was not set by hand */
         post: operations["createRule"];
@@ -133,12 +152,30 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** What a new rule would match, take and leave with older rules. Changes nothing */
+        /** What a new or changed rule would match, take and leave with older rules. Changes nothing */
         post: operations["previewRule"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/rules/{ruleId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Deletes a rule and evaluates what it decided again with the others */
+        delete: operations["deleteRule"];
+        options?: never;
+        head?: never;
+        /** Changes a rule, which keeps its age, and evaluates again what it decided or matches now */
+        patch: operations["changeRule"];
         trace?: never;
     };
     "/session": {
@@ -165,7 +202,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The transactions that match, newest movement first */
+        /** The transactions that match, newest movement first unless another order is asked */
         get: operations["listTransactions"];
         put?: never;
         post?: never;
@@ -279,13 +316,18 @@ export interface components {
             /** @description Positive amounts in the file are money out. Only `false` is accepted. */
             positive_is_spending: boolean;
         };
-        /** @description The transaction as it is now, set by hand, and the rule to offer. */
+        /** @description The transaction as it is now, and the rule to offer. */
         Correction: {
             /** @description Absent when the category chosen is the uncategorized one. */
             rule_proposal?: components["schemas"]["RuleProposal"];
             transaction: components["schemas"]["Transaction"];
         };
         CorrectionInput: {
+            /**
+             * @description The uncategorized one takes the category away: the transaction is not
+             *     set by hand (source `default`), and a rule created or changed later
+             *     can give it a category.
+             */
             category_id: string;
         };
         /**
@@ -332,6 +374,14 @@ export interface components {
              * @description Transactions of this import that exist now.
              */
             transaction_count: number;
+        };
+        ImportPage: {
+            items: components["schemas"]["Import"][];
+            /**
+             * Format: int32
+             * @description Of all the imports, not of the page.
+             */
+            total_count: number;
         };
         ImportPreview: {
             /** @description The names of the columns, each different from the others. */
@@ -434,6 +484,10 @@ export interface components {
              */
             row_number: number;
         };
+        RemovedCount: {
+            /** Format: int32 */
+            removed_transactions: number;
+        };
         Rule: {
             category_id: string;
             category_name: string;
@@ -451,6 +505,24 @@ export interface components {
              */
             sequence: number;
             text: string;
+        };
+        /**
+         * @description What to change in a rule; what is absent stays as it is. Its age never
+         *     changes.
+         */
+        RuleChange: {
+            /** @description Not the uncategorized one. */
+            category_id?: string;
+            direction?: components["schemas"]["RuleDirection"];
+            text?: string;
+        };
+        /** @description What the deletion of a rule did. */
+        RuleDeletion: {
+            /**
+             * Format: int32
+             * @description Transactions whose category changed.
+             */
+            changed_count: number;
         };
         /**
          * @description The transactions a rule looks at: money in, money out or both.
@@ -491,8 +563,16 @@ export interface components {
             held_back: components["schemas"]["HeldBack"][];
             rule: components["schemas"]["Rule"];
         };
+        RulePage: {
+            items: components["schemas"]["Rule"][];
+            /**
+             * Format: int32
+             * @description Of all the rules that match, not of the page.
+             */
+            total_count: number;
+        };
         /**
-         * @description What a new rule would do. Transactions set by hand are never counted;
+         * @description What a rule would do. Transactions set by hand are never counted;
          *     `match_count` is `applies_count` plus the counts of `held_back`.
          */
         RulePreview: {
@@ -518,6 +598,14 @@ export interface components {
              */
             category_id?: string;
             direction: components["schemas"]["RuleDirection"];
+            /**
+             * Format: uuid
+             * @description To preview a change of this rule: the text and the direction are
+             *     evaluated in its place and at its age, so only older rules hold them
+             *     back, and `applies_count` includes what it decides already. Without
+             *     it, they are those of a new rule.
+             */
+            rule_id?: string;
             text: string;
         };
         RuleProposal: {
@@ -616,6 +704,13 @@ export interface components {
             movement_date: string;
             source: components["schemas"]["AssignmentSource"];
         };
+        /**
+         * @description The order of the list. `most_repeated` puts together the transactions with
+         *     the same rule text and the same direction, the largest set first; inside a
+         *     set, the newest movement first.
+         * @enum {string}
+         */
+        TransactionOrder: "newest" | "most_repeated";
         TransactionPage: {
             items: components["schemas"]["Transaction"][];
             /**
@@ -738,6 +833,31 @@ export interface operations {
             503: components["responses"]["ProblemResponse"];
         };
     };
+    listImports: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the imports */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportPage"];
+                };
+            };
+            401: components["responses"]["ProblemResponse"];
+            422: components["responses"]["ProblemResponse"];
+        };
+    };
     importStatementFile: {
         parameters: {
             query?: never;
@@ -795,6 +915,30 @@ export interface operations {
             422: components["responses"]["ProblemResponse"];
         };
     };
+    deleteImport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                importId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many transactions were removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemovedCount"];
+                };
+            };
+            401: components["responses"]["ProblemResponse"];
+            404: components["responses"]["ProblemResponse"];
+        };
+    };
     getSummary: {
         parameters: {
             query?: {
@@ -817,6 +961,33 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Summary"];
+                };
+            };
+            401: components["responses"]["ProblemResponse"];
+            422: components["responses"]["ProblemResponse"];
+        };
+    };
+    listRules: {
+        parameters: {
+            query?: {
+                /** @description Only the rules that give this category. */
+                category_id?: string;
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of the rules */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RulePage"];
                 };
             };
             401: components["responses"]["ProblemResponse"];
@@ -872,6 +1043,60 @@ export interface operations {
                 };
             };
             401: components["responses"]["ProblemResponse"];
+            404: components["responses"]["ProblemResponse"];
+            422: components["responses"]["ProblemResponse"];
+        };
+    };
+    deleteRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ruleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the deletion did */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleDeletion"];
+                };
+            };
+            401: components["responses"]["ProblemResponse"];
+            404: components["responses"]["ProblemResponse"];
+        };
+    };
+    changeRule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                ruleId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RuleChange"];
+            };
+        };
+        responses: {
+            /** @description The rule, and what the change did */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RuleOutcome"];
+                };
+            };
+            401: components["responses"]["ProblemResponse"];
+            404: components["responses"]["ProblemResponse"];
             422: components["responses"]["ProblemResponse"];
         };
     };
@@ -907,6 +1132,8 @@ export interface operations {
                 /** @description Of the category of the transaction. */
                 fixed_commitment?: boolean;
                 counted_as?: components["schemas"]["CountedAs"];
+                /** @description `newest` when absent. */
+                order?: components["schemas"]["TransactionOrder"];
                 limit?: number;
                 offset?: number;
             };

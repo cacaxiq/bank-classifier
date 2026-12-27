@@ -1,10 +1,10 @@
 use thiserror::Error;
 
 use super::rule::Rule;
-use crate::shared::normalize;
+use crate::shared::{normalize, without_invisible};
 
-/// The text of a rule: without spaces around it and with repeated spaces
-/// reduced to one, as descriptions are kept.
+/// The text of a rule: without characters that show nothing, without spaces
+/// around it and with repeated spaces reduced to one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuleText {
     text: String,
@@ -27,6 +27,7 @@ pub enum RuleTextInvalid {
 
 impl RuleText {
     pub fn new(text: &str) -> Result<Self, RuleTextInvalid> {
+        let text = without_invisible(text);
         let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
         let normalized = normalize(&text);
         if normalized.chars().count() < Rule::MIN_TEXT_LENGTH {
@@ -58,7 +59,8 @@ impl RuleText {
 /// The text to propose for a rule: the part of a description that names the
 /// place, without the card number, reference or date that changes from one
 /// movement to the next (SP-006, Behavior 1a). It is always found, unbroken,
-/// in the description. It can be too short for a rule.
+/// in the description, but for the characters that show nothing, which it
+/// loses. It can be too short for a rule.
 ///
 /// The name is the first part without digits, after the operation, that has
 /// enough letters. When there is none, or it is so short that it would be
@@ -66,11 +68,12 @@ impl RuleText {
 /// proposed: a rule that takes too little can be followed by another, and one
 /// that takes too much wins over every later one.
 pub fn rule_text_of(description: &str) -> String {
-    let text = after_operation(description)
+    let description = without_invisible(description);
+    let text = after_operation(&description)
         .split(|character: char| character.is_ascii_digit())
         .find(|part| letters(part) >= MIN_LETTERS_OF_A_NAME)
         .filter(|name| letters(name) >= MIN_LETTERS_ALONE)
-        .map_or(description, |name| {
+        .map_or(description.as_str(), |name| {
             name.trim_matches(|character: char| !character.is_alphanumeric())
         });
     let cut: String = text.chars().take(Rule::MAX_TEXT_LENGTH).collect();
@@ -116,7 +119,15 @@ mod tests {
         for (text, is_accepted) in limits {
             assert_eq!(RuleText::new(text).is_ok(), is_accepted, "{text:?}");
         }
-        for text in ["", "  ", "ab", " a  ", "ab\u{301}"] {
+        let invisible = [
+            "\u{200B}\u{200B}\u{200B}",
+            "\u{3164}\u{3164}\u{3164}",
+            "a\u{200B}b",
+        ];
+        for text in ["", "  ", "ab", " a  ", "ab\u{301}"]
+            .into_iter()
+            .chain(invisible)
+        {
             assert_eq!(RuleText::new(text), Err(RuleTextInvalid::TooShort));
         }
         // The second has three normalized characters and is long all the same.
@@ -125,7 +136,7 @@ mod tests {
         }
         let control = RuleText::new("LO\0JA");
         assert_eq!(control, Err(RuleTextInvalid::ControlCharacter));
-        for text in ["...", "´^~", "- / -", "\u{200B}\u{200B}\u{200B}"] {
+        for text in ["...", "´^~", "- / -"] {
             let refused = Err(RuleTextInvalid::OnlyPunctuation);
             assert_eq!(RuleText::new(text), refused, "{text:?}");
         }
@@ -171,6 +182,8 @@ mod tests {
             ("AB 12 C-D 34", "AB 12 C-D 34"),
             ("12", "12"),
             ("", ""),
+            // What shows nothing is neither in the text nor in the way.
+            ("COMPRA 48\u{200B}21 LO\u{200B}JA\u{202E}", "LOJA"),
         ] {
             assert_eq!(rule_text_of(description), expected, "{description:?}");
         }
@@ -187,7 +200,8 @@ mod tests {
     #[test]
     fn the_rule_text_is_always_in_the_description() {
         const CHARACTERS: &[char] = &[
-            'A', 'b', 'Ç', 'ã', 'İ', 'ß', '\u{301}', ' ', ' ', '0', '4', '9', '-', '*', '/', '.',
+            'A', 'b', 'Ç', 'ã', 'İ', 'ß', '\u{301}', '\u{200B}', ' ', ' ', '0', '4', '9', '-', '*',
+            '/', '.',
         ];
         let mut state = 1_u64;
         for _ in 0..20_000 {
@@ -202,7 +216,8 @@ mod tests {
             // As the import keeps it.
             let description = written.split_whitespace().collect::<Vec<_>>().join(" ");
             let text = rule_text_of(&description);
-            assert!(description.contains(&text), "{description:?}");
+            let visible = without_invisible(&description);
+            assert!(visible.contains(&text), "{description:?}");
             assert!(normalize(&description).contains(&normalize(&text)));
         }
     }
@@ -212,5 +227,10 @@ mod tests {
         let text = RuleText::new("  Ginásio \t FITUP\n").unwrap();
         assert_eq!(text.as_str(), "Ginásio FITUP");
         assert_eq!(text.normalized(), "ginasio fitup");
+        let text = RuleText::new("\u{202A}LO\u{200B}JA \u{200B} AZUL").unwrap();
+        assert_eq!(text.as_str(), "LOJA AZUL");
+        // Counted without them.
+        let longest = format!("{}\u{200B}", "a".repeat(100));
+        assert!(RuleText::new(&longest).is_ok());
     }
 }

@@ -176,7 +176,7 @@ test('SP-004/TC-4: the export of a card is imported only once she confirms, by k
   await expect(step(page, copy.heading)).toBeFocused();
   const confirmation = page.getByRole('checkbox', { name: copy.moneyIn.confirm });
   await expect(page.getByRole('status').filter({ hasText: copy.moneyIn.title })).toBeVisible();
-  await expect(confirmation).toHaveAccessibleDescription(/^Atenção:.*Não importe se for um extrato de cartão.*Uma importação não pode ser anulada\.$/);
+  await expect(confirmation).toHaveAccessibleDescription(/^Atenção:.*Não importe se for um extrato de cartão.*Se se enganar, pode eliminar a importação no Histórico\.$/);
   await expect(button(page, copy.submit)).toBeDisabled();
   await inEveryLook(page, () => expect(confirmation).not.toBeChecked());
 

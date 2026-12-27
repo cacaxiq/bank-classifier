@@ -59,6 +59,8 @@ test('the first account with the keyboard only, errors included @a11y', async ({
     page.getByRole('link', { name: messages.product.name }),
     page.getByRole('link', { name: messages.navigation.entries.transactions }),
     page.getByRole('link', { name: messages.navigation.entries.import }),
+    page.getByRole('link', { name: messages.navigation.entries.rules }),
+    page.getByRole('link', { name: messages.navigation.entries.history }),
     nameField(page),
     page.getByRole('button', { name: copy.submit }),
   ]) {

@@ -30,9 +30,9 @@ export const navigation: readonly NavigationGroup[] = [
     label: groups.setup,
     entries: [
       { path: '/categorias', label: entries.categories, icon: 'tag', ready: false },
-      { path: '/regras', label: entries.rules, icon: 'rule', ready: false },
+      { path: '/regras', label: entries.rules, icon: 'rule', ready: true },
       { path: '/contas', label: entries.accounts, icon: 'wallet', ready: false },
-      { path: '/historico', label: entries.history, icon: 'history', ready: false },
+      { path: '/historico', label: entries.history, icon: 'history', ready: true },
       { path: '/definicoes', label: entries.settings, icon: 'settings', ready: false },
     ],
   },

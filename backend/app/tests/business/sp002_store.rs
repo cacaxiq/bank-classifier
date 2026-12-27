@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use axum::routing::get;
 use axum::Router;
-use bank_classifier::platform::store::Store;
+use bank_classifier::platform::store::{Store, UnitOfWork};
 use bank_classifier::testing::{run_process_with, start_in, TestApp};
 use bank_classifier_core::ports::StoreFailure;
 use rusqlite::Connection;
@@ -143,6 +143,15 @@ fn sp002_tc7_a_start_on_a_taken_port_does_not_touch_the_store() {
     assert!(!folder.path().join(COPY).exists());
 }
 
+/// Before the first change of a unit of work: lets `cache_flush` write to the
+/// store file before the commit, as a commit cut half-way does. The product
+/// never does it, and SQLite ignores the setting inside a transaction.
+pub fn allow_writing_before_the_commit(unit: &UnitOfWork<'_>) {
+    unit.connection()
+        .execute_batch("COMMIT; PRAGMA cache_spill = ON; BEGIN;")
+        .unwrap();
+}
+
 /// Not a test by itself: the process the next test starts, with a route whose
 /// unit of work writes to the disk and never ends.
 #[test]
@@ -152,6 +161,7 @@ fn unfinished_work_child() {
     }
     fn unfinished(store: &Store) -> Result<(), StoreFailure> {
         store.unit_of_work(|unit| {
+            allow_writing_before_the_commit(unit);
             unit.connection()
                 .execute_batch(
                     "INSERT INTO accounts VALUES

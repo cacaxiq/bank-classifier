@@ -4,7 +4,7 @@ title: Architecture — Bank Classifier
 status: approved
 date: 2026-12-26
 author: architect
-version: 11
+version: 12
 backend_variant: rust   # decided by the user on 2026-12-26 (OQ-1); section 10.1
 ---
 
@@ -31,6 +31,8 @@ Design for the MVP in [[prd]] (stories S-001 to S-008). Sections 1–7 name no t
 **Revision 10 (2026-12-27).** §4.2: `cache_spill` off and no transaction statements in a migration file, both found necessary while building T-044. §5: the rule preview carries `examples` and accepts an optional `category_id`; `rule_proposal` is optional.
 
 **Revision 11 (2026-12-27).** Answers the reports of cycle 05 and prepares SP-010 and SP-016. What changed: no assignment to the uncategorized category is protected from rules ([[0017-choosing-por-categorizar-gives-the-movement-back-to-the-rules]] — sections 1.1, 1.3); normalizing ignores invisible characters (1.1); the list of transactions has a second order, most repeated first (3.2, 5.2); a damaged store is refused at the start (5); the number of rules joins the list of section 7.5. Contexts, data model, stack and delivery did not change; no migration. Built by SP-010, SP-016, SP-008 and SP-014.
+
+**Revision 12 (2026-12-27).** §4.2: no spill and no free pages in the store, from the security check of cycle 06.
 
 **The three questions this document answers**
 
@@ -571,7 +573,8 @@ Transaction 1─1 CategoryAssignment *─1 Category   ├ owned by Categorizatio
 - Schema changes are numbered, forward-only migration scripts applied at start-up, reviewed as plain SQL. **Before a pending migration is applied to a store that already exists, the store file is copied beside it** (`<store>.before-migration`, same folder, owner-only permissions, one generation: replaced by the next copy, removed by "delete all"). A migration that fails leaves the store as it was and the process does not start (F5). Rules of the runner, built by SP-015 before any second migration:
   - **One transaction for all that is pending**, so the store is never half updated and a repeated start copies the same original again.
   - **Foreign keys are off while migrations run, and checked before the commit.** With them on, dropping a parent table to rebuild it deletes its dependents through `ON DELETE CASCADE`, without an error; and the setting is ignored inside a transaction, so a migration file cannot protect itself. The runner turns them off before the transaction, runs `PRAGMA foreign_key_check` after each migration, refuses the update when it finds a row, and turns them on again. Consequence for who writes a migration: a `DELETE` in it cascades to nothing, so dependents are deleted explicitly; a table is rebuilt as new table, copy, drop, rename, with its indexes and the views that read it dropped before and created again.
-  - **`cache_spill` is off while migrations run**, and a migration file holds no `BEGIN`, `COMMIT` or `ROLLBACK`; a test refuses one that does. With the cache allowed to spill, an update that was undone could leave copies of data in free pages of the file (measured in T-044, cycle 05). A `COMMIT` inside a file would end the single transaction early.
+  - **`cache_spill` is off for the whole connection** (since cycle 06; before, only while migrations ran), and a migration file holds no `BEGIN`, `COMMIT` or `ROLLBACK`; a test refuses one that does. With the cache allowed to spill, an update that was undone could leave copies of data in free pages of the file (measured in T-044, cycle 05). A `COMMIT` inside a file would end the single transaction early.
+  - **The store keeps no free pages** (`auto_vacuum = FULL`). With them, a commit that failed after a deletion left the movements of a cut import in the file, out of sight (measured in cycle 06, C13). A store made without it is rewritten once, at the first start of a version that has the setting. A migration that rebuilds `imports` copies it in `rowid` order, because the history uses that order for imports of the same second.
   - **A store with a migration this program does not know is refused** (`store_newer_than_program`), untouched.
   - Every migration comes with a test that applies it to a store holding accounts, imports, transactions and assignments, and compares the rows of every table and the sum of the amounts before and after.
   - The log says which migration failed and the code of the failure behind it.

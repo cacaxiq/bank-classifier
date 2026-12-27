@@ -1,9 +1,10 @@
 use time::Date;
 
+use super::order::{most_repeated_first, TransactionOrder};
 use super::CategorizedTransactionReader;
 use crate::categorization::CategoryKind;
 use crate::ports::{CurrentOwner, StoreFailure};
-use crate::shared::{Direction, Money, Month, OwnerId};
+use crate::shared::{Direction, Money, Month, OwnerId, Page};
 
 /// A transaction as it is listed.
 #[derive(Clone, PartialEq, Eq)]
@@ -69,13 +70,6 @@ impl CountedAs {
     }
 }
 
-/// A piece of the list.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Page {
-    pub limit: u32,
-    pub offset: u32,
-}
-
 pub struct TransactionPage {
     pub items: Vec<CategorizedTransaction>,
     /// Of all that match, not of the page.
@@ -94,10 +88,37 @@ impl ListTransactions<'_> {
     pub fn run(
         &self,
         filter: &TransactionFilter,
+        order: TransactionOrder,
         page: Page,
     ) -> Result<TransactionPage, StoreFailure> {
-        let owner: OwnerId = self.current_owner.current_owner();
-        self.transactions.page(&owner, filter, page)
+        let owner = self.current_owner.current_owner();
+        match order {
+            TransactionOrder::Newest => self.transactions.page(&owner, filter, page),
+            TransactionOrder::MostRepeated => self.most_repeated(&owner, filter, page),
+        }
+    }
+
+    fn most_repeated(
+        &self,
+        owner: &OwnerId,
+        filter: &TransactionFilter,
+        page: Page,
+    ) -> Result<TransactionPage, StoreFailure> {
+        let listed = self.transactions.listed(owner, filter)?;
+        let sum = listed.iter().map(|one| one.amount.cents()).sum();
+        let ids = most_repeated_first(listed);
+        let of_page: Vec<_> = ids
+            .iter()
+            .skip(page.offset as usize)
+            .take(page.limit as usize)
+            .cloned()
+            .collect();
+        Ok(TransactionPage {
+            items: self.transactions.find(owner, &of_page)?,
+            // The store holds far fewer than this can count.
+            total_count: u32::try_from(ids.len()).unwrap_or(u32::MAX),
+            sum: Money::from_cents(sum),
+        })
     }
 }
 
@@ -113,7 +134,10 @@ impl GetTransaction<'_> {
         transaction_id: &str,
     ) -> Result<Option<CategorizedTransaction>, StoreFailure> {
         let owner = self.current_owner.current_owner();
-        self.transactions.find(&owner, transaction_id)
+        let mut found = self
+            .transactions
+            .find(&owner, &[transaction_id.to_string()])?;
+        Ok(found.pop())
     }
 }
 

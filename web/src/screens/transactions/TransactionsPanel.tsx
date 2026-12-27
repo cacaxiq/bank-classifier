@@ -1,11 +1,13 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useImperativeHandle, useRef, type ReactNode, type Ref } from 'react';
 import { Link } from 'react-router';
-import type { Category as CategoryOfList, Transaction, TransactionPage } from '../../api/client';
+import type { Category as CategoryOfList, Transaction, TransactionOrder } from '../../api/client';
 import { Amount } from '../../components/Amount';
 import { ButtonLink } from '../../components/Button';
 import { Category } from '../../components/Category';
 import { Failure } from '../../components/Failure';
+import { SelectField } from '../../components/Field';
 import { FilledText } from '../../components/FilledText';
+import { focusIsLost, restOnHeading } from '../../components/focus';
 import { Pages } from '../../components/Pages';
 import { EmptyState, Panel } from '../../components/Panel';
 import { Table } from '../../components/Table';
@@ -13,14 +15,22 @@ import { formatCounted, formatDate, formatMoney } from '../../format';
 import { messages } from '../../messages';
 import { MOVEMENTS_PATH } from './address';
 import { CategorySelect } from './CategorySelect';
+import type { ShownPage } from './walk';
 
-const copy = messages.transactions.list;
+const { list: copy, order: orders } = messages.transactions;
+
+const ORDERS: readonly TransactionOrder[] = ['most_repeated', 'newest'];
+
+/** For whoever shows the panel and something above it that goes away. */
+export type PanelHandle = { focusHeading: () => void };
 
 /** The movements, newest first, one page at a time: all, or of one category. */
 export function TransactionsPanel({
   page,
   limit,
   categoryId,
+  order,
+  handle,
   categories,
   saving = {},
   asking,
@@ -30,12 +40,17 @@ export function TransactionsPanel({
   onCorrect,
   onRetry,
   onOffset,
+  onAskRule,
+  onOrder,
 }: {
   /** The last one read; undefined while the first is on its way. */
-  page: (TransactionPage & { offset: number; categoryId?: string }) | undefined;
+  page: ShownPage | undefined;
   limit: number;
   /** The one the address asks for; the page shown can still be of another. */
   categoryId?: string;
+  /** The one chosen; the page shown can still be in the other. */
+  order: TransactionOrder;
+  handle?: Ref<PanelHandle>;
   /** What each movement can change to; without them the names are only read. */
   categories: readonly CategoryOfList[] | undefined;
   /** By movement, the category on its way to be saved. */
@@ -50,11 +65,13 @@ export function TransactionsPanel({
   onCorrect: (movement: Transaction, categoryId: string) => void;
   onRetry: () => void;
   onOffset: (offset: number) => void;
+  /** She wants to be offered a rule for a movement set by hand. */
+  onAskRule: (movement: Transaction) => void;
+  onOrder: (order: TransactionOrder) => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLDivElement>(null);
-  const offset = page?.offset;
-  const shownOffset = useRef(offset);
+  const shown = useRef(page);
   const shownFilter = useRef<string>(undefined);
   const arriving = useRef(false);
   const wasCovered = useRef(covered);
@@ -65,14 +82,20 @@ export function TransactionsPanel({
     heading.current?.focus({ preventScroll: true });
     heading.current?.closest('section')?.scrollIntoView?.({ block: 'start' });
   };
-  // Another page is read from its beginning, once it is there.
+  // Another page is read from its beginning, once it is there. In another
+  // order it is she who is still at the choice of the order.
   useEffect(() => {
-    const turned = shownOffset.current !== undefined && shownOffset.current !== offset;
-    shownOffset.current = offset;
-    if (turned) {
+    const before = shown.current;
+    shown.current = page;
+    if (!before || !page || before === page) {
+      return;
+    }
+    if (page.order !== before.order) {
+      place.current = [];
+    } else if (page.offset !== before.offset || (page.restarted && page.restarted !== before.restarted)) {
       startAtHeading();
     }
-  }, [offset]);
+  }, [page]);
   // Another set of movements too: at once, because what was pressed goes
   // away, and when it arrives, because the page is then of another height.
   useEffect(() => {
@@ -91,6 +114,9 @@ export function TransactionsPanel({
     }
   }, [arrived]);
 
+  function selectOf(id: string) {
+    return list.current?.querySelector<HTMLElement>(`[data-movement="${CSS.escape(id)}"]`);
+  }
   const noticed = Boolean(notice);
   // After a correction the focus is on its row. When the row has left the
   // list it is on the heading, from where Tab goes on to the next movement.
@@ -102,33 +128,22 @@ export function TransactionsPanel({
     if (covered || place.current.length === 0 || !(uncovered || focusIsLost())) {
       return;
     }
-    const selectOf = (id: string) => list.current?.querySelector<HTMLElement>(`[data-movement="${CSS.escape(id)}"]`);
     const [corrected, ...others] = place.current;
     const same = selectOf(corrected!);
     if (same) {
       same.focus({ preventScroll: true });
       return;
     }
-    const title = heading.current;
-    title?.focus({ preventScroll: true });
-    function goOn(event: KeyboardEvent) {
-      if (event.key === 'Tab' && !event.shiftKey) {
-        const next = others.map(selectOf).find((select) => select);
-        if (next) {
-          event.preventDefault();
-          next.focus();
-        }
-      }
-    }
-    title?.addEventListener('keydown', goOn);
-    title?.addEventListener('blur', () => title.removeEventListener('keydown', goOn), { once: true });
+    restOnHeading(heading.current, () => others.map(selectOf).find((select) => select));
   }, [page, covered, noticed]);
+  useImperativeHandle(handle, () => ({
+    focusHeading: () => restOnHeading(heading.current, () => place.current.map(selectOf).find((select) => select)),
+  }));
 
-  function correct(movement: Transaction, chosen: string) {
-    const ids = page?.items.map(({ id }) => id) ?? [];
-    const index = ids.indexOf(movement.id);
+  function workOn({ id }: Transaction) {
+    const ids = page?.items.map((item) => item.id) ?? [];
+    const index = ids.indexOf(id);
     place.current = [...ids.slice(index), ...ids.slice(0, index).reverse()];
-    onCorrect(movement, chosen);
   }
 
   const filter = page?.categoryId === undefined ? undefined : categories?.find(({ id }) => id === page.categoryId);
@@ -147,6 +162,21 @@ export function TransactionsPanel({
             </p>
           )}
           <Link to={MOVEMENTS_PATH}>{copy.showAll}</Link>
+        </div>
+      )}
+      {page?.order !== undefined && !empty && (
+        <div className="order">
+          <SelectField
+            label={orders.label}
+            value={order}
+            onChange={({ target }) => onOrder(target.value as TransactionOrder)}
+          >
+            {ORDERS.map((value) => (
+              <option key={value} value={value}>
+                {orders[value]}
+              </option>
+            ))}
+          </SelectField>
         </div>
       )}
       {notice && <div className="notice">{notice}</div>}
@@ -200,7 +230,14 @@ export function TransactionsPanel({
                       movement={movement}
                       categories={categories}
                       saving={saving[movement.id]}
-                      onChoose={(chosen) => correct(movement, chosen)}
+                      onChoose={(chosen) => {
+                        workOn(movement);
+                        onCorrect(movement, chosen);
+                      }}
+                      onAskRule={() => {
+                        workOn(movement);
+                        onAskRule(movement);
+                      }}
                     />
                   ) : (
                     <Category name={movement.category_name} kind={movement.category_kind} />
@@ -220,11 +257,14 @@ export function TransactionsPanel({
         />
       )}
       {page && (
-        <Pages offset={page.offset} limit={limit} total={page.total_count} onChange={onOffset} />
+        <Pages
+          offset={page.offset}
+          limit={limit}
+          total={page.total_count}
+          more={page.restart !== undefined}
+          onChange={onOffset}
+        />
       )}
     </Panel>
   );
 }
-
-/** What had the focus is no longer there. */
-const focusIsLost = () => document.activeElement === null || document.activeElement === document.body;

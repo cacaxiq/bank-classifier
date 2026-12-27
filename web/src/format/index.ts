@@ -58,6 +58,14 @@ export function formatDate(date: string): string {
   return date.split('-').reverse().join('/');
 }
 
+/** A stored moment, `2026-03-05T09:07:00Z`, as `05/03/2026 09:07` where she is. */
+export function formatDateTime(moment: string): string {
+  const local = new Date(moment);
+  const two = (number: number) => String(number).padStart(2, '0');
+  const day = [two(local.getDate()), two(local.getMonth() + 1), String(local.getFullYear())].join('/');
+  return `${day}${NO_BREAK_SPACE}${two(local.getHours())}:${two(local.getMinutes())}`;
+}
+
 /** A stored month, `2026-03`, as `março de 2026`. */
 export function formatMonth(month: string): string {
   const [year, number] = month.split('-');

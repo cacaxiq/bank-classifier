@@ -28,7 +28,8 @@ let summary: Summary;
 type Answer = Response | Promise<Response>;
 const answers = {
   accounts: vi.fn<() => Answer>(),
-  page: vi.fn<(limit: number, offset: number, categoryId: string | null) => Answer>(),
+  page: vi.fn<(limit: number, offset: number, categoryId: string | null, order?: string) => Answer>(),
+  undo: vi.fn<(id: string) => Answer>(),
   preview: vi.fn<(body: unknown) => Answer>(),
   correct: vi.fn<(id: string, categoryId: string) => Answer>(),
   create: vi.fn<(body: unknown) => Answer>(),
@@ -157,8 +158,19 @@ beforeEach(() => {
   };
   answers.accounts.mockReset().mockImplementation(() => json(200, accounts));
   answers.summary.mockReset().mockImplementation(() => json(200, { ...summary, ...dated() }));
-  answers.page.mockReset().mockImplementation((limit, offset, categoryId) => {
+  answers.page.mockReset().mockImplementation((limit, offset, categoryId, order) => {
     const found = movements.filter(({ category_id }) => categoryId === null || category_id === categoryId);
+    if (order === 'most_repeated') {
+      // The largest set first, then by its text: the place, without the numbers.
+      const place = ({ description }: Transaction) => description.replace(/\d+/g, '').trim();
+      const sizeOf = (movement: Transaction) => sizes.get(place(movement))!;
+      const sizes = new Map<string, number>();
+      found.forEach((one) => sizes.set(place(one), (sizes.get(place(one)) ?? 0) + 1));
+      found.sort(
+        (one, other) =>
+          sizeOf(other) - sizeOf(one) || place(one).localeCompare(place(other)),
+      );
+    }
     return json(200, {
       items: found.slice(offset, offset + limit),
       total_count: found.length,
@@ -170,6 +182,7 @@ beforeEach(() => {
   answers.preview.mockReset().mockImplementation(() =>
     json(200, { match_count: 1, applies_count: 0, held_back: [], examples: [] }),
   );
+  answers.undo.mockReset().mockImplementation(() => json(200, { changed_count: 2 }));
   answers.create.mockReset().mockImplementation(() => json(201, outcome(2)));
   vi.stubGlobal('fetch', async (address: string, options: RequestInit = {}) => {
     const { pathname, searchParams } = new URL(address, 'http://127.0.0.1');
@@ -178,6 +191,11 @@ beforeEach(() => {
       expect(options.method).toBe('PUT');
       const body = JSON.parse(String(options.body)) as { category_id: string };
       return answers.correct(decodeURIComponent(corrected[1]!), body.category_id);
+    }
+    const undone = /^\/api\/rules\/(regra-\d+)$/.exec(pathname);
+    if (undone) {
+      expect(options.method).toBe('DELETE');
+      return answers.undo(undone[1]!);
     }
     switch (pathname) {
       case '/api/session':
@@ -193,6 +211,8 @@ beforeEach(() => {
           Number(searchParams.get('limit')),
           Number(searchParams.get('offset')),
           searchParams.get('category_id'),
+          // Only when it is sent.
+          ...(searchParams.has('order') ? [searchParams.get('order')!] : []),
         );
       case '/api/rules/preview':
         return answers.preview(JSON.parse(String(options.body)));
@@ -241,6 +261,9 @@ const select = (description: string) =>
 const listHeading = () => screen.getByRole('heading', { level: 2, name: copy.list.heading });
 const many = (count: number) =>
   Array.from({ length: count }, (_, index) => movement(index + 1, -100, 'Supermercado'));
+const notices = () => [...document.querySelectorAll('.notice p')].map(({ textContent }) => textContent);
+/** One of the messages above the list. */
+const said = (text: string) => waitFor(() => expect(notices()).toContain(text));
 /** An import that ends while this screen is shown. */
 const importEnds = () =>
   act(async () => {
@@ -511,7 +534,7 @@ test('S-003/AC-3: a rule created says how many changed, until she closes it', as
   await rowsOf(copy.list.heading);
   await userEvent.selectOptions(select('MOVIMENTO 4'), 'Supermercado');
   await userEvent.click(await screen.findByRole('button', { name: 'Criar regra' }));
-  await screen.findByText('Regra criada. 2 movimentos foram alterados.');
+  await said('Regra «MOVIMENTO» → Supermercado criada. 2 movimentos foram alterados.');
   expect(answers.create).toHaveBeenCalledExactlyOnceWith({
     text: 'MOVIMENTO 4',
     direction: 'out',
@@ -526,9 +549,10 @@ test('S-003/AC-3: a rule created says how many changed, until she closes it', as
   await userEvent.selectOptions(select('MOVIMENTO 3'), 'Supermercado');
   await screen.findByRole('dialog');
   await decline();
-  expect(screen.getByText('Regra criada. 2 movimentos foram alterados.')).toBeDefined();
+  // It is not about this one: it only says which rule it was.
+  await said('Regra criada antes: «MOVIMENTO» → Supermercado.');
   await userEvent.click(button(messages.message.close));
-  expect(screen.queryByText(/Regra criada/)).toBeNull();
+  expect(notices()).toEqual([]);
   // The button pressed went away: she is back where she was.
   await waitFor(() => expect(document.activeElement).toBe(select('MOVIMENTO 3')));
 });
@@ -627,7 +651,7 @@ test('SP-006/TC-1: from the summary to what has no category, and back to everyth
   await screen.findByText('1 movimento');
   expect(document.querySelector('.filter > p')!.textContent).toBe('Só a categoria «Ainda por ver»');
   expect(await rowsOf(copy.list.heading)).toHaveLength(1);
-  expect(answers.page).toHaveBeenLastCalledWith(50, 0, 'Ainda por ver');
+  expect(answers.page).toHaveBeenLastCalledWith(50, 0, 'Ainda por ver', 'most_repeated');
   expect(document.activeElement).toBe(listHeading());
   // The totals are still of everything, and were not asked for again.
   expect(await rowsOf('Receitas por categoria')).toHaveLength(1);
@@ -653,7 +677,7 @@ test('SP-006/TC-1: what gets a category leaves the list; Tab goes on to the next
     return json(201, outcome(1));
   });
   await userEvent.click(button('Criar regra'));
-  await screen.findByText('Regra criada. 1 movimento foi alterado.');
+  await said('Regra «MOVIMENTO» → Supermercado criada. 1 movimento foi alterado.');
   await screen.findByText('3 movimentos');
   await waitFor(() => expect(document.activeElement).toBe(listHeading()));
   await userEvent.tab();
@@ -684,7 +708,7 @@ test('SP-006 Behavior 7: a last page that disappears gives its place to the one 
   // From now on it is the first page that is read again.
   answers.page.mockClear();
   await importEnds();
-  expect(answers.page).toHaveBeenCalledExactlyOnceWith(50, 0, 'Ainda por ver');
+  expect(answers.page).toHaveBeenCalledExactlyOnceWith(50, 0, 'Ainda por ver', 'most_repeated');
 });
 
 test.each([
@@ -709,7 +733,7 @@ test('the filter starts at its first page, whatever the page shown before', asyn
   await screen.findByText('Página 2 de 2');
   await userEvent.click(await screen.findByRole('link', { name: /^Categorizar/ }));
   await screen.findByText('2 movimentos');
-  expect(answers.page).toHaveBeenLastCalledWith(50, 0, 'Ainda por ver');
+  expect(answers.page).toHaveBeenLastCalledWith(50, 0, 'Ainda por ver', 'most_repeated');
 });
 
 test('without the categories the list is still read, and they can be asked for again', async () => {
@@ -722,4 +746,320 @@ test('without the categories the list is still read, and they can be asked for a
   await waitFor(() => expect(chosen('MOVIMENTO 4')).toBe('Ainda por ver'));
   expect(screen.queryByRole('alert')).toBeNull();
   expect(answers.page).toHaveBeenCalledTimes(1);
+});
+
+const askRule = (description: string) => button(`Criar regra a partir de «${description}»`);
+
+test('SP-010/TC-3: undoing the rule reads the list and the totals again, with the focus on the heading', async () => {
+  open();
+  await rowsOf(copy.list.heading);
+  await userEvent.selectOptions(select('MOVIMENTO 4'), 'Supermercado');
+  await userEvent.click(await screen.findByRole('button', { name: 'Criar regra' }));
+  await said('Regra «MOVIMENTO» → Supermercado criada. 2 movimentos foram alterados.');
+  await waitFor(() => expect(answers.page).toHaveBeenCalledTimes(3));
+  await userEvent.click(button('Anular regra'));
+  await said('Regra «MOVIMENTO» → Supermercado anulada. 2 movimentos foram alterados.');
+  expect(answers.undo).toHaveBeenCalledExactlyOnceWith('regra-2');
+  await waitFor(() => expect(answers.page).toHaveBeenCalledTimes(4));
+  expect(answers.summary).toHaveBeenCalledTimes(4);
+  expect(document.activeElement).toBe(listHeading());
+  expect(chosen('MOVIMENTO 4')).toBe('Supermercado');
+  // And from there to where she was.
+  await userEvent.tab();
+  expect(document.activeElement).toBe(select('MOVIMENTO 4'));
+});
+
+test('SP-010/TC-4: "Criar regra" is only on what was set by hand, and opens the proposal again', async () => {
+  open();
+  await rowsOf(copy.list.heading);
+  expect(screen.queryByRole('button', { name: /^Criar regra/ })).toBeNull();
+  await userEvent.selectOptions(select('MOVIMENTO 4'), 'Supermercado');
+  await screen.findByRole('dialog');
+  await decline();
+  expect(screen.getAllByRole('button', { name: /^Criar regra/ })).toHaveLength(1);
+  await userEvent.click(askRule('MOVIMENTO 4'));
+  expect(await screen.findByRole('dialog', { name: 'Criar uma regra?' })).toBeDefined();
+  // The category it already has: nothing else is stored.
+  expect(answers.correct.mock.calls).toEqual([['4', 'Supermercado'], ['4', 'Supermercado']]);
+  expect(screen.getByRole<HTMLInputElement>('textbox').value).toBe('MOVIMENTO 4');
+  await decline();
+  await waitFor(() => expect(document.activeElement).toBe(select('MOVIMENTO 4')));
+});
+
+test('SP-010/TC-4: a proposal that does not arrive says so, and the movement stays as it is', async () => {
+  store('4', 'Supermercado');
+  open();
+  await rowsOf(copy.list.heading);
+  answers.correct.mockImplementationOnce(problem);
+  await userEvent.click(askRule('MOVIMENTO 4'));
+  expect((await screen.findByRole('alert')).textContent).toContain('Não foi possível preparar a regra. Tente de novo.');
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(chosen('MOVIMENTO 4')).toBe('Supermercado');
+  expect(screen.getByText('Definida manualmente')).toBeDefined();
+});
+
+test('S-003/AC-12: without a category there is no mark and no rule to ask for, whatever the source', async () => {
+  store('4', 'Ainda por ver');
+  expect(movements.find(({ id }) => id === '4')!.source).toBe('manual');
+  open();
+  await rowsOf(copy.list.heading);
+  expect(screen.queryByText('Definida manualmente')).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Criar regra/ })).toBeNull();
+});
+
+test('SP-010/TC-5: what has no category starts with the most repeated; another order starts at the first page', async () => {
+  movements = uncategorized(120);
+  open(FILTERED);
+  await rowsOf(copy.list.heading);
+  const order = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'Ordenar por' });
+  expect([...order().options].map(({ text }) => text)).toEqual(['Mais repetidos primeiro', 'Mais recentes primeiro']);
+  expect(order().value).toBe('most_repeated');
+  await userEvent.click(button('Seguinte'));
+  await screen.findByText('Página 2 de 3');
+  await userEvent.selectOptions(order(), 'newest');
+  await screen.findByText('Página 1 de 3');
+  expect(answers.page.mock.calls.map(([, offset, , sent]) => [offset, sent])).toEqual([
+    [0, 'most_repeated'],
+    [50, 'most_repeated'],
+    [0, 'newest'],
+  ]);
+  // She is still at the choice.
+  expect(document.activeElement).toBe(order());
+  await userEvent.click(button('Seguinte'));
+  await screen.findByText('Página 2 de 3');
+  expect(answers.page).toHaveBeenLastCalledWith(50, 50, 'Ainda por ver', 'newest');
+});
+
+test('other lists have no order to choose, and send none', async () => {
+  open('/movimentos?category_id=Supermercado');
+  await rowsOf(copy.list.heading);
+  expect(screen.queryByRole('combobox', { name: 'Ordenar por' })).toBeNull();
+  expect(answers.page).toHaveBeenCalledExactlyOnceWith(50, 0, 'Supermercado');
+});
+
+test('categories that arrive late, after a failure, bring the order with them', async () => {
+  answers.categories.mockImplementationOnce(problem);
+  movements = uncategorized(3);
+  open(FILTERED);
+  await screen.findByRole('alert');
+  await rowsOf(copy.list.heading);
+  expect(answers.page).toHaveBeenLastCalledWith(50, 0, 'Ainda por ver');
+  await userEvent.click(button(messages.errors.retry));
+  await screen.findByRole('combobox', { name: 'Ordenar por' });
+  expect(answers.page).toHaveBeenLastCalledWith(50, 0, 'Ainda por ver', 'most_repeated');
+});
+
+test('SP-016/TC-2: a list that changed elsewhere between two pages starts again, and she is told', async () => {
+  movements = many(140);
+  open();
+  await rowsOf(copy.list.heading);
+  movements = movements.slice(20);
+  await userEvent.click(button('Seguinte'));
+  await screen.findByText(copy.startedAgain.changedElsewhere);
+  expect(screen.getByText('Página 1 de 3')).toBeDefined();
+  expect((await rowsOf(copy.list.heading))[0]![1]).toBe('MOVIMENTO 21');
+  expect(document.activeElement).toBe(listHeading());
+  await waitFor(() => expect(answers.summary).toHaveBeenCalledTimes(2));
+  // From here on every movement is seen once.
+  const seen = (await rowsOf(copy.list.heading)).map((row) => row[1]);
+  for (const page of ['Página 2 de 3', 'Página 3 de 3']) {
+    await userEvent.click(button('Seguinte'));
+    await screen.findByText(page);
+    seen.push(...(await rowsOf(copy.list.heading)).map((row) => row[1]));
+  }
+  expect(seen).toEqual(movements.map(({ description }) => description));
+  expect(screen.queryByText(copy.startedAgain.changedElsewhere)).toBeNull();
+
+  // Backwards too.
+  movements = movements.slice(1);
+  await userEvent.click(button('Anterior'));
+  await screen.findByText('Página 1 de 3');
+});
+
+test('SP-016 Behavior 5: a page read again after a correction stays where it is', async () => {
+  movements = uncategorized(120);
+  open(FILTERED);
+  await rowsOf(copy.list.heading);
+  await userEvent.click(button('Seguinte'));
+  await screen.findByText('Página 2 de 3');
+  await userEvent.selectOptions(select('MOVIMENTO 60'), 'Supermercado');
+  await screen.findByRole('dialog');
+  await decline();
+  await screen.findByText('119 movimentos');
+  expect(screen.getByText('Página 2 de 3')).toBeDefined();
+  // Her own change is not one made elsewhere.
+  await userEvent.click(button('Seguinte'));
+  await screen.findByText('Página 3 de 3');
+  expect(screen.queryByText(copy.startedAgain.changedElsewhere)).toBeNull();
+});
+
+/** What is on the screen now, and what the pager says. */
+const shownIds = () =>
+  [...document.querySelectorAll<HTMLElement>('[data-movement]')].map(({ dataset }) => dataset.movement!);
+const { startedAgain } = copy;
+/** Three places with the same number of movements, by place. */
+const threePlaces = (each: number) =>
+  ['AAA', 'BBB', 'CCC'].flatMap((place) =>
+    Array.from({ length: each }, (_, index) => ({
+      ...movement(0, -100, 'Ainda por ver', `LOJA ${place} ${index + 1}`),
+      id: `${place}-${index + 1}`,
+    })),
+  );
+const correctFirst = async () => {
+  const description = document.querySelector('[data-movement]')!.closest('tr')!.querySelector('th')!.textContent!;
+  await userEvent.selectOptions(select(description), 'Supermercado');
+  await screen.findByRole('dialog');
+  await decline();
+  await waitFor(() => expect(screen.queryByRole('combobox', { name: `Categoria de ${description}` })).toBeNull());
+  await waitFor(() => expect(screen.getByRole('table', { name: 'Movimentos' }).getAttribute('aria-busy')).toBeNull());
+};
+/** "Seguinte" until there is no more: every movement met since the last first page. */
+async function walkToTheEnd() {
+  let met = shownIds();
+  for (;;) {
+    const next = screen.queryByRole<HTMLButtonElement>('button', { name: 'Seguinte' });
+    if (!next || next.disabled) {
+      return met;
+    }
+    await userEvent.click(next);
+    await rowsOf(copy.list.heading);
+    met = notices().some((text) => Object.values(startedAgain).includes(text as never)) ? shownIds() : [...met, ...shownIds()];
+  }
+}
+
+test('SP-006 Behavior 7: "Mais repetidos primeiro": a correction moves its set, and "Seguinte" skips nothing', async () => {
+  movements = threePlaces(60);
+  open(FILTERED);
+  await rowsOf(copy.list.heading);
+  await userEvent.click(button('Seguinte'));
+  await screen.findByText('Página 2 de 4');
+  const before = shownIds();
+  await correctFirst();
+  // The others stay in their places while she works on them.
+  expect(shownIds()).toEqual(before.slice(1));
+  expect(screen.getByText('179 movimentos')).toBeDefined();
+  await userEvent.click(button('Seguinte'));
+  await said(startedAgain.reordered);
+  expect(screen.getByText('Página 1 de 4')).toBeDefined();
+  // Announced, near the list, with the focus on its heading.
+  expect(document.querySelector('.notice [role="status"]')!.textContent).toContain(startedAgain.reordered);
+  expect(document.activeElement).toBe(listHeading());
+  expect(shownIds()[0]).toBe('BBB-1');
+  await userEvent.click(button('Seguinte'));
+  await screen.findByText('Página 2 de 4');
+  expect(notices()).toEqual([]);
+  await userEvent.click(button('Anterior'));
+  await screen.findByText('Página 1 de 4');
+  const left = movements.filter(({ category_id }) => category_id === 'Ainda por ver').map(({ id }) => id);
+  expect((await walkToTheEnd()).sort()).toEqual(left.sort());
+});
+
+test('a correction on the last page: "Seguinte" still goes on, to the first page', async () => {
+  movements = threePlaces(40);
+  open(FILTERED);
+  await rowsOf(copy.list.heading);
+  await userEvent.click(button('Seguinte'));
+  await screen.findByText('Página 2 de 3');
+  await userEvent.click(button('Seguinte'));
+  await screen.findByText('Página 3 de 3');
+  expect(button('Seguinte').disabled).toBe(true);
+  await userEvent.selectOptions(select('LOJA CCC 21'), 'Supermercado');
+  await screen.findByRole('dialog');
+  await decline();
+  await screen.findByText('119 movimentos');
+  // CCC went after nobody: it was the last already.
+  expect(button('Seguinte').disabled).toBe(true);
+  await userEvent.click(button('Anterior'));
+  await screen.findByText('Página 2 de 3');
+  await userEvent.selectOptions(select('LOJA BBB 20'), 'Supermercado');
+  await screen.findByRole('dialog');
+  await decline();
+  await screen.findByText('118 movimentos');
+  await userEvent.click(button('Seguinte'));
+  await screen.findByText('Página 3 de 3');
+});
+
+test('SP-006 Behavior 7: "Seguinte" pressed before the list was read again, or after that failed, skips nothing', async () => {
+  for (const reading of ['late', 'failed'] as const) {
+    cleanup();
+    movements = uncategorized(120);
+    open(FILTERED);
+    await rowsOf(copy.list.heading);
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Ordenar por' }), 'newest');
+    await waitFor(() => expect(answers.page).toHaveBeenLastCalledWith(50, 0, 'Ainda por ver', 'newest'));
+    await rowsOf(copy.list.heading);
+    await userEvent.selectOptions(select('MOVIMENTO 1'), 'Supermercado');
+    await screen.findByRole('dialog');
+    await waitFor(() => expect(screen.queryByRole('combobox', { name: 'Categoria de MOVIMENTO 1' })).toBeNull());
+    answers.create.mockImplementationOnce(() => {
+      for (let id = 2; id < 12; id += 1) store(String(id), 'Supermercado');
+      return json(201, outcome(10));
+    });
+    answers.page.mockImplementationOnce(() => (reading === 'late' ? new Promise(() => {}) : problem()));
+    await userEvent.click(button('Criar regra'));
+    await said('Regra «MOVIMENTO» → Supermercado criada. 10 movimentos foram alterados.');
+    if (reading === 'failed') await screen.findByRole('alert');
+    await userEvent.click(button('Seguinte'));
+    await said(startedAgain.changedHere);
+    const left = movements.filter(({ category_id }) => category_id === 'Ainda por ver').map(({ id }) => id);
+    expect(left).toHaveLength(109);
+    expect((await walkToTheEnd()).sort()).toEqual(left.sort());
+  }
+});
+
+test('by date, a rule that takes movements of the pages before brings the list back to its start', async () => {
+  movements = uncategorized(180);
+  open(FILTERED);
+  await rowsOf(copy.list.heading);
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Ordenar por' }), 'newest');
+  await waitFor(() => expect(answers.page).toHaveBeenLastCalledWith(50, 0, 'Ainda por ver', 'newest'));
+  await rowsOf(copy.list.heading);
+  await userEvent.click(button('Seguinte'));
+  await screen.findByText('Página 2 de 4');
+  await userEvent.selectOptions(select('MOVIMENTO 60'), 'Supermercado');
+  await screen.findByRole('dialog');
+  answers.create.mockImplementationOnce(() => {
+    for (let id = 1; id < 31; id += 1) store(String(id), 'Supermercado');
+    return json(201, outcome(30));
+  });
+  await userEvent.click(button('Criar regra'));
+  await screen.findByText('149 movimentos');
+  await userEvent.click(button('Seguinte'));
+  await said(startedAgain.changedHere);
+  const left = movements.filter(({ category_id }) => category_id === 'Ainda por ver').map(({ id }) => id);
+  expect((await walkToTheEnd()).sort()).toEqual(left.sort());
+});
+
+test('a movement eliminated in another window: said, without asking to try again, and the list is read again', async () => {
+  open();
+  await rowsOf(copy.list.heading);
+  movements = movements.slice(0, 3);
+  answers.correct.mockImplementationOnce(() =>
+    json(404, { type: 'about:blank', title: '', status: 404, code: 'not_found' }),
+  );
+  await userEvent.selectOptions(select('MOVIMENTO 4'), 'Supermercado');
+  await said('Este movimento já foi eliminado. A lista foi lida de novo.');
+  await screen.findByText('3 movimentos');
+  expect(screen.queryByText('MOVIMENTO 4')).toBeNull();
+  expect(answers.summary).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('after "Anular regra" the movement corrected goes back to what has no category', async () => {
+  movements = uncategorized(5);
+  open(FILTERED);
+  await rowsOf(copy.list.heading);
+  await userEvent.selectOptions(select('MOVIMENTO 3'), 'Supermercado');
+  await userEvent.click(await screen.findByRole('button', { name: 'Criar regra' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'Anular regra' }));
+  await said(
+    'O movimento que corrigiu, «MOVIMENTO 3», mantém a categoria que escolheu, «Supermercado». Se também estava errada, devolva-o a «Ainda por ver».',
+  );
+  expect(screen.queryByRole('combobox', { name: 'Categoria de MOVIMENTO 3' })).toBeNull();
+  await userEvent.click(button('Devolver o movimento'));
+  await said('O movimento «MOVIMENTO 3» voltou a «Ainda por ver».');
+  expect(answers.correct).toHaveBeenLastCalledWith('3', 'Ainda por ver');
+  await waitFor(() => expect(select('MOVIMENTO 3')).toBeDefined());
+  expect(await rowsOf(copy.list.heading)).toHaveLength(5);
+  expect(document.activeElement).toBe(listHeading());
 });

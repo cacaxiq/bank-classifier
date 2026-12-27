@@ -12,12 +12,16 @@ type Kind = 'info' | 'success' | 'warning' | 'danger';
 export function Message({
   kind,
   title,
+  action,
   children,
   bodyId,
   onClose,
 }: {
   kind: Kind;
-  title?: string;
+  /** A name from a file or from the person goes inside `<bdi>`. */
+  title?: ReactNode;
+  /** What can be done about it, beside the title: in sight even when the text is long. */
+  action?: ReactNode;
   children?: ReactNode;
   /** Names the text, for a control that is described by it. */
   bodyId?: string;
@@ -28,7 +32,14 @@ export function Message({
       <Icon name={kind} />
       <div className="message__body" id={bodyId}>
         <span className="visually-hidden">{messages.message[kind]}</span>
-        {title && <p className="message__title">{title}</p>}
+        {action ? (
+          <div className="message__head">
+            <p className="message__title">{title}</p>
+            {action}
+          </div>
+        ) : (
+          title && <p className="message__title">{title}</p>
+        )}
         {children}
       </div>
       {onClose && <IconButton icon="close" label={messages.message.close} onClick={onClose} />}

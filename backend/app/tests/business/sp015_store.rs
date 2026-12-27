@@ -12,12 +12,13 @@ use serde_json::{json, Value};
 
 use crate::process::{command, command_after, data_folder, logged, output_within, RunningProcess};
 use crate::sp003_import::{mapping, IMPORT};
+use crate::sp016_private::{found, with_a_deleted_import};
 
 pub const STORE: &str = "bank-classifier.sqlite";
 pub const COPY: &str = "bank-classifier.sqlite.before-migration";
 const PARTIAL_COPY: &str = "bank-classifier.sqlite.before-migration.partial";
-const JOURNAL: &str = "bank-classifier.sqlite-journal";
-const LIMIT: Duration = Duration::from_secs(60);
+pub const JOURNAL: &str = "bank-classifier.sqlite-journal";
+pub const LIMIT: Duration = Duration::from_secs(60);
 
 fn mode(path: &Path) -> u32 {
     fs::metadata(path).unwrap().permissions().mode() & 0o777
@@ -136,11 +137,17 @@ fn sp015_tc11_an_import_cut_off_is_there_whole_or_not_at_all() {
     }
     let columns = mapping(1, "Data", "Descrição", "Montante").to_string();
 
-    for signal in ["KILL", "INT"] {
+    // The store is written only by the commit, so the kill may come late: it is
+    // tried until one comes in the middle.
+    let mut cut = 0;
+    for signal in std::iter::repeat_n("KILL", 20).chain(["INT"]) {
+        if signal == "KILL" && cut > 0 {
+            continue;
+        }
         let folder = data_folder();
         let store = folder.path().join(STORE);
+        let account = with_a_deleted_import(folder.path(), 9_000);
         let running = RunningProcess::start(folder.path());
-        let account = running.new_account("Conta");
         let size = || fs::metadata(&store).unwrap().len();
         let before = size();
         std::thread::scope(|scope| {
@@ -162,10 +169,12 @@ fn sp015_tc11_an_import_cut_off_is_there_whole_or_not_at_all() {
             let _ = sent.join();
         });
         let output = running.output_within(LIMIT);
+        let is_cut = folder.path().join(JOURNAL).exists();
+        cut += u32::from(is_cut);
         if signal == "KILL" {
             assert_eq!(output.status.code(), None);
-            assert!(folder.path().join(JOURNAL).exists(), "cut in the middle");
         } else {
+            assert!(!is_cut);
             assert_eq!(output.status.code(), Some(0));
         }
 
@@ -189,13 +198,18 @@ fn sp015_tc11_an_import_cut_off_is_there_whole_or_not_at_all() {
         assert_eq!(answer("SELECT count(*) FROM accounts"), "1");
         let imports = answer("SELECT count(*) FROM imports");
         let rows = match imports.as_str() {
-            "1" if signal == "INT" => ROWS,
-            "0" => 0,
+            "1" if !is_cut => ROWS,
+            "0" if is_cut => 0,
             other => panic!("{signal}: {other} imports"),
         };
         for table in ["transactions", "category_assignments"] {
             let count = answer(&format!("SELECT count(*) FROM {table}"));
             assert_eq!(count, rows.to_string(), "{signal}: {table}");
         }
+        // C13: the next start leaves nothing of what was cut off.
+        if is_cut {
+            assert_eq!(found(folder.path(), "LOJA INVENTADA"), 0);
+        }
     }
+    assert_eq!(cut, 1, "no kill came in the middle");
 }

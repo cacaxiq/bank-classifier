@@ -85,6 +85,40 @@ paths:
       security:
       - {}
   /imports:
+    get:
+      tags:
+      - importing
+      summary: The files imported, the newest first, one that added nothing included
+      operationId: listImports
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+          maximum: 200
+          minimum: 1
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+          minimum: 0
+      responses:
+        '200':
+          description: A page of the imports
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportPage'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '422':
+          $ref: '#/components/responses/ProblemResponse'
     post:
       tags:
       - importing
@@ -140,6 +174,30 @@ paths:
           $ref: '#/components/responses/ProblemResponse'
         '422':
           $ref: '#/components/responses/ProblemResponse'
+  /imports/{importId}:
+    delete:
+      tags:
+      - importing
+      summary: Removes an import and its transactions for good. Rules stay
+      operationId: deleteImport
+      parameters:
+      - name: importId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: How many transactions were removed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemovedCount'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
   /reports/summary:
     get:
       tags:
@@ -177,6 +235,47 @@ paths:
         '422':
           $ref: '#/components/responses/ProblemResponse'
   /rules:
+    get:
+      tags:
+      - categorization
+      summary: 'The rules, starting ones and own, the oldest first: the order in which they win'
+      operationId: listRules
+      parameters:
+      - name: category_id
+        in: query
+        description: Only the rules that give this category.
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 50
+          maximum: 200
+          minimum: 1
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          format: int32
+          default: 0
+          minimum: 0
+      responses:
+        '200':
+          description: A page of the rules
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RulePage'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '422':
+          $ref: '#/components/responses/ProblemResponse'
     post:
       tags:
       - categorization
@@ -203,7 +302,7 @@ paths:
     post:
       tags:
       - categorization
-      summary: What a new rule would match, take and leave with older rules. Changes nothing
+      summary: What a new or changed rule would match, take and leave with older rules. Changes nothing
       operationId: previewRule
       requestBody:
         content:
@@ -219,6 +318,63 @@ paths:
               schema:
                 $ref: '#/components/schemas/RulePreview'
         '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+        '422':
+          $ref: '#/components/responses/ProblemResponse'
+  /rules/{ruleId}:
+    delete:
+      tags:
+      - categorization
+      summary: Deletes a rule and evaluates what it decided again with the others
+      operationId: deleteRule
+      parameters:
+      - name: ruleId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: What the deletion did
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuleDeletion'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+    patch:
+      tags:
+      - categorization
+      summary: Changes a rule, which keeps its age, and evaluates again what it decided or matches now
+      operationId: changeRule
+      parameters:
+      - name: ruleId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RuleChange'
+        required: true
+      responses:
+        '200':
+          description: The rule, and what the change did
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RuleOutcome'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
           $ref: '#/components/responses/ProblemResponse'
         '422':
           $ref: '#/components/responses/ProblemResponse'
@@ -237,7 +393,7 @@ paths:
     get:
       tags:
       - reporting
-      summary: The transactions that match, newest movement first
+      summary: The transactions that match, newest movement first unless another order is asked
       operationId: listTransactions
       parameters:
       - name: account_id
@@ -280,6 +436,12 @@ paths:
         required: false
         schema:
           $ref: '#/components/schemas/CountedAs'
+      - name: order
+        in: query
+        description: '`newest` when absent.'
+        required: false
+        schema:
+          $ref: '#/components/schemas/TransactionOrder'
       - name: limit
         in: query
         required: false
@@ -506,7 +668,7 @@ components:
       additionalProperties: false
     Correction:
       type: object
-      description: The transaction as it is now, set by hand, and the rule to offer.
+      description: The transaction as it is now, and the rule to offer.
       required:
       - transaction
       properties:
@@ -522,6 +684,10 @@ components:
       properties:
         category_id:
           type: string
+          description: |-
+            The uncategorized one takes the category away: the transaction is not
+            set by hand (source `default`), and a rule created or changed later
+            can give it a category.
     CountedAs:
       type: string
       description: |-
@@ -616,6 +782,21 @@ components:
           type: integer
           format: int32
           description: Transactions of this import that exist now.
+          minimum: 0
+    ImportPage:
+      type: object
+      required:
+      - items
+      - total_count
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Import'
+        total_count:
+          type: integer
+          format: int32
+          description: Of all the imports, not of the page.
           minimum: 0
     ImportPreview:
       type: object
@@ -799,6 +980,15 @@ components:
           format: int32
           description: Line number in the file.
           minimum: 0
+    RemovedCount:
+      type: object
+      required:
+      - removed_transactions
+      properties:
+        removed_transactions:
+          type: integer
+          format: int32
+          minimum: 0
     Rule:
       type: object
       required:
@@ -833,6 +1023,32 @@ components:
           minimum: 1
         text:
           type: string
+    RuleChange:
+      type: object
+      description: |-
+        What to change in a rule; what is absent stays as it is. Its age never
+        changes.
+      properties:
+        category_id:
+          type: string
+          description: Not the uncategorized one.
+        direction:
+          $ref: '#/components/schemas/RuleDirection'
+        text:
+          type: string
+          maxLength: 100
+          minLength: 3
+    RuleDeletion:
+      type: object
+      description: What the deletion of a rule did.
+      required:
+      - changed_count
+      properties:
+        changed_count:
+          type: integer
+          format: int32
+          description: Transactions whose category changed.
+          minimum: 0
     RuleDirection:
       type: string
       description: 'The transactions a rule looks at: money in, money out or both.'
@@ -898,10 +1114,25 @@ components:
           description: The oldest rule first; empty when nothing is held back.
         rule:
           $ref: '#/components/schemas/Rule'
+    RulePage:
+      type: object
+      required:
+      - items
+      - total_count
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Rule'
+        total_count:
+          type: integer
+          format: int32
+          description: Of all the rules that match, not of the page.
+          minimum: 0
     RulePreview:
       type: object
       description: |-
-        What a new rule would do. Transactions set by hand are never counted;
+        What a rule would do. Transactions set by hand are never counted;
         `match_count` is `applies_count` plus the counts of `held_back`.
       required:
       - match_count
@@ -944,6 +1175,14 @@ components:
             is refused as when creating the rule; it changes nothing else.
         direction:
           $ref: '#/components/schemas/RuleDirection'
+        rule_id:
+          type: string
+          format: uuid
+          description: |-
+            To preview a change of this rule: the text and the direction are
+            evaluated in its place and at its age, so only older rules hold them
+            back, and `applies_count` includes what it decides already. Without
+            it, they are those of a new rule.
         text:
           type: string
           maxLength: 100
@@ -1106,6 +1345,15 @@ components:
           format: date
         source:
           $ref: '#/components/schemas/AssignmentSource'
+    TransactionOrder:
+      type: string
+      description: |-
+        The order of the list. `most_repeated` puts together the transactions with
+        the same rule text and the same direction, the largest set first; inside a
+        set, the newest movement first.
+      enum:
+      - newest
+      - most_repeated
     TransactionPage:
       type: object
       required:

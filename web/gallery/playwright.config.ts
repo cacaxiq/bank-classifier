@@ -13,6 +13,9 @@ export default defineConfig({
   testDir: '.',
   forbidOnly: true,
   retries: 0,
+  // Every test has its own page and, when it changes data, its own program.
+  fullyParallel: true,
+  workers: '100%',
   reporter: 'list',
   outputDir: '../test-results/gallery',
   use: { baseURL: `http://127.0.0.1:${PORT}`, locale: 'pt-PT' },

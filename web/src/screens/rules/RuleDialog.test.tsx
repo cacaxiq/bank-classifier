@@ -1,7 +1,8 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter } from 'react-router';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
-import type { HeldBack, RuleOutcome, RulePreview, RuleProposal } from '../../api/client';
+import { ApiFailure, type HeldBack, type RuleOutcome, type RulePreview, type RuleProposal } from '../../api/client';
 import { messages } from '../../messages';
 import { RuleCreatedMessage } from './RuleCreatedMessage';
 import { RuleDialog } from './RuleDialog';
@@ -197,7 +198,7 @@ test('a proposal that had to wait shows no numbers until it has new ones', async
 });
 
 test('a rule that changes nothing now is saved, and says when it will count', () => {
-  expect(shown(0).text).toEqual(['Regra guardada. Vai aplicar-se aos próximos movimentos que importar.']);
+  expect(shown(0).text).toEqual(['Regra «GINASIO» → Lazer e cultura guardada. Vai aplicar-se aos próximos movimentos que importar.']);
 });
 
 test.each([
@@ -295,32 +296,120 @@ test('numbers that could not be read say so, can be asked for again, and do not 
   expect(answers.preview).toHaveBeenCalledTimes(2);
 });
 
+const message = () => ({
+  outcome: outcome(3, [older('GIN', 'Saúde', 2)]),
+  corrected: { description: CORRECTED, category_name: 'Lazer e cultura', category_kind: 'spending' as const },
+  uncategorizedName: 'Por categorizar',
+  onUndone: undefined as ((changed: number) => void) | undefined,
+  onGiveBack: async () => {},
+  onGone: vi.fn(),
+  onClose: vi.fn(),
+});
 const shown = (changed: number, held: HeldBack[] = []) => {
   const close = vi.fn();
-  const { container } = render(<RuleCreatedMessage outcome={outcome(changed, held)} onClose={close} />);
+  const { container } = render(<RuleCreatedMessage {...message()} outcome={outcome(changed, held)} onClose={close} />, {
+    wrapper: MemoryRouter,
+  });
   return { close, text: [...container.querySelectorAll('p')].map(({ textContent }) => textContent) };
 };
 
 test('S-003/AC-3: with nothing held back the message says how many changed, and nothing else', async () => {
   const { text, close } = shown(1036);
-  expect(text).toEqual(['Regra criada. 1\u00a0036 movimentos foram alterados.']);
+  expect(text).toEqual(['Regra «GINASIO» → Lazer e cultura criada. 1\u00a0036 movimentos foram alterados.']);
   await userEvent.click(screen.getByRole('button', { name: messages.message.close }));
   expect(close).toHaveBeenCalledTimes(1);
   cleanup();
-  expect(shown(1).text).toEqual(['Regra criada. 1 movimento foi alterado.']);
+  expect(shown(1).text).toEqual(['Regra «GINASIO» → Lazer e cultura criada. 1 movimento foi alterado.']);
 });
 
 test('S-003/AC-10: what older rules kept is said rule by rule, and once what to do about it', () => {
   const advice =
-    'Uma regra mais antiga tem sempre prioridade. Se quiser mudar esses movimentos, corrija-os um a um na lista.';
+    'Uma regra mais antiga tem sempre prioridade. Se quiser mudar esses movimentos, corrija-os um a um na lista. ' +
+    'Ou altere ou elimine a regra mais antiga na lista de regras.';
   expect(shown(0, [older('CONTINENTE', 'Supermercado', 12), older('<b>MAIA</b>', 'Outros', 1)]).text).toEqual([
-    'Regra guardada. Nenhum movimento mudou.',
+    'Regra «GINASIO» → Lazer e cultura guardada. Nenhum movimento mudou.',
     '12 movimentos que correspondem não foram alterados, porque a regra mais antiga «CONTINENTE» → Supermercado já os decide.',
     '1 movimento que corresponde não foi alterado, porque a regra mais antiga «<b>MAIA</b>» → Outros já o decide.',
     advice,
   ]);
   cleanup();
   expect(shown(0, [older('CONTINENTE', 'Supermercado', 1)]).text.at(-1)).toBe(
-    'Uma regra mais antiga tem sempre prioridade. Se quiser mudar esse movimento, corrija-o na lista.',
+    'Uma regra mais antiga tem sempre prioridade. Se quiser mudar esse movimento, corrija-o na lista. ' +
+      'Ou altere ou elimine a regra mais antiga na lista de regras.',
   );
+});
+
+/** The message of a rule just created, over an application that answers `remove`. */
+function undoable(remove: (address: string) => Answer, more: Partial<ReturnType<typeof message>> & { earlier?: boolean } = {}) {
+  const props = { ...message(), onUndone: vi.fn(), ...more };
+  vi.stubGlobal('fetch', async (address: string, options: RequestInit = {}) => {
+    if (address === '/api/session') return new Response(null, { status: 204 });
+    expect(options.method).toBe('DELETE');
+    return remove(address);
+  });
+  render(<RuleCreatedMessage {...props} />, { wrapper: MemoryRouter });
+  const text = () => [...document.querySelectorAll('p')].map(({ textContent }) => textContent);
+  return { ...props, text };
+}
+const named = (name: string) => screen.getByRole('button', { name });
+
+test('SP-010/TC-3: the rule just created is undone here, without another question', async () => {
+  const remove = vi.fn(() => json(200, { changed_count: 3 }));
+  const { onUndone, text } = undoable(remove);
+  expect(screen.getByRole('link', { name: 'lista de regras' }).getAttribute('href')).toBe('/regras');
+  await userEvent.click(named('Anular regra'));
+  expect(remove).toHaveBeenCalledExactlyOnceWith('/api/rules/nova');
+  expect(onUndone).toHaveBeenCalledExactlyOnceWith(3);
+  expect(text()).toEqual([
+    'Regra «GINASIO» → Lazer e cultura anulada. 3 movimentos foram alterados.',
+    'O movimento que corrigiu, «COMPRA 4821 GINASIO FITUP PORTO», mantém a categoria que escolheu, «Lazer e cultura». Se também estava errada, devolva-o a «Por categorizar».',
+  ]);
+  expect(screen.queryByRole('button', { name: 'Anular regra' })).toBeNull();
+});
+
+test('SP-010/TC-3: an undo that fails says so, the rule is there, and it can be tried again', async () => {
+  let answer: () => Response = () => problem(500, 'unexpected_error');
+  const { onUndone, text } = undoable(() => answer());
+  await userEvent.click(named('Anular regra'));
+  expect((await screen.findByRole('alert')).textContent).toBe('Não foi possível anular a regra. Tente de novo.');
+  expect(text()[0]).toBe('Regra «GINASIO» → Lazer e cultura criada. 3 movimentos foram alterados.');
+  expect(onUndone).not.toHaveBeenCalled();
+  // Gone in the meantime counts as done.
+  answer = () => problem(404, 'not_found');
+  await userEvent.click(named('Anular regra'));
+  expect(onUndone).toHaveBeenCalledExactlyOnceWith(0);
+  expect(text()[0]).toBe('Regra «GINASIO» → Lazer e cultura anulada. Nenhum movimento foi alterado.');
+});
+
+test('after the undo the movement corrected can go back too; it can fail, and it can be gone', async () => {
+  const onGiveBack = vi.fn(async () => {});
+  const { text, onGone } = undoable(() => json(200, { changed_count: 1 }), { onGiveBack });
+  await userEvent.click(named('Anular regra'));
+  onGiveBack.mockRejectedValueOnce(new ApiFailure('unexpected_error'));
+  await userEvent.click(named('Devolver o movimento'));
+  expect((await screen.findByRole('alert')).textContent).toBe('Não foi possível devolver o movimento. Tente de novo.');
+  await userEvent.click(named('Devolver o movimento'));
+  expect(text()).toEqual(['O movimento «COMPRA 4821 GINASIO FITUP PORTO» voltou a «Por categorizar».']);
+  expect(onGiveBack).toHaveBeenCalledTimes(2);
+  expect(onGone).not.toHaveBeenCalled();
+
+  cleanup();
+  const other = undoable(() => json(200, { changed_count: 1 }), {
+    onGiveBack: () => Promise.reject(new ApiFailure('not_found')),
+  });
+  await userEvent.click(named('Anular regra'));
+  await userEvent.click(named('Devolver o movimento'));
+  expect(other.text()).toEqual(['Este movimento já foi eliminado. A lista foi lida de novo.']);
+  expect(other.onGone).toHaveBeenCalledTimes(1);
+});
+
+test('once she has corrected another movement, the message only says which rule it is about', () => {
+  const { text } = undoable(() => json(200, { changed_count: 1 }), { earlier: true });
+  expect(text()).toEqual(['Regra criada antes: «GINASIO» → Lazer e cultura.']);
+  expect(named('Anular regra')).toBeDefined();
+});
+
+test('without somebody to tell, there is no undo', () => {
+  shown(3);
+  expect(screen.queryByRole('button', { name: 'Anular regra' })).toBeNull();
 });

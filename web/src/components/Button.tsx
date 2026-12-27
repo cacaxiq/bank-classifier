@@ -12,6 +12,8 @@ type ButtonProps = Omit<ComponentProps<'button'>, 'className' | 'aria-busy' | 'a
   busy?: boolean;
   /** The label while busy, for example "A criar…". */
   busyLabel?: string;
+  /** It cannot be pressed yet, and will be in a moment: unlike `disabled`, it can take the focus. */
+  waiting?: boolean;
 };
 
 export function Button({
@@ -20,12 +22,13 @@ export function Button({
   icon,
   busy = false,
   busyLabel,
+  waiting = false,
   type = 'button',
   onClick,
   ...rest
 }: ButtonProps) {
   function clicked(event: MouseEvent<HTMLButtonElement>) {
-    if (busy) {
+    if (busy || waiting) {
       // Also stops a form from being sent twice, by pointer or by Enter.
       event.preventDefault();
       return;
@@ -38,7 +41,7 @@ export function Button({
       type={type}
       className={`button button--${variant}`}
       aria-busy={busy || undefined}
-      aria-disabled={busy || undefined}
+      aria-disabled={busy || waiting || undefined}
       onClick={clicked}
     >
       {busy ? <span className="spinner" aria-hidden="true" /> : icon && <Icon name={icon} />}

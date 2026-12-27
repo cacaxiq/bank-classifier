@@ -26,6 +26,9 @@ impl RuleMatcher {
         let mut rules: Vec<_> = rules
             .into_iter()
             .map(|rule| (normalize(&rule.text), rule))
+            // An earlier version could keep a text of invisible characters
+            // only; without them it would be in every description.
+            .filter(|(text, _)| !text.is_empty())
             .collect();
         rules.sort_by_key(|(_, rule)| rule.sequence);
         RuleMatcher { rules }
@@ -136,6 +139,19 @@ mod tests {
                 assert_eq!(decided, Some(3));
             }
         }
+    }
+
+    // SP-010/TC-6
+    #[test]
+    fn invisible_characters_take_no_part_and_alone_match_nothing() {
+        let rules = [
+            rule(1, "\u{3164}\u{3164}\u{3164}", RuleDirection::Both),
+            rule(2, "LO\u{200B}JA", RuleDirection::Both),
+        ];
+        for description in ["LOJA", "L\u{2060}OJA"] {
+            assert_eq!(deciding(&rules, description, Direction::Out), Some(2));
+        }
+        assert_eq!(deciding(&rules, "OUTRA", Direction::Out), None);
     }
 
     #[test]

@@ -2,9 +2,9 @@ use bank_classifier_core::categorization::CategoryKind;
 use bank_classifier_core::ports::StoreFailure;
 use bank_classifier_core::reporting::{
     AssignmentSource, CategorizedTransaction, CategorizedTransactionReader, CategoryAmount,
-    CountedAs, Page, SummaryFilter, TransactionFilter, TransactionPage,
+    CountedAs, ListedTransaction, SummaryFilter, TransactionFilter, TransactionPage,
 };
-use bank_classifier_core::shared::{Direction, Money, Month, OwnerId};
+use bank_classifier_core::shared::{Direction, Money, Month, OwnerId, Page};
 use rusqlite::types::Value;
 use rusqlite::{params_from_iter, OptionalExtension, Row};
 
@@ -14,6 +14,12 @@ use crate::platform::store::{failure, stored_date, UnitOfWork};
 /// What `transaction` reads, in its order.
 const TRANSACTION_COLUMNS: &str = "transaction_id, account_id, account_name, import_id,
     movement_date, description, amount_cents, category_id, category_name, category_kind, source";
+
+/// Newest movement first, then in the order of the file. The read model has no
+/// row number and changing it is a migration, so this one column comes from
+/// the table (SP-004, Behavior 3).
+const NEWEST_FIRST: &str = "movement_date DESC,
+    (SELECT row_number FROM transactions WHERE id = transaction_id), transaction_id";
 
 const IN: &str = "in";
 const OUT: &str = "out";
@@ -36,14 +42,10 @@ impl CategorizedTransactionReader for UnitOfWork<'_> {
                 params_from_iter(&conditions.values),
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )?;
-            // The read model has no row number and changing it is a migration,
-            // so this one column comes from the table (SP-004, Behavior 3).
             let mut statement = self.connection().prepare(&format!(
                 "SELECT {TRANSACTION_COLUMNS}
                  FROM categorized_transactions WHERE {}
-                 ORDER BY movement_date DESC,
-                     (SELECT row_number FROM transactions WHERE id = transaction_id),
-                     transaction_id
+                 ORDER BY {NEWEST_FIRST}
                  LIMIT ? OFFSET ?",
                 conditions.sql
             ))?;
@@ -63,22 +65,52 @@ impl CategorizedTransactionReader for UnitOfWork<'_> {
         read().map_err(failure)
     }
 
+    fn listed(
+        &self,
+        owner: &OwnerId,
+        filter: &TransactionFilter,
+    ) -> Result<Vec<ListedTransaction>, StoreFailure> {
+        let conditions = Conditions::of_list(owner, filter);
+        self.connection()
+            .prepare(&format!(
+                "SELECT transaction_id, description, amount_cents
+                 FROM categorized_transactions WHERE {} ORDER BY {NEWEST_FIRST}",
+                conditions.sql
+            ))
+            .and_then(|mut statement| {
+                statement
+                    .query_map(params_from_iter(&conditions.values), |row| {
+                        Ok(ListedTransaction {
+                            id: row.get(0)?,
+                            description: row.get(1)?,
+                            amount: Money::from_cents(row.get(2)?),
+                        })
+                    })?
+                    .collect()
+            })
+            .map_err(failure)
+    }
+
     fn find(
         &self,
         owner: &OwnerId,
-        transaction_id: &str,
-    ) -> Result<Option<CategorizedTransaction>, StoreFailure> {
-        self.connection()
-            .query_row(
-                &format!(
-                    "SELECT {TRANSACTION_COLUMNS} FROM categorized_transactions
-                     WHERE owner_id = ?1 AND transaction_id = ?2"
-                ),
-                [owner.as_str(), transaction_id],
-                transaction,
-            )
-            .optional()
-            .map_err(failure)
+        transaction_ids: &[String],
+    ) -> Result<Vec<CategorizedTransaction>, StoreFailure> {
+        let find = || -> rusqlite::Result<Vec<CategorizedTransaction>> {
+            let mut statement = self.connection().prepare(&format!(
+                "SELECT {TRANSACTION_COLUMNS} FROM categorized_transactions
+                 WHERE owner_id = ?1 AND transaction_id = ?2"
+            ))?;
+            let mut found = Vec::with_capacity(transaction_ids.len());
+            for id in transaction_ids {
+                let one = statement
+                    .query_row([owner.as_str(), id], transaction)
+                    .optional()?;
+                found.extend(one);
+            }
+            Ok(found)
+        };
+        find().map_err(failure)
     }
 
     fn amounts(

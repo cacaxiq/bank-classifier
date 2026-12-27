@@ -121,6 +121,19 @@ export const ptPT = {
       allCategorized: 'Todos os movimentos têm categoria.',
       noneInCategory: 'Não há movimentos nesta categoria.',
     },
+    order: {
+      label: 'Ordenar por',
+      most_repeated: 'Mais repetidos primeiro',
+      newest: 'Mais recentes primeiro',
+    },
+    startedAgain: {
+      reordered:
+        'As suas correções mudaram a ordem da lista, por isso voltámos à primeira página, onde estão os mais repetidos que faltam.',
+      changedHere:
+        'As suas correções mudaram a lista, por isso voltámos à primeira página, para que não lhe escape nenhum movimento.',
+      changedElsewhere:
+        'A lista mudou entretanto. Voltámos à primeira página para que não lhe escape nenhum movimento.',
+    },
     category: {
       of: 'Categoria de {description}',
       kinds: {
@@ -132,9 +145,100 @@ export const ptPT = {
       manual: 'Definida manualmente',
       pending: 'Prima Enter para guardar',
       notSaved: 'Não foi possível guardar a categoria. Tente de novo.',
+      gone: 'Este movimento já foi eliminado. A lista foi lida de novo.',
+      createRule: 'Criar regra',
+      createRuleFrom: 'Criar regra a partir de «{description}»',
+      notOffered: 'Não foi possível preparar a regra. Tente de novo.',
     },
   },
   rules: {
+    title: 'Regras',
+    lede: 'As regras estão ordenadas da mais antiga para a mais recente. Quando várias regras correspondem ao mesmo movimento, aplica-se a mais antiga.',
+    create: 'Nova regra',
+    list: {
+      heading: 'Lista de regras',
+      count: { one: '1 regra', other: '{count} regras' },
+      some: '{shown} de {count} regras',
+      search: 'Procurar',
+      category: 'Categoria',
+      everyCategory: 'Todas as categorias',
+      onlyOwn: { one: 'Só a que criei (1)', other: 'Só as que criei ({count})' },
+      noneOwn:
+        'Ainda não criou nenhuma regra. Estas vieram com a aplicação e já tratam dos movimentos mais comuns. Pode mudá-las como quiser.',
+      nothingFound: 'Nenhuma regra corresponde à procura.',
+      none: 'Não há regras. Os movimentos que importar ficam por categorizar até criar uma.',
+      showAll: 'Mostrar todas as regras',
+      order: 'Ordem',
+      text: 'Texto',
+      direction: 'Aplica-se a',
+      decided: 'N.º de movimentos',
+      decidedHint: 'Movimentos que esta regra decide',
+      decidedUnit: { one: 'movimento', other: 'movimentos' },
+      own: 'Criada por si',
+      actions: 'Ações',
+      change: 'Alterar',
+      changeOf: 'Alterar a regra «{text}»',
+      delete: 'Eliminar',
+      deleteOf: 'Eliminar a regra «{text}»',
+    },
+    form: {
+      new: 'Nova regra',
+      change: 'Alterar regra',
+      text: 'Texto',
+      textHint: 'Aplica-se aos movimentos cuja descrição contém este texto.',
+      category: 'Categoria',
+      chooseCategory: 'Escolha a categoria',
+      categoryMissing: 'Escolha uma categoria.',
+      cancel: 'Cancelar',
+      submit: 'Guardar regra',
+      submitting: 'A guardar…',
+      failed: 'Não foi possível guardar a regra. Tente de novo.',
+    },
+    saved: {
+      changed: {
+        one: 'Regra {rule} guardada. 1 movimento foi alterado.',
+        other: 'Regra {rule} guardada. {count} movimentos foram alterados.',
+      },
+      nothingChanged: 'Regra {rule} guardada. Nenhum movimento mudou.',
+      adviceNew: {
+        one: 'Uma regra mais antiga tem sempre prioridade. Para que a nova regra se aplique a esse movimento, altere ou elimine a regra mais antiga.',
+        other:
+          'Uma regra mais antiga tem sempre prioridade. Para que a nova regra se aplique a esses movimentos, altere ou elimine a regra mais antiga.',
+      },
+      adviceChanged: {
+        one: 'Uma regra mais antiga tem sempre prioridade. Para que esta regra se aplique a esse movimento, altere ou elimine a regra mais antiga.',
+        other:
+          'Uma regra mais antiga tem sempre prioridade. Para que esta regra se aplique a esses movimentos, altere ou elimine a regra mais antiga.',
+      },
+    },
+    deletion: {
+      title: 'Eliminar a regra «{text}»?',
+      decides: {
+        one: 'Neste momento decide 1 movimento.',
+        other: 'Neste momento decide {count} movimentos.',
+      },
+      counting: 'A contar os movimentos que decide…',
+      notCounted: 'Não foi possível contar os movimentos que esta regra decide.',
+      decidesNone: 'Neste momento não decide nenhum movimento.',
+      effect:
+        'Os movimentos que ela categorizou voltam a ser avaliados pelas outras regras; aplica-se a mais antiga que corresponder.',
+      rest: 'Os que não corresponderem a nenhuma ficam por categorizar.',
+      byHand: 'Os movimentos com categoria escolhida à mão ficam como estão.',
+      final: 'Não é possível desfazer a eliminação.',
+      starting:
+        'Não é possível desfazer a eliminação. Esta regra veio com a aplicação: se a criar de novo, passa a contar como a mais recente.',
+      submit: 'Eliminar regra',
+      submitting: 'A eliminar…',
+      failed: 'Não foi possível eliminar a regra. Tente de novo.',
+      done: {
+        one: 'Regra {rule} eliminada. 1 movimento foi alterado.',
+        other: 'Regra {rule} eliminada. {count} movimentos foram alterados.',
+      },
+      doneNothing: 'Regra {rule} eliminada. Nenhum movimento mudou.',
+    },
+    /** In the place `{rule}` of the messages. */
+    named: '«{text}» → {category}',
+    gone: 'Esta regra já não existe.',
     proposal: {
       title: 'Criar uma regra?',
       corrected: 'Movimento corrigido',
@@ -161,6 +265,24 @@ export const ptPT = {
         one: '1 passa para a categoria «{category}».',
         other: '{count} passam para a categoria «{category}».',
       },
+      matchesAll: {
+        one: 'Esta regra corresponde a 1 movimento existente.',
+        other: 'Esta regra corresponde a {count} movimentos existentes.',
+      },
+      appliesToChosen: {
+        one: '1 passa para a categoria que escolher.',
+        other: '{count} passam para a categoria que escolher.',
+      },
+      stays: {
+        one: '1 fica na categoria «{category}».',
+        other: '{count} ficam na categoria «{category}».',
+      },
+      leaves: {
+        one: '1 movimento deixa de ser decidido por esta regra.',
+        other: '{count} movimentos deixam de ser decididos por esta regra.',
+      },
+      decidedExamples: 'Movimentos que esta regra decide',
+      released: 'Os movimentos que deixarem de corresponder voltam a ser avaliados pelas outras regras.',
       heldBack: {
         one: '1 não muda, porque uma regra mais antiga já o decide:',
         other: '{count} não mudam, porque uma regra mais antiga já os decide:',
@@ -180,11 +302,12 @@ export const ptPT = {
     },
     created: {
       changed: {
-        one: 'Regra criada. 1 movimento foi alterado.',
-        other: 'Regra criada. {count} movimentos foram alterados.',
+        one: 'Regra {rule} criada. 1 movimento foi alterado.',
+        other: 'Regra {rule} criada. {count} movimentos foram alterados.',
       },
-      nothingYet: 'Regra guardada. Vai aplicar-se aos próximos movimentos que importar.',
-      nothingChanged: 'Regra guardada. Nenhum movimento mudou.',
+      nothingYet: 'Regra {rule} guardada. Vai aplicar-se aos próximos movimentos que importar.',
+      nothingChanged: 'Regra {rule} guardada. Nenhum movimento mudou.',
+      earlier: 'Regra criada antes: {rule}.',
       heldBack: {
         one: '1 movimento que corresponde não foi alterado, porque a regra mais antiga «{text}» → {category} já o decide.',
         other:
@@ -195,6 +318,23 @@ export const ptPT = {
         other:
           'Uma regra mais antiga tem sempre prioridade. Se quiser mudar esses movimentos, corrija-os um a um na lista.',
       },
+      older: 'Ou altere ou elimine a regra mais antiga na {rules}.',
+      olderLink: 'lista de regras',
+      undo: 'Anular regra',
+      undoing: 'A anular…',
+      undoFailed: 'Não foi possível anular a regra. Tente de novo.',
+      undone: {
+        one: 'Regra {rule} anulada. 1 movimento foi alterado.',
+        other: 'Regra {rule} anulada. {count} movimentos foram alterados.',
+      },
+      undoneNothing: 'Regra {rule} anulada. Nenhum movimento foi alterado.',
+      corrected:
+        'O movimento que corrigiu, «{description}», mantém a categoria que escolheu, «{category}». Se também estava errada, devolva-o a «{uncategorized}».',
+      withoutCategory: 'O movimento que corrigiu, «{description}», está em «{category}».',
+      giveBack: 'Devolver o movimento',
+      givingBack: 'A devolver…',
+      givenBack: 'O movimento «{description}» voltou a «{category}».',
+      notGivenBack: 'Não foi possível devolver o movimento. Tente de novo.',
     },
   },
   pages: {
@@ -254,7 +394,7 @@ export const ptPT = {
         title: 'A maioria destes movimentos vai entrar como dinheiro recebido.',
         card: 'Não importe se for um extrato de cartão de crédito: ainda não é possível lê-lo corretamente e as compras seriam contadas como receitas.',
         debits: 'Não importe se escolheu só a coluna dos débitos: as despesas seriam contadas como receitas.',
-        right: 'Confirme só se for mesmo dinheiro que entrou nesta conta, como um ordenado. Uma importação não pode ser anulada.',
+        right: 'Confirme só se for mesmo dinheiro que entrou nesta conta, como um ordenado. Se se enganar, pode eliminar a importação no Histórico.',
         confirm: 'Confirmo que são entradas de dinheiro nesta conta',
         pending: 'Para importar, leia primeiro o aviso e confirme.',
       },
@@ -298,6 +438,42 @@ export const ptPT = {
         'Nenhuma linha pôde ser lida com estas colunas. Verifique a escolha das colunas.',
       mapping_invalid: 'Escolha três colunas diferentes.',
     },
+  },
+  history: {
+    title: 'Histórico de importações',
+    lede: 'Cada ficheiro que importou, do mais recente para o mais antigo. Se importou um por engano, pode eliminar a importação: saem só os movimentos que entraram com ela.',
+    heading: 'Importações',
+    count: { one: '1 importação', other: '{count} importações' },
+    empty: 'Ainda não importou nenhum ficheiro.',
+    import: 'Importar ficheiro',
+    when: 'Data e hora',
+    file: 'Ficheiro',
+    account: 'Conta',
+    added: 'Adicionados',
+    addedHint: 'Novos',
+    skipped: 'Ignorados',
+    skippedHint: 'Já existiam',
+    rejected: 'Rejeitados',
+    rejectedHint: 'Ilegíveis',
+    actions: 'Ações',
+    delete: 'Eliminar',
+    deleteOf: 'Eliminar a importação do ficheiro «{file}», de {when}',
+    deletion: {
+      title: 'Eliminar a importação do ficheiro «{file}» na conta «{account}»?',
+      removes: { one: 'Será removido 1 movimento.', other: 'Serão removidos {count} movimentos.' },
+      removesNone: 'Não há movimentos para remover.',
+      keeps: 'As regras ficam. As categorias que escolheu à mão nesses movimentos perdem-se.',
+      again: 'Se outro ficheiro tiver os mesmos movimentos, importe-o outra vez para os recuperar.',
+      submit: 'Eliminar importação',
+      submitting: 'A eliminar…',
+      failed: 'Não foi possível eliminar a importação. Tente de novo.',
+      done: {
+        one: 'Importação eliminada. 1 movimento removido.',
+        other: 'Importação eliminada. {count} movimentos removidos.',
+      },
+      doneNothing: 'Importação eliminada. Não tinha movimentos.',
+    },
+    gone: 'Esta importação já não existe.',
   },
   openFromStart: {
     title: 'Abra a aplicação a partir do endereço mostrado no arranque.',

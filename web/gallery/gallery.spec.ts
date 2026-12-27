@@ -23,6 +23,10 @@ const test = base.extend<{ clean: void }>({
 
 async function expectAccessible(page: Page) {
   const { violations } = await new AxeBuilder({ page })
+    // The same rules on the whole page, which has no frames: run at once in it, and
+    // without listing every element that passed. That took most of the time.
+    .setLegacyMode(true)
+    .options({ resultTypes: ['violations'] })
     .withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-practice'])
     .analyze();
   expect(violations.map(({ id, nodes }) => `${id}: ${nodes.map(({ html }) => html).join(' ')}`)).toEqual([]);
@@ -45,6 +49,7 @@ const VIEWS = [
   'transactions-loading',
   'transactions-failed',
   'transactions-corrected',
+  'transactions-earlier-rule',
   'transactions-not-saved',
   'transactions-nothing-yet',
   'transactions-held-back',
@@ -55,38 +60,95 @@ const VIEWS = [
   'rule-alone',
   'rule-short',
   'rule-long',
+  'rules',
+  'rules-none-own',
+  'rules-many',
+  'rules-none',
+  'rules-loading',
+  'rules-failed',
+  'history',
+  'history-many',
+  'history-none',
+  'history-loading',
+  'history-failed',
+];
+/** By `confirm`: only the dialog, what follows it, or (null) a button that asks nothing. What opens on top of "Regras" and "Histórico", and what is said afterwards. */
+const TASKS: readonly [view: string, opener: RegExp, confirm?: string | null][] = [
+  ['transactions-undo', /^Anular regra$/, null],
+  ['rules-held-back', /^Nova regra$/],
+  ['rules-held-back', /^Alterar a regra «GINASIO INVENTADO»$/],
+  ['rules-held-back', /^Alterar a regra «GINASIO INVENTADO»$/, 'Guardar regra'],
+  ['rules-refused', /^Alterar a regra «GINASIO INVENTADO»$/, 'Guardar regra'],
+  ['rules', /^Alterar a regra «PAGAMENTO_SEM_QUEBRAS_/],
+  ['rules', /^Eliminar a regra «PAGAMENTO_SEM_QUEBRAS_/],
+  ['rules', /^Eliminar a regra «CONTINENTE»$/, 'Eliminar regra'],
+  ['rules-refused', /^Eliminar a regra «CONTINENTE»$/, 'Eliminar regra'],
+  ['history', /^Eliminar a importação do ficheiro «Movimentos_da_conta/],
+  ['history', /^Eliminar a importação do ficheiro «um-só/, 'Eliminar importação'],
+  ['history-refused', /^Eliminar a importação do ficheiro «um-só/, 'Eliminar importação'],
 ];
 const DIALOGS = ['Abrir confirmação', 'Abrir confirmação ocupada', 'Abrir confirmação com erro', 'Abrir formulário'];
 
+/** Everything there is to look at, each one opened and scanned by itself. */
+const LOOKS: readonly { name: string; open: (page: Page, theme: string) => Promise<void> }[] = [
+  ...VIEWS.map((view) => ({
+    name: view,
+    open: async (page: Page, theme: string) => {
+      await page.goto(`/gallery/?view=${view}&theme=${theme}`);
+      // Behind an open dialog it is there, but not for a screen reader.
+      await expect(page.locator('h1')).toBeVisible();
+    },
+  })),
+  ...TASKS.map(([view, opener, confirm]) => ({
+    name: `${view}: ${opener.source} ${confirm ?? ''}`,
+    open: async (page: Page, theme: string) => {
+      await page.goto(`/gallery/?view=${view}&theme=${theme}`);
+      await page.getByRole('button', { name: opener }).click();
+      if (confirm === null) {
+        await expect(page.getByRole('button', { name: opener })).toHaveCount(0);
+        return;
+      }
+      const dialog = page.locator('dialog[open]');
+      await expect(dialog).toBeVisible();
+      if (confirm) {
+        await dialog.getByRole('button', { name: confirm }).click();
+        await expect(page.locator('.message').first()).toBeVisible();
+      } else {
+        expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+      }
+    },
+  })),
+  ...DIALOGS.map((name) => ({
+    name,
+    open: async (page: Page, theme: string) => {
+      await page.goto(`/gallery/?theme=${theme}`);
+      await page.getByRole('button', { name, exact: true }).click();
+      const dialog = page.locator('dialog[open]');
+      await expect(dialog).toBeVisible();
+      expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
+    },
+  })),
+];
+/** In groups, so that they run at the same time; mixed, because some take much longer. */
+const GROUPS = 6;
+
 for (const theme of ['light', 'dark']) {
   for (const width of [1280, 320]) {
-    test(`every component and composition, ${theme}, ${width} px`, async ({ page }) => {
-      // Many views, each one scanned.
-      test.setTimeout(180_000);
-      await page.setViewportSize({ width, height: 720 });
-      // Without this the scan can catch a dialog halfway through its entrance.
-      await page.emulateMedia({ reducedMotion: 'reduce' });
-      for (const view of VIEWS) {
-        await test.step(view, async () => {
-          await page.goto(`/gallery/?view=${view}&theme=${theme}`);
-          // Behind an open dialog it is there, but not for a screen reader.
-          await expect(page.locator('h1')).toBeVisible();
-          expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-          await expectAccessible(page);
-        });
-      }
-      await page.goto(`/gallery/?theme=${theme}`);
-      for (const name of DIALOGS) {
-        await test.step(name, async () => {
-          await page.getByRole('button', { name, exact: true }).click();
-          const dialog = page.locator('dialog[open]');
-          await expect(dialog).toBeVisible();
-          expect(await dialog.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(true);
-          await expectAccessible(page);
-          await page.reload();
-        });
-      }
-    });
+    for (let group = 0; group < GROUPS; group += 1) {
+      test(`every component and composition, ${theme}, ${width} px, part ${group + 1} of ${GROUPS}`, async ({ page }) => {
+        test.setTimeout(120_000);
+        await page.setViewportSize({ width, height: 720 });
+        // Without this the scan can catch a dialog halfway through its entrance.
+        await page.emulateMedia({ reducedMotion: 'reduce' });
+        for (const { name, open } of LOOKS.filter((_, index) => index % GROUPS === group)) {
+          await test.step(name, async () => {
+            await open(page, theme);
+            expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+            await expectAccessible(page);
+          });
+        }
+      });
+    }
   }
 }
 
@@ -116,9 +178,13 @@ test('first run with the keyboard only: order, visible focus, error', async ({ p
     page.getByRole('link', { name: 'Classificador Bancário' }),
     page.getByRole('link', { name: 'Movimentos' }),
     page.getByRole('link', { name: 'Importar' }),
+    page.getByRole('link', { name: 'Regras' }),
+    page.getByRole('link', { name: 'Histórico' }),
     field,
     submit,
   ];
+  // A key pressed before the screen is there goes nowhere.
+  await expect(field).toBeVisible();
   for (const stop of order) {
     await page.keyboard.press('Tab');
     await expect(stop).toBeFocused();
@@ -253,4 +319,65 @@ test('SP-006: whatever the proposal shows, "Criar regra" is in sight', async ({ 
       await expect(page.getByRole('textbox')).toBeInViewport({ ratio: 1 });
     }
   }
+});
+
+test('SP-010, SP-016: the button that takes away never has the focus first, and is in sight', async ({ page }) => {
+  for (const [view, opener, confirm] of [
+    ['rules', /^Eliminar a regra «PAGAMENTO_SEM_QUEBRAS_/, 'Eliminar regra'],
+    ['history', /^Eliminar a importação do ficheiro «Movimentos_da_conta/, 'Eliminar importação'],
+  ] as const) {
+    for (const size of [{ width: 1280, height: 720 }, { width: 320, height: 568 }]) {
+      await page.setViewportSize(size);
+      await page.goto(`/gallery/?view=${view}`);
+      const open = page.getByRole('button', { name: opener });
+      await open.focus();
+      const before = await open.boundingBox();
+      await page.keyboard.press('Enter');
+      const dialog = page.getByRole('alertdialog');
+      await expect(dialog.getByRole('button', { name: 'Cancelar' })).toBeFocused();
+      await expect(dialog.getByRole('button', { name: 'Cancelar' })).toBeInViewport({ ratio: 1 });
+      await expect(dialog.getByRole('button', { name: confirm })).toBeInViewport({ ratio: 1 });
+      // And what she is asked, from its first line.
+      expect(await dialog.evaluate((element) => element.scrollTop)).toBe(0);
+      // Enter once more changes nothing, and she is where she was.
+      await page.keyboard.press('Enter');
+      await expect(dialog).toHaveCount(0);
+      await expect(open).toBeFocused();
+      expect((await open.boundingBox())!.y).toBeCloseTo(before!.y, 0);
+    }
+  }
+});
+
+test('SP-010: far down a long list, changing and deleting keep the place', async ({ page }) => {
+  await page.goto('/gallery/?view=rules-many');
+  const change = (number: number) => page.getByRole('button', { name: `Alterar a regra «LOJA INVENTADA ${number}»` });
+  await change(150).scrollIntoViewIfNeeded();
+  await change(150).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Guardar regra' }).click();
+  await expect(page.locator('.notice')).toBeInViewport({ ratio: 0.9 });
+  await expect(change(150)).toBeFocused();
+  await expect(change(150)).toBeInViewport({ ratio: 1 });
+  const place = (await change(150).boundingBox())!.y;
+  await page.getByRole('button', { name: 'Eliminar a regra «LOJA INVENTADA 150»' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Eliminar regra' }).click();
+  await expect(change(150)).toHaveCount(0);
+  await expect(page.getByRole('heading', { level: 2, name: 'Lista de regras' })).toBeFocused();
+  expect(Math.abs((await change(151).boundingBox())!.y - place)).toBeLessThan(80);
+  await page.keyboard.press('Tab');
+  await expect(change(151)).toBeFocused();
+});
+
+test('the scan sees what is wrong: a field without a name, and a text too faint', async ({ page }) => {
+  await page.goto('/gallery/?view=rules');
+  await expect(page.locator('h1')).toBeVisible();
+  await page.evaluate(() => {
+    document.querySelector('main')!.append(document.createElement('input'));
+    document.querySelector('h1')!.style.color = 'silver';
+  });
+  const failure = await expectAccessible(page).then(
+    () => '',
+    (error: Error) => error.message,
+  );
+  expect(failure).toContain('label: <input>');
+  expect(failure).toContain('color-contrast: <h1');
 });

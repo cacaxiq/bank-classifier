@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { formatCounted, formatFileSize, formatCount, formatDate, formatMoney, formatMonth, formatShare } from './index';
+import { formatCounted, formatFileSize, formatCount, formatDate, formatDateTime, formatMoney, formatMonth, formatShare } from './index';
 
 /** Every space of a number is a no-break space. */
 const fixed = (text: string) => text.replaceAll(' ', '\u00a0');
@@ -61,4 +61,9 @@ test('shares read at a glance, and a small one is never nothing', () => {
   expect([0, 1, 49, 50, 3449, 3450, 10_000, -320].map(formatShare)).toEqual(
     ['0%', '<1%', '<1%', '1%', '34%', '35%', '100%', '-3%'],
   );
+});
+
+test('a moment is written in the time of where she is, whatever the zone it was stored in', () => {
+  expect(formatDateTime(new Date(2026, 2, 5, 9, 7).toISOString())).toBe('05/03/2026\u00a009:07');
+  expect(formatDateTime(new Date(2026, 11, 31, 23, 59).toISOString())).toBe('31/12/2026\u00a023:59');
 });

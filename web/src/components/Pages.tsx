@@ -9,15 +9,18 @@ export function Pages({
   offset,
   limit,
   total,
+  more = false,
   onChange,
 }: {
   /** How many rows come before the page shown. */
   offset: number;
   limit: number;
   total: number;
+  /** There is more to see than the numbers say: going on is always possible. */
+  more?: boolean;
   onChange: (offset: number) => void;
 }) {
-  if (total <= limit) {
+  if (total <= limit && !more) {
     return null;
   }
   return (
@@ -31,7 +34,7 @@ export function Pages({
           pages: formatCount(Math.ceil(total / limit)),
         })}
       </p>
-      <Button disabled={offset + limit >= total} onClick={() => onChange(offset + limit)}>
+      <Button disabled={offset + limit >= total && !more} onClick={() => onChange(offset + limit)}>
         {copy.next}
       </Button>
     </nav>

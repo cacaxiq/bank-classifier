@@ -6,7 +6,7 @@ status: in-progress
 requested: 2026-12-27
 closed:
 spec: SP-016
-story: 
+story: S-008
 cycles: [06]
 commits: []
 branch:                  # empty when committed straight to the base branch

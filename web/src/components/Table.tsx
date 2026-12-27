@@ -9,9 +9,13 @@ import { Icon } from './Icon';
 export type Column<Row> = {
   key: string;
   header: string;
+  /** Only for a column of buttons, whose names say what they do. */
+  headerHidden?: boolean;
+  /** What the header means, under it. */
+  hint?: string;
   cell: (row: Row) => ReactNode;
-  /** `end`: amounts and counts, aligned on the right. `fit`: dates. `label`: a short name. `control`: a field. */
-  align?: 'start' | 'end' | 'fit' | 'label' | 'control';
+  /** `end`: amounts and counts, aligned on the right. `fit`: dates. `label`: a short name. `control`: a field. `direction`: one short word. `actions`: the buttons of the row. */
+  align?: 'start' | 'end' | 'fit' | 'label' | 'control' | 'direction' | 'actions';
   /** The column that names the row, read with each of its cells. */
   rowHeader?: boolean;
   /** What the column is used for: marks the whole column. */
@@ -90,7 +94,13 @@ export function Table<Row>({
                   <span className="table__tag">{column.tag}</span>{' '}
                 </>
               )}
-              <bdi>{column.header}</bdi>
+              <bdi className={column.headerHidden ? 'visually-hidden' : undefined}>{column.header}</bdi>
+              {column.hint && (
+                <>
+                  {' '}
+                  <span className="table__hint">{column.hint}</span>
+                </>
+              )}
             </th>
           ))}
         </tr>

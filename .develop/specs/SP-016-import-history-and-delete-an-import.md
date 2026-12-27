@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 1
 estimate: M
 change: C-010
-version: 1
+version: 2
 external:
 date: 2026-12-27
 ---
@@ -32,7 +32,7 @@ Not included: the remembered mapping (SP-007); deleting an account or all data (
 
 Read [[architecture]] sections 1.3 (Import), 3.2 (`Import`, `ImportPage`, `RemovedCount`), 4.2 (deletion is real) and [[0012-duplicates-by-count-without-the-row-balance]].
 
-**1. History** — `GET /api/imports`, paginated, newest first (ties by id): time, file name, account id and name, `added_count`, `skipped_count`, `rejected_count` and `transaction_count` (those that exist now). An import that added nothing is listed too.
+**1. History** — `GET /api/imports`, paginated, newest first (of the same second, the later one first): time, file name, account id and name, `added_count`, `skipped_count`, `rejected_count` and `transaction_count` (those that exist now). An import that added nothing is listed too.
 
 **2. Delete** — `DELETE /api/imports/{id}`: in one unit of work the import, its transactions and their assignments are removed, rows deleted and overwritten (`secure_delete`). Nothing about it is kept. Rules stay, including those created from its movements. Answer: `removed_transactions`. Unknown import: `404 not_found`. Log: `import_deleted`, identifiers and the count; no file name.
 
@@ -89,3 +89,5 @@ The order between the tasks of the two specs is only about files: neither spec n
 <!-- append-only: version, date, what changed, why, change record -->
 
 - **Version 1 — 2026-12-27.** Made of the history of SP-007 (S-002/AC-10) and of the first part of SP-014 (S-008/AC-1, AC-2, AC-3 and its TC-2). Why: a wrong import and a wrong rule were the two things that could not be undone. Once the owner has taught rules, starting again with an empty folder would lose them; and it must exist before the card (SP-011), where a second account and the choice of sign make a wrong import more likely. New: what happens with files that overlap (Behavior 3, TC-3), which is the case of the owner's own exports. Change record: to be opened by the orchestrator.
+
+- **Version 2 — 2026-12-27.** What changed, after the checks of cycle 06: the order of imports of the same second; an import that holds no movement is deleted with "Não há movimentos para remover." and no warning about categories. The store keeps no free pages ([[architecture]] §4.2).

@@ -77,6 +77,20 @@ impl Running {
             .await
     }
 
+    /// Sends the values to change as the interface does.
+    pub async fn patch(&self, path: &str, body: &Value) -> TestResponse {
+        self.with_token(Method::PATCH, path)
+            .add_header(ORIGIN, self.origin())
+            .json(body)
+            .await
+    }
+
+    pub async fn delete(&self, path: &str) -> TestResponse {
+        self.with_token(Method::DELETE, path)
+            .add_header(ORIGIN, self.origin())
+            .await
+    }
+
     /// Sends a form as the interface does.
     pub async fn post_form(&self, path: &str, form: MultipartForm) -> TestResponse {
         self.with_token(Method::POST, path)

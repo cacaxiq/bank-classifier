@@ -39,6 +39,11 @@ impl Store {
         keep_for_the_owner(&file);
         let mut connection = connect(&file).map_err(failure)?;
         migrations::apply(&mut connection, migrations, existed.then_some(&file))?;
+        if let Err(error) = keep_no_free_pages(&connection) {
+            // The store is as it was and works; the next start tries again.
+            let cause = failure(error).into();
+            logging::log(Event::Warning, &[Field::Cause(cause)]);
+        }
         Ok(Store {
             connection: Arc::new(Mutex::new(connection)),
         })
@@ -118,7 +123,25 @@ fn connect(file: &Path) -> rusqlite::Result<Connection> {
     // temporary folder of the system.
     connection.pragma_update_and_check(None, "journal_mode", "DELETE", |_| Ok(()))?;
     connection.pragma_update(None, "temp_store", "MEMORY")?;
+    // The file is written only by a commit, so work that is undone or cut off
+    // before it leaves nothing there. The changes wait in memory.
+    connection.pragma_update(None, "cache_spill", "OFF")?;
     Ok(connection)
+}
+
+/// Every commit gives the pages it freed back to the file system. A commit
+/// that fails or is cut off is undone from the journal, which restores the
+/// pages in use and cuts the ones added, but knows nothing of a page that was
+/// free: what was written there would stay, in a store that does not show it.
+/// A store that is new, or made before this setting, is rewritten once, which
+/// also cleans it. Only then: setting it writes to the file.
+fn keep_no_free_pages(connection: &Connection) -> rusqlite::Result<()> {
+    const FULL: i64 = 1;
+    let mode: i64 = connection.pragma_query_value(None, "auto_vacuum", |row| row.get(0))?;
+    if mode != FULL {
+        connection.execute_batch("PRAGMA auto_vacuum = FULL; VACUUM;")?;
+    }
+    Ok(())
 }
 
 /// Changes the setting and reads it back: SQLite ignores the change, without
@@ -223,6 +246,75 @@ mod tests {
         assert_eq!(names(&store), 1);
     }
 
+    // C13 (security, cycle 06): undoing does not clean the pages that were
+    // free before, and a process killed on the way leaves what is in the file.
+    #[test]
+    fn nothing_reaches_the_file_before_the_commit() {
+        const MARKED: &str = "WITH RECURSIVE numbers (n) AS
+                 (SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < 20000)
+             INSERT INTO things SELECT printf('MARKER %0300d', n) FROM numbers";
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(folder.path(), ONE_TABLE).unwrap();
+        let run = |unit: &UnitOfWork<'_>, sql: &str| {
+            unit.connection()
+                .execute(sql, [])
+                .map(|_| ())
+                .map_err(failure)
+        };
+        let is_marked = || {
+            let content = std::fs::read(folder.path().join(STORE_FILE_NAME)).unwrap();
+            content.windows(6).any(|part| part == b"MARKER")
+        };
+        store.unit_of_work(|unit| run(unit, MARKED)).unwrap();
+        assert!(is_marked());
+        store
+            .unit_of_work(|unit| run(unit, "DELETE FROM things"))
+            .unwrap();
+        assert!(!is_marked());
+
+        let undone = store.unit_of_work(|unit| {
+            run(unit, MARKED)?;
+            assert!(!is_marked(), "in the middle");
+            Err::<(), _>(StoreFailure::Failed)
+        });
+        assert_eq!(undone, Err(StoreFailure::Failed));
+        assert!(!is_marked(), "after it was undone");
+    }
+
+    // C13: a store of an earlier version, with what an import that failed left
+    // in its free pages, is cleaned by the first start and keeps its rows.
+    #[test]
+    fn a_store_with_free_pages_is_cleaned_once_when_it_is_opened() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join(STORE_FILE_NAME);
+        let store = Store::open(folder.path(), ONE_TABLE).unwrap();
+        store.unit_of_work(insert).unwrap();
+        drop(store);
+        let earlier = Connection::open(&file).unwrap();
+        earlier
+            .execute_batch(
+                "PRAGMA auto_vacuum = NONE; VACUUM; PRAGMA secure_delete = OFF;
+                 CREATE TABLE lost (text TEXT);
+                 WITH RECURSIVE numbers (n) AS
+                     (SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < 1000)
+                 INSERT INTO lost SELECT printf('MARKER %0300d', n) FROM numbers;
+                 DROP TABLE lost;",
+            )
+            .unwrap();
+        drop(earlier);
+        let content = || std::fs::read(&file).unwrap();
+        let is_marked = |content: &[u8]| content.windows(6).any(|part| part == b"MARKER");
+        assert!(is_marked(&content()));
+
+        let store = Store::open(folder.path(), ONE_TABLE).unwrap();
+        assert_eq!(names(&store), 1);
+        let cleaned = content();
+        assert!(!is_marked(&cleaned));
+        drop(store);
+        drop(Store::open(folder.path(), ONE_TABLE).unwrap());
+        assert!(content() == cleaned, "only once");
+    }
+
     #[test]
     fn every_connection_has_the_settings_of_the_design() {
         let folder = tempfile::tempdir().unwrap();
@@ -236,6 +328,8 @@ mod tests {
         assert_eq!(number("foreign_keys"), 1);
         assert_eq!(number("secure_delete"), 1);
         assert_eq!(number("temp_store"), 2);
+        assert_eq!(number("cache_spill"), 0);
+        assert_eq!(number("auto_vacuum"), 1);
         let journal: String = connection
             .pragma_query_value(None, "journal_mode", |row| row.get(0))
             .unwrap();

@@ -6,19 +6,15 @@ use axum::extract::{Query, State};
 use axum::routing::get;
 use axum::{Json, Router};
 use bank_classifier_core::reporting::{
-    self, GetSummary, ListTransactions, Page, SummaryFilter, TransactionFilter,
+    self, GetSummary, ListTransactions, SummaryFilter, TransactionFilter,
 };
 use bank_classifier_core::shared::{self, MonthUnreadable};
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 use crate::categorization::http::CategoryKind;
 use crate::importing::imports_http::Direction;
 use crate::platform::application::{date_text, Application};
-use crate::platform::http::{read_query, ApiError};
-
-const DEFAULT_LIMIT: u32 = 50;
-const MAX_LIMIT: u32 = 200;
+use crate::platform::http::{default_limit, page, read_query, ApiError, Id};
 
 pub fn routes() -> Router<Application> {
     Router::new()
@@ -50,19 +46,6 @@ impl From<Month> for String {
     }
 }
 
-/// An identifier in an address, written as the store keeps it.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(try_from = "String")]
-pub struct Id(String);
-
-impl TryFrom<String> for Id {
-    type Error = uuid::Error;
-
-    fn try_from(text: String) -> Result<Self, uuid::Error> {
-        Uuid::parse_str(&text).map(|id| Id(id.to_string()))
-    }
-}
-
 /// The transactions behind a total: `income` is income categories and
 /// uncategorized money in, `spending` is spending categories and uncategorized
 /// money out, `counted` is both.
@@ -74,6 +57,18 @@ pub enum CountedAs {
     Spending,
     Counted,
     InternalTransfer,
+}
+
+/// The order of the list. `most_repeated` puts together the transactions with
+/// the same rule text and the same direction, the largest set first; inside a
+/// set, the newest movement first.
+#[derive(Debug, Clone, Copy, Default, Deserialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum TransactionOrder {
+    #[default]
+    Newest,
+    MostRepeated,
 }
 
 #[derive(Debug, Deserialize)]
@@ -101,6 +96,10 @@ pub struct TransactionQuery {
     fixed_commitment: Option<bool>,
     #[cfg_attr(feature = "test-support", param(nullable = false))]
     counted_as: Option<CountedAs>,
+    /// `newest` when absent.
+    #[cfg_attr(feature = "test-support", param(value_type = Option<TransactionOrder>, nullable = false))]
+    #[serde(default)]
+    order: TransactionOrder,
     #[cfg_attr(
         feature = "test-support",
         param(minimum = 1, maximum = 200, default = 50)
@@ -110,10 +109,6 @@ pub struct TransactionQuery {
     #[cfg_attr(feature = "test-support", param(default = 0))]
     #[serde(default)]
     offset: u32,
-}
-
-fn default_limit() -> u32 {
-    DEFAULT_LIMIT
 }
 
 #[derive(Debug, Deserialize)]
@@ -250,7 +245,7 @@ pub struct Summary {
     path = "/transactions",
     operation_id = "listTransactions",
     tag = "reporting",
-    summary = "The transactions that match, newest movement first",
+    summary = "The transactions that match, newest movement first unless another order is asked",
     params(TransactionQuery),
     responses(
         (status = 200, description = "A page of the transactions", body = TransactionPage),
@@ -263,13 +258,8 @@ pub async fn list_transactions(
     query: Result<Query<TransactionQuery>, QueryRejection>,
 ) -> Result<Json<TransactionPage>, ApiError> {
     let query = read_query(query)?;
-    if !(1..=MAX_LIMIT).contains(&query.limit) {
-        return Err(ApiError::validation_failed());
-    }
-    let page = Page {
-        limit: query.limit,
-        offset: query.offset,
-    };
+    let page = page(query.limit, query.offset)?;
+    let order = query.order.into();
     let filter = TransactionFilter::from(query);
     let found = application
         .run(move |application, unit| {
@@ -277,7 +267,7 @@ pub async fn list_transactions(
                 transactions: unit,
                 current_owner: &application.current_owner,
             }
-            .run(&filter, page)
+            .run(&filter, order, page)
         })
         .await?;
     Ok(Json(found.into()))
@@ -313,6 +303,15 @@ pub async fn get_summary(
         })
         .await?;
     Ok(Json(Summary::of(summary, from, to)))
+}
+
+impl From<TransactionOrder> for reporting::TransactionOrder {
+    fn from(order: TransactionOrder) -> Self {
+        match order {
+            TransactionOrder::Newest => reporting::TransactionOrder::Newest,
+            TransactionOrder::MostRepeated => reporting::TransactionOrder::MostRepeated,
+        }
+    }
 }
 
 impl From<TransactionQuery> for TransactionFilter {

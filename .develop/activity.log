@@ -146,3 +146,26 @@
 2026-12-27T05:53:25Z|architect|team|SP-010|Two ways to undo come next: a rule and an import
 2026-12-27T05:53:27Z|team|dev-backend|SP-010|T-058, T-059, T-026, T-060 assigned
 2026-12-27T05:53:27Z|team|dev-frontend|SP-010|T-027, T-061, T-056, T-062, T-063 assigned
+2026-12-27T06:16:13Z|dev-backend|dev-frontend|SP-016|Undo ready: import deleted and brought back, 398 movements again
+2026-12-27T06:16:14Z|dev-backend|architect|SP-016|Finding 34 (medium): The safety copy of a future update would keep imports deleted later
+2026-12-27T06:32:38Z|dev-frontend|team|SP-010|Rules and history screens ready
+2026-12-27T06:40:26Z|team|reviewer|SP-010|Undoing rules and imports ready for review, security and QA
+2026-12-27T06:50:17Z|security|team|SP-016|Security approved: deletions leave no trace, 2 new low
+2026-12-27T06:50:17Z|security|dev-backend|SP-016|Finding 35 (low): After a deletion, a later failed import can leave movements in free pages
+2026-12-27T06:50:38Z|reviewer|dev-frontend|SP-010|Finding 36 (high): Next page can skip movements in silence after a correction
+2026-12-27T06:50:39Z|reviewer|dev-frontend|SP-010|Review rejected: paging can skip movements
+2026-12-27T06:52:39Z|qa|team|SP-010|QA approved 18/18; go ahead once the fixes are retested
+2026-12-27T06:52:40Z|qa|dev-frontend|SP-010|Finding 37 (medium): Undoing a rule leaves the corrected movement hidden in the wrong category
+2026-12-27T06:52:40Z|qa|dev-frontend|SP-010|Finding 38 (medium): The rule-created message does not name the rule
+2026-12-27T07:07:38Z|dev-backend|team|SP-016|Killed in the middle of a deletion: next start gives everything back
+2026-12-27T07:07:39Z|team|||Finding 35 resolved
+2026-12-27T07:41:57Z|dev-frontend|reviewer|SP-010|Paging never skips; messages name the rule; browser tests 4x faster
+2026-12-27T07:41:57Z|team|||Finding 36 resolved
+2026-12-27T07:41:58Z|team|||Finding 37 resolved
+2026-12-27T07:41:58Z|team|||Finding 38 resolved
+2026-12-27T07:50:30Z|security|team|SP-016|Second look approved: no trace after 16 forced failures
+2026-12-27T07:50:30Z|security|architect|SP-014|Finding 39 (low): Killed within 5 ms of a deletion's end, deleted rows can stay past the end of the file
+2026-12-27T07:58:53Z|reviewer|team|SP-010|Second look approved: 6000 random walks, no movement missed
+2026-12-27T07:58:53Z|reviewer|dev-frontend|SP-010|Finding 40 (low): By date, going back to the first page is often needless; a changed order can open page 2 unannounced
+2026-12-27T08:00:42Z|qa|team|SP-010|Go ahead: yes, with the checking files
+2026-12-27T08:00:42Z|qa|dev-frontend|SP-010|Finding 41 (low): Next page shows page 1 once again after a correction without a rule

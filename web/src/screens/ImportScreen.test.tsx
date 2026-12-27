@@ -487,7 +487,7 @@ test('SP-004/TC-4: a file that is mostly money in is imported only after she con
       'e as compras seriam contadas como receitas.' +
       'Não importe se escolheu só a coluna dos débitos: as despesas seriam contadas como receitas.' +
       'Confirme só se for mesmo dinheiro que entrou nesta conta, como um ordenado. ' +
-      'Uma importação não pode ser anulada.',
+      'Se se enganar, pode eliminar a importação no Histórico.',
   );
   // Between the reading and the raw table, and read with the checkbox.
   const [reading, raw] = screen.getAllByRole('table');

@@ -1,11 +1,11 @@
 po|done|
 dev-ux|idle|
 infra|idle|
-reviewer|idle|
-security|idle|
-qa|idle|
 dev-database|idle|
 deploy|idle|
 architect|done|
-dev-backend|working|T-058, T-059 rules contract, deletion
-dev-frontend|working|T-027, T-056, T-061 screens
+dev-backend|done|
+dev-frontend|done|
+security|done|
+reviewer|done|
+qa|done|

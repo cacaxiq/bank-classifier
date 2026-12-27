@@ -1,10 +1,11 @@
 // The screen "Movimentos" with invented movements and nothing behind it. The
 // summary is added up here from the same movements, so the two always agree.
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type {
   Category,
   CategoryTotal,
   HeldBack,
+  RuleOutcome,
   RulePreview,
   Summary,
   Transaction,
@@ -20,6 +21,7 @@ import { RuleCreatedMessage } from '../src/screens/rules/RuleCreatedMessage';
 import { RuleDialog } from '../src/screens/rules/RuleDialog';
 import { SummaryPanel } from '../src/screens/transactions/SummaryPanel';
 import { TransactionsPanel } from '../src/screens/transactions/TransactionsPanel';
+import { answerWith } from './fake-api';
 import { wholeNavigation } from './samples';
 
 const copy = messages.transactions;
@@ -191,7 +193,13 @@ function Screen({
       <Page heading={copy.title} actions={importFile}>
         <SummaryPanel summary={items && summaryOf(items)} />
         <TransactionsPanel
-          page={shown && { ...pageOf(shown, offset), categoryId: only }}
+          page={
+            shown && {
+              ...pageOf(shown, offset),
+              categoryId: only,
+              order: only === UNCATEGORIZED ? 'most_repeated' : undefined,
+            }
+          }
           limit={LIMIT}
           categoryId={only}
           categories={items && CATEGORIES}
@@ -202,6 +210,9 @@ function Screen({
           failed={failed}
           onRetry={nothing}
           onOffset={nothing}
+          order="most_repeated"
+          onOrder={nothing}
+          onAskRule={nothing}
         />
         {children}
       </Page>
@@ -265,19 +276,57 @@ const previewOf = (
   held_back,
 });
 
+const outcomeOf = (changed_count: number, held_back: HeldBack[] = []): RuleOutcome => ({
+  rule: {
+    id: 'nova',
+    text: 'GINASIO INVENTADO',
+    direction: 'out',
+    category_id: 'Lazer e cultura',
+    category_name: 'Lazer e cultura',
+    origin: 'own',
+    sequence: 60,
+    decided_count: changed_count,
+  },
+  changed_count,
+  held_back,
+});
+
+const message = (changed_count: number, held_back?: HeldBack[]) => ({
+  outcome: outcomeOf(changed_count, held_back),
+  corrected: {
+    description: 'COMPRA 4821 GINASIO INVENTADO',
+    category_name: 'Lazer e cultura',
+    category_kind: 'spending' as const,
+  },
+  uncategorizedName: UNCATEGORIZED,
+  onUndone: nothing,
+  onGiveBack: async () => {},
+  onGone: nothing,
+  onClose: nothing,
+});
+
 export const CorrectedSample = () => (
   <Screen
     items={corrected}
     saving={{ [corrected.find(({ source }) => source === 'default')!.id]: 'Educação' }}
-    notice={<RuleCreatedMessage outcome={{ changed_count: 12, held_back: [] }} onClose={nothing} />}
+    notice={<RuleCreatedMessage {...message(12)} />}
   />
 );
 export const NothingYetSample = () => (
   <Screen
     items={corrected}
-    notice={<RuleCreatedMessage outcome={{ changed_count: 0, held_back: [] }} onClose={nothing} />}
+    notice={<RuleCreatedMessage {...message(0)} />}
   />
 );
+/** She has corrected another one since. */
+export const EarlierRuleSample = () => (
+  <Screen items={corrected} notice={<RuleCreatedMessage {...message(12)} earlier />} />
+);
+/** The real screen has it after "Anular regra": here the button is pressed by whoever looks. */
+export const UndoSample = () => {
+  useState(() => answerWith({ rules: [outcomeOf(12).rule] }));
+  return <Screen items={corrected} notice={<RuleCreatedMessage {...message(12)} />} />;
+};
 export const NotSavedSample = () => (
   <Screen
     items={corrected}
@@ -291,7 +340,7 @@ export const NotSavedSample = () => (
 export const HeldBackSample = () => (
   <Screen
     items={corrected}
-    notice={<RuleCreatedMessage outcome={{ changed_count: 3, held_back: HELD }} onClose={nothing} />}
+    notice={<RuleCreatedMessage {...message(3, HELD)} />}
   />
 );
 export const FilteredSample = () => <Screen items={movements(3, 1)} only={UNCATEGORIZED} />;

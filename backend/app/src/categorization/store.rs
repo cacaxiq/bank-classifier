@@ -2,12 +2,12 @@ use std::collections::HashMap;
 
 use bank_classifier_core::categorization::{
     AssignedTransaction, AssignmentRepository, AssignmentSource, Category, CategoryAssignment,
-    CategoryKind, CategoryRepository, CategorySummary, Rule, RuleDirection, RuleOrigin,
-    RuleRepository, TransactionText,
+    CategoryKind, CategoryRepository, CategorySummary, Rule, RuleDirection, RuleOrigin, RulePage,
+    RuleRepository, RuleSummary, TransactionText,
 };
 use bank_classifier_core::ports::StoreFailure;
-use bank_classifier_core::shared::{normalize, OwnerId};
-use rusqlite::params;
+use bank_classifier_core::shared::{normalize, OwnerId, Page};
+use rusqlite::{params, Row};
 
 use crate::platform::application::instant_text;
 use crate::platform::store::{failure, stored_instant, UnitOfWork};
@@ -23,6 +23,9 @@ const BOTH: &str = "both";
 
 const STARTING: &str = "starting";
 const OWN: &str = "own";
+
+/// What `rule` reads, in its order.
+const RULE_COLUMNS: &str = "id, text, direction, category_id, origin, sequence, created_at";
 
 const MANUAL: &str = "manual";
 const RULE: &str = "rule";
@@ -147,11 +150,7 @@ impl RuleRepository for UnitOfWork<'_> {
                     rule.owner.as_str(),
                     rule.text,
                     normalize(&rule.text),
-                    match rule.direction {
-                        RuleDirection::In => IN,
-                        RuleDirection::Out => OUT,
-                        RuleDirection::Both => BOTH,
-                    },
+                    direction_text(rule.direction),
                     rule.category_id,
                     match rule.origin {
                         RuleOrigin::Starting => STARTING,
@@ -165,39 +164,114 @@ impl RuleRepository for UnitOfWork<'_> {
             .map_err(failure)
     }
 
+    fn update(&self, rule: &Rule) -> Result<(), StoreFailure> {
+        self.connection()
+            .execute(
+                "UPDATE rules SET text = ?1, normalized_text = ?2, direction = ?3, category_id = ?4
+                 WHERE id = ?5 AND owner_id = ?6",
+                params![
+                    rule.text,
+                    normalize(&rule.text),
+                    direction_text(rule.direction),
+                    rule.category_id,
+                    rule.id,
+                    rule.owner.as_str(),
+                ],
+            )
+            .map(|_| ())
+            .map_err(failure)
+    }
+
+    fn delete(&self, owner: &OwnerId, id: &str) -> Result<(), StoreFailure> {
+        self.connection()
+            .execute(
+                "DELETE FROM rules WHERE id = ?1 AND owner_id = ?2",
+                [id, owner.as_str()],
+            )
+            .map(|_| ())
+            .map_err(failure)
+    }
+
     fn list(&self, owner: &OwnerId) -> Result<Vec<Rule>, StoreFailure> {
         self.connection()
-            .prepare(
-                "SELECT id, text, direction, category_id, origin, sequence, created_at
-                 FROM rules WHERE owner_id = ?1 ORDER BY sequence",
-            )
+            .prepare(&format!(
+                "SELECT {RULE_COLUMNS} FROM rules WHERE owner_id = ?1 ORDER BY sequence"
+            ))
             .and_then(|mut statement| {
                 statement
-                    .query_map([owner.as_str()], |row| {
-                        Ok(Rule {
-                            id: row.get(0)?,
-                            owner: owner.clone(),
-                            text: row.get(1)?,
-                            // The schema allows only the three directions and
-                            // the two origins.
-                            direction: match row.get_ref(2)?.as_str()? {
-                                IN => RuleDirection::In,
-                                OUT => RuleDirection::Out,
-                                _ => RuleDirection::Both,
-                            },
-                            category_id: row.get(3)?,
-                            origin: match row.get_ref(4)?.as_str()? {
-                                STARTING => RuleOrigin::Starting,
-                                _ => RuleOrigin::Own,
-                            },
-                            sequence: row.get(5)?,
-                            created_at: stored_instant(row, 6)?,
-                        })
-                    })?
+                    .query_map([owner.as_str()], |row| rule(owner, row))?
                     .collect()
             })
             .map_err(failure)
     }
+
+    fn page(
+        &self,
+        owner: &OwnerId,
+        category_id: Option<&str>,
+        page: Page,
+    ) -> Result<RulePage, StoreFailure> {
+        const MATCHING: &str = "owner_id = ?1 AND (?2 IS NULL OR category_id = ?2)";
+        let read = || -> rusqlite::Result<RulePage> {
+            let total_count = self.connection().query_row(
+                &format!("SELECT count(*) FROM rules WHERE {MATCHING}"),
+                params![owner.as_str(), category_id],
+                |row| row.get(0),
+            )?;
+            // Only an assignment with source `rule` names a rule.
+            let mut statement = self.connection().prepare(&format!(
+                "SELECT {RULE_COLUMNS},
+                     (SELECT name FROM categories WHERE id = category_id),
+                     (SELECT count(*) FROM category_assignments WHERE rule_id = rules.id)
+                 FROM rules WHERE {MATCHING}
+                 ORDER BY sequence LIMIT ?3 OFFSET ?4"
+            ))?;
+            let items = statement
+                .query_map(
+                    params![owner.as_str(), category_id, page.limit, page.offset],
+                    |row| {
+                        Ok(RuleSummary {
+                            rule: rule(owner, row)?,
+                            category_name: row.get(7)?,
+                            decided_count: row.get(8)?,
+                        })
+                    },
+                )?
+                .collect::<Result<_, _>>()?;
+            Ok(RulePage { items, total_count })
+        };
+        read().map_err(failure)
+    }
+}
+
+fn direction_text(direction: RuleDirection) -> &'static str {
+    match direction {
+        RuleDirection::In => IN,
+        RuleDirection::Out => OUT,
+        RuleDirection::Both => BOTH,
+    }
+}
+
+/// Reads `RULE_COLUMNS`.
+fn rule(owner: &OwnerId, row: &Row<'_>) -> rusqlite::Result<Rule> {
+    Ok(Rule {
+        id: row.get(0)?,
+        owner: owner.clone(),
+        text: row.get(1)?,
+        // The schema allows only the three directions and the two origins.
+        direction: match row.get_ref(2)?.as_str()? {
+            IN => RuleDirection::In,
+            OUT => RuleDirection::Out,
+            _ => RuleDirection::Both,
+        },
+        category_id: row.get(3)?,
+        origin: match row.get_ref(4)?.as_str()? {
+            STARTING => RuleOrigin::Starting,
+            _ => RuleOrigin::Own,
+        },
+        sequence: row.get(5)?,
+        created_at: stored_instant(row, 6)?,
+    })
 }
 
 impl AssignmentRepository for UnitOfWork<'_> {
@@ -257,6 +331,13 @@ impl AssignmentRepository for UnitOfWork<'_> {
                 .collect()
         };
         read().map_err(failure)
+    }
+
+    fn decided_by(&self, rule_id: &str) -> Result<Vec<String>, StoreFailure> {
+        self.connection()
+            .prepare("SELECT transaction_id FROM category_assignments WHERE rule_id = ?1")
+            .and_then(|mut statement| statement.query_map([rule_id], |row| row.get(0))?.collect())
+            .map_err(failure)
     }
 }
 

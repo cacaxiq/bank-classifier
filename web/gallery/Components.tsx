@@ -75,6 +75,8 @@ export function Components() {
         <a href="?view=transactions-loading">Movimentos: a carregar</a>
         <a href="?view=transactions-failed">Movimentos: falha de página</a>
         <a href="?view=transactions-corrected">Movimentos: corrigidos</a>
+        <a href="?view=transactions-earlier-rule">Movimentos: regra criada antes</a>
+        <a href="?view=transactions-undo">Movimentos: regra por anular</a>
         <a href="?view=transactions-not-saved">Movimentos: categoria por guardar</a>
         <a href="?view=transactions-nothing-yet">Movimentos: regra para depois</a>
         <a href="?view=transactions-held-back">Movimentos: regra mais antiga</a>
@@ -85,6 +87,20 @@ export function Components() {
         <a href="?view=rule-alone">Regra: sem outros movimentos</a>
         <a href="?view=rule-short">Regra: texto curto</a>
         <a href="?view=rule-long">Regra: texto comprido</a>
+        <a href="?view=rules">Regras</a>
+        <a href="?view=rules-none-own">Regras: nenhuma própria</a>
+        <a href="?view=rules-many">Regras: muitas</a>
+        <a href="?view=rules-none">Regras: nenhuma</a>
+        <a href="?view=rules-held-back">Regras: outra mais antiga</a>
+        <a href="?view=rules-refused">Regras: nada se guarda</a>
+        <a href="?view=rules-loading">Regras: a carregar</a>
+        <a href="?view=rules-failed">Regras: falha de leitura</a>
+        <a href="?view=history">Histórico</a>
+        <a href="?view=history-many">Histórico: duas páginas</a>
+        <a href="?view=history-none">Histórico: nenhuma importação</a>
+        <a href="?view=history-refused">Histórico: nada se elimina</a>
+        <a href="?view=history-loading">Histórico: a carregar</a>
+        <a href="?view=history-failed">Histórico: falha de leitura</a>
         <a href="?theme=light">Tema claro</a>
         <a href="?theme=dark">Tema escuro</a>
       </nav>

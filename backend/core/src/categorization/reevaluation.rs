@@ -49,11 +49,15 @@ impl Example {
 impl<'a> Breakdown<'a> {
     /// `matched` are the transactions the rule matches, `older` the rules
     /// older than it. What was set by hand is not counted.
-    pub fn of(matched: &[AssignedTransaction], older: &'a RuleMatcher) -> Self {
+    pub fn of(
+        matched: &[AssignedTransaction],
+        older: &'a RuleMatcher,
+        uncategorized: &str,
+    ) -> Self {
         let mut applies_count = 0;
         let mut held_back = BTreeMap::new();
         let mut descriptions = HashMap::new();
-        for transaction in open_to_rules(matched) {
+        for transaction in open_to_rules(matched, uncategorized) {
             let text = &transaction.text;
             match older.deciding(&text.normalized_description, text.direction) {
                 Some(rule) => held_back.entry(rule.sequence).or_insert((rule, 0)).1 += 1,
@@ -95,7 +99,7 @@ impl Reevaluation {
     ) -> Self {
         let mut changed_count = 0;
         let mut assignments = Vec::new();
-        for transaction in open_to_rules(transactions) {
+        for transaction in open_to_rules(transactions, uncategorized) {
             let assignment = rules.assign(&transaction.text, uncategorized);
             if assignment.category_id != transaction.category_id {
                 changed_count += 1;
@@ -111,12 +115,15 @@ impl Reevaluation {
     }
 }
 
-fn open_to_rules(
-    transactions: &[AssignedTransaction],
-) -> impl Iterator<Item = &AssignedTransaction> {
-    transactions
-        .iter()
-        .filter(|transaction| transaction.source != AssignmentSource::Manual)
+/// What was set by hand is protected, but only together with a category: an
+/// earlier version also kept "no category" as set by hand (ADR 0017).
+fn open_to_rules<'a>(
+    transactions: &'a [AssignedTransaction],
+    uncategorized: &'a str,
+) -> impl Iterator<Item = &'a AssignedTransaction> {
+    transactions.iter().filter(move |transaction| {
+        transaction.source != AssignmentSource::Manual || transaction.category_id == uncategorized
+    })
 }
 
 #[cfg(test)]
@@ -180,8 +187,20 @@ mod tests {
         assert_eq!(reevaluated(vec![rule(1, "loja")], &by_hand), (vec![], 0));
         for older in [vec![], vec![rule(1, "loja")]] {
             let older = RuleMatcher::new(older);
-            assert_eq!(Breakdown::of(&by_hand, &older).match_count(), 0);
+            assert_eq!(Breakdown::of(&by_hand, &older, NONE).match_count(), 0);
         }
+    }
+
+    // S-003/AC-12
+    #[test]
+    fn what_an_earlier_version_left_by_hand_without_a_category_is_open() {
+        let left = [transaction("LOJA", NONE, AssignmentSource::Manual)];
+        let expected = (vec!["category of loja".to_string()], 1);
+        assert_eq!(reevaluated(vec![rule(1, "loja")], &left), expected);
+        let nothing_older = RuleMatcher::new(vec![]);
+        assert_eq!(Breakdown::of(&left, &nothing_older, NONE).applies_count, 1);
+        // Without a rule for it, it stays as it is for the person.
+        assert_eq!(reevaluated(vec![], &left), (vec![NONE.to_string()], 0));
     }
 
     // S-003/AC-7
@@ -222,7 +241,7 @@ mod tests {
         ]
         .map(|text| transaction(text, NONE, AssignmentSource::Default));
         let older = RuleMatcher::new(vec![rule(5, "azul"), rule(3, "mar"), rule(4, "outra")]);
-        let breakdown = Breakdown::of(&matched, &older);
+        let breakdown = Breakdown::of(&matched, &older, NONE);
         let held_back: Vec<_> = breakdown
             .held_back
             .iter()
@@ -245,7 +264,7 @@ mod tests {
         ]
         .map(|text| transaction(text, NONE, AssignmentSource::Default));
         let nothing_older = RuleMatcher::new(vec![]);
-        let breakdown = Breakdown::of(&matched, &nothing_older);
+        let breakdown = Breakdown::of(&matched, &nothing_older, NONE);
         let examples: Vec<_> = breakdown
             .examples
             .iter()

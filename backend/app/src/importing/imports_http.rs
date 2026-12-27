@@ -554,6 +554,7 @@ impl From<importing::StoredImport> for Import {
         let importing::StoredImport {
             import,
             account_name,
+            transaction_count,
         } = stored;
         Import {
             id: import.id,
@@ -564,8 +565,7 @@ impl From<importing::StoredImport> for Import {
             added_count: import.added_count,
             skipped_count: import.skipped_count,
             rejected_count: import.rejected_count,
-            // Just stored: every transaction added is there.
-            transaction_count: import.added_count,
+            transaction_count,
         }
     }
 }

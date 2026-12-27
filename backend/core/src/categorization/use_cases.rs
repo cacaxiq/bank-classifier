@@ -3,10 +3,10 @@ use std::collections::HashMap;
 use thiserror::Error;
 
 use super::category::{Category, CategorySummary};
-use super::rule::{Rule, RuleOrigin};
+use super::rule::{Rule, RuleOrigin, RulePage};
 use super::starting_data::{StartingDataFlaw, StartingDataSource};
 use crate::ports::{Clock, CurrentOwner, IdGenerator, StoreFailure};
-use crate::shared::OwnerId;
+use crate::shared::{OwnerId, Page};
 
 /// The categories kept in the store. Every method sees one owner only.
 pub trait CategoryRepository {
@@ -25,6 +25,17 @@ pub trait RuleRepository {
     fn insert(&self, rule: &Rule) -> Result<(), StoreFailure>;
     /// The oldest first.
     fn list(&self, owner: &OwnerId) -> Result<Vec<Rule>, StoreFailure>;
+    /// Writes the text, the direction and the category; the age stays.
+    fn update(&self, rule: &Rule) -> Result<(), StoreFailure>;
+    /// For a rule that decides no transaction.
+    fn delete(&self, owner: &OwnerId, id: &str) -> Result<(), StoreFailure>;
+    /// The oldest first; with a category, only the rules that give it.
+    fn page(
+        &self,
+        owner: &OwnerId,
+        category_id: Option<&str>,
+        page: Page,
+    ) -> Result<RulePage, StoreFailure>;
 }
 
 /// The categories of the current owner.
@@ -36,6 +47,20 @@ pub struct ListCategories<'a> {
 impl ListCategories<'_> {
     pub fn run(&self) -> Result<Vec<CategorySummary>, StoreFailure> {
         self.categories.list(&self.current_owner.current_owner())
+    }
+}
+
+/// The rules of the current owner, the oldest first: the order in which they
+/// win.
+pub struct ListRules<'a> {
+    pub rules: &'a dyn RuleRepository,
+    pub current_owner: &'a dyn CurrentOwner,
+}
+
+impl ListRules<'_> {
+    pub fn run(&self, category_id: Option<&str>, page: Page) -> Result<RulePage, StoreFailure> {
+        let owner = self.current_owner.current_owner();
+        self.rules.page(&owner, category_id, page)
     }
 }
 

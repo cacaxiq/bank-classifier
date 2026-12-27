@@ -10,14 +10,14 @@ use super::assignment::{
 };
 use super::matching::RuleMatcher;
 use super::reevaluation::{Breakdown, Example, Reevaluation};
-use super::rule::{Rule, RuleDirection, RuleOrigin};
-use super::rule_text::{rule_text_of, RuleText};
+use super::rule::{Rule, RuleDirection, RuleOrigin, RuleSummary};
+use super::rule_text::{rule_text_of, RuleText, RuleTextInvalid};
 use super::use_cases::{CategoryRepository, RuleRepository};
 use crate::ports::{Clock, CurrentOwner, IdGenerator, StoreFailure};
-use crate::shared::OwnerId;
+use crate::shared::{normalize, OwnerId};
 
-/// What a new rule would match, take and leave with older rules. What was set
-/// by hand is not counted.
+/// What a rule would match, take and leave with older rules. What was set by
+/// hand is not counted.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct RulePreview {
     /// `applies_count` and all that is held back.
@@ -48,7 +48,7 @@ pub struct RuleProposal {
     pub preview: RulePreview,
 }
 
-/// Says what a rule would do as the newest one. Changes nothing.
+/// Says what a rule would do. Changes nothing.
 pub struct PreviewRule<'a> {
     pub categories: &'a dyn CategoryRepository,
     pub rules: &'a dyn RuleRepository,
@@ -59,29 +59,47 @@ pub struct PreviewRule<'a> {
 
 impl PreviewRule<'_> {
     /// `category_id` is the category of the rule, when it is already known.
+    /// With `rule_id` it is a change of that rule, at its age and without its
+    /// stored text; otherwise the newest rule.
     pub fn run(
         &self,
         text: &RuleText,
         direction: RuleDirection,
         category_id: Option<&str>,
+        rule_id: Option<&str>,
     ) -> Result<RulePreview, RuleRefused> {
+        let owner = self.current_owner.current_owner();
+        // The oldest first.
+        let mut older = self.rules.list(&owner)?;
+        if let Some(rule_id) = rule_id {
+            let position = older.iter().position(|rule| rule.id == rule_id);
+            older.truncate(position.ok_or(RuleRefused::RuleUnknown)?);
+        }
         if let Some(category_id) = category_id {
-            let owner = self.current_owner.current_owner();
             let uncategorized = self.categories.uncategorized_id(&owner)?;
             category_of_rule(&self.categories.names(&owner)?, &uncategorized, category_id)?;
         }
-        Ok(self.preview(text, direction)?)
+        Ok(self.among(older, text, direction)?)
     }
 
-    fn preview(
+    /// `older` are the rules that can hold it back.
+    fn among(
         &self,
+        older: Vec<Rule>,
         text: &RuleText,
         direction: RuleDirection,
     ) -> Result<RulePreview, StoreFailure> {
         let owner = self.current_owner.current_owner();
-        let matched = matched(self.transactions, self.assignments, &owner, text, direction)?;
-        let older = RuleMatcher::new(self.rules.list(&owner)?);
-        let breakdown = Breakdown::of(&matched, &older);
+        let matched = matching(
+            self.transactions,
+            self.assignments,
+            &owner,
+            text.normalized(),
+            direction,
+        )?;
+        let older = RuleMatcher::new(older);
+        let uncategorized = self.categories.uncategorized_id(&owner)?;
+        let breakdown = Breakdown::of(&matched, &older, &uncategorized);
         Ok(RulePreview {
             match_count: breakdown.match_count(),
             applies_count: breakdown.applies_count,
@@ -94,6 +112,10 @@ impl PreviewRule<'_> {
 /// Why there can be no such rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
 pub enum RuleRefused {
+    #[error("the owner has no such rule")]
+    RuleUnknown,
+    #[error(transparent)]
+    TextInvalid(#[from] RuleTextInvalid),
     #[error("the owner has no such category")]
     CategoryUnknown,
     /// It would keep every later rule from what it matches.
@@ -104,7 +126,7 @@ pub enum RuleRefused {
 }
 
 /// The name of a category a rule can give.
-fn category_of_rule(
+pub(super) fn category_of_rule(
     names: &HashMap<String, String>,
     uncategorized: &str,
     category_id: &str,
@@ -117,7 +139,9 @@ fn category_of_rule(
 }
 
 /// Gives a transaction the category the person chose. From then on no rule
-/// changes it.
+/// changes it. The uncategorized category gives it back to the rules created
+/// or changed later instead; none is evaluated now, or the one the person
+/// disagreed with would put its category back (ADR 0017).
 pub struct CorrectCategory<'a> {
     pub categories: &'a dyn CategoryRepository,
     pub rules: &'a dyn RuleRepository,
@@ -152,13 +176,16 @@ impl CorrectCategory<'_> {
         if !self.categories.names(&owner)?.contains_key(category_id) {
             return Err(CorrectCategoryError::CategoryUnknown);
         }
+        let is_taken_away = self.categories.uncategorized_id(&owner)? == category_id;
         self.assignments.replace(&[CategoryAssignment {
             transaction_id: transaction_id.to_string(),
             category_id: category_id.to_string(),
-            source: AssignmentSource::Manual,
+            source: match is_taken_away {
+                true => AssignmentSource::Default,
+                false => AssignmentSource::Manual,
+            },
         }])?;
-
-        if self.categories.uncategorized_id(&owner)? == category_id {
+        if is_taken_away {
             return Ok(None);
         }
         let text = rule_text_of(&transaction.description);
@@ -171,7 +198,7 @@ impl CorrectCategory<'_> {
                 assignments: self.assignments,
                 current_owner: self.current_owner,
             }
-            .preview(&text, direction)?,
+            .among(self.rules.list(&owner)?, &text, direction)?,
             // The person is asked for another text.
             Err(_) => RulePreview::default(),
         };
@@ -205,10 +232,7 @@ pub struct NewRule {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RuleOutcome {
-    pub rule: Rule,
-    pub category_name: String,
-    /// The transactions whose category now comes from the rule.
-    pub decided_count: u32,
+    pub rule: RuleSummary,
     /// The transactions that are of another category than before.
     pub changed_count: u32,
     /// The oldest rule first.
@@ -234,22 +258,18 @@ impl CreateRule<'_> {
         };
         self.rules.insert(&rule)?;
 
-        let matched = matched(
-            self.transactions,
-            self.assignments,
-            &owner,
-            &new.text,
-            new.direction,
-        )?;
+        let matched = matched(self.transactions, self.assignments, &owner, &rule)?;
         let older = RuleMatcher::new(rules.clone());
-        let breakdown = Breakdown::of(&matched, &older);
+        let breakdown = Breakdown::of(&matched, &older, &uncategorized);
         rules.push(rule.clone());
         let after = Reevaluation::of(&matched, &RuleMatcher::new(rules), &uncategorized);
         self.assignments.replace(&after.assignments)?;
         Ok(RuleOutcome {
-            rule,
-            category_name,
-            decided_count: breakdown.applies_count,
+            rule: RuleSummary {
+                rule,
+                category_name,
+                decided_count: breakdown.applies_count,
+            },
             changed_count: after.changed_count,
             held_back: held_back(&breakdown, &names)?,
         })
@@ -263,19 +283,29 @@ fn next_sequence(rules: &[Rule]) -> u32 {
 }
 
 /// The transactions a rule matches, with what they have now.
-fn matched(
+pub(super) fn matched(
     transactions: &dyn TransactionLookup,
     assignments: &dyn AssignmentRepository,
     owner: &OwnerId,
-    text: &RuleText,
+    rule: &Rule,
+) -> Result<Vec<AssignedTransaction>, StoreFailure> {
+    let text = normalize(&rule.text);
+    matching(transactions, assignments, owner, &text, rule.direction)
+}
+
+fn matching(
+    transactions: &dyn TransactionLookup,
+    assignments: &dyn AssignmentRepository,
+    owner: &OwnerId,
+    normalized_text: &str,
     direction: RuleDirection,
 ) -> Result<Vec<AssignedTransaction>, StoreFailure> {
-    let mut found = transactions.containing(owner, text.normalized())?;
+    let mut found = transactions.containing(owner, normalized_text)?;
     found.retain(|transaction| direction.fits(transaction.direction));
     assignments.current(found)
 }
 
-fn held_back(
+pub(super) fn held_back(
     breakdown: &Breakdown<'_>,
     category_names: &HashMap<String, String>,
 ) -> Result<Vec<HeldBack>, StoreFailure> {

@@ -24,6 +24,21 @@ impl Rule {
     pub const MAX_TEXT_LENGTH: usize = 100;
 }
 
+/// A rule as it is listed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RuleSummary {
+    pub rule: Rule,
+    pub category_name: String,
+    /// The transactions whose category comes from the rule.
+    pub decided_count: u32,
+}
+
+pub struct RulePage {
+    pub items: Vec<RuleSummary>,
+    /// Of all the rules that match, not of the page.
+    pub total_count: u32,
+}
+
 /// The movements a rule looks at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuleDirection {

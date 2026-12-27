@@ -3,10 +3,12 @@ import { BrowserRouter, Route, Routes } from 'react-router';
 import { checkSession, onSessionLost, type SessionState } from './api/client';
 import { takeTokenFromAddress } from './api/startup-token';
 import { Shell } from './components/Shell';
+import { HistoryScreen } from './screens/HistoryScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { ImportScreen } from './screens/ImportScreen';
 import { NotRespondingScreen } from './screens/NotRespondingScreen';
 import { OpenFromStartScreen } from './screens/OpenFromStartScreen';
+import { RulesScreen } from './screens/RulesScreen';
 import { TransactionsScreen } from './screens/TransactionsScreen';
 
 /** Decides, before any screen, whether this tab may talk to the application. */
@@ -54,6 +56,8 @@ export function App() {
             <Routes>
               <Route path="/importar" element={<ImportScreen />} />
               <Route path="/movimentos" element={<TransactionsScreen />} />
+              <Route path="/regras" element={<RulesScreen />} />
+              <Route path="/historico" element={<HistoryScreen />} />
               <Route path="*" element={<HomeScreen />} />
             </Routes>
           </Shell>

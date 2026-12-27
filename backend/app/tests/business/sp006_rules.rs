@@ -11,26 +11,28 @@ use crate::sp003_import::{body, Importing};
 use crate::sp004_contract::{SUMMARY, TRANSACTIONS};
 use crate::sp006_contract::{category_of, RULES, RULE_PREVIEW};
 
-const GYM: &str = "COMPRA 4821 GINASIO FITUP PORTO";
-const UNCATEGORIZED: &str = "Por categorizar";
-const LEISURE: &str = "Lazer e cultura";
-const FUEL: &str = "Transportes e combustível";
+pub const GYM: &str = "COMPRA 4821 GINASIO FITUP PORTO";
+pub const UNCATEGORIZED: &str = "Por categorizar";
+pub const LEISURE: &str = "Lazer e cultura";
+pub const FUEL: &str = "Transportes e combustível";
 
 /// The application with movements imported, all on the same day.
-struct Teaching {
-    app: Importing,
+pub struct Teaching {
+    pub app: Importing,
 }
 
 impl Teaching {
-    async fn with(movements: &[(&str, i64)]) -> Self {
+    pub async fn with(movements: &[(&str, i64)]) -> Self {
         let teaching = Teaching {
             app: Importing::start().await,
         };
-        teaching.import("05-03-2026", movements).await;
+        if !movements.is_empty() {
+            teaching.import("05-03-2026", movements).await;
+        }
         teaching
     }
 
-    async fn import(&self, date: &str, movements: &[(&str, i64)]) {
+    pub async fn import(&self, date: &str, movements: &[(&str, i64)]) {
         let file = movements
             .iter()
             .fold(Statement::checking(), |file, (description, cents)| {
@@ -39,13 +41,13 @@ impl Teaching {
         self.app.import_as_proposed(file.exported()).await;
     }
 
-    async fn get(&self, address: &str) -> Value {
+    pub async fn get(&self, address: &str) -> Value {
         let answer = self.app.running.get(address).await;
         answer.assert_status_ok();
         body(&answer)
     }
 
-    async fn category(&self, name: &str) -> String {
+    pub async fn category(&self, name: &str) -> String {
         let categories = self.get("/api/categories").await;
         let mut all = categories.as_array().unwrap().iter();
         let found = all.find(|category| category["name"] == name).unwrap();
@@ -53,7 +55,7 @@ impl Teaching {
     }
 
     /// The first transaction with this description.
-    async fn transaction(&self, description: &str) -> Value {
+    pub async fn transaction(&self, description: &str) -> Value {
         let page = self.get(&format!("{TRANSACTIONS}?limit=200")).await;
         let mut items = page["items"].as_array().unwrap().iter();
         let found = items.find(|item| item["description"] == description);
@@ -61,13 +63,13 @@ impl Teaching {
     }
 
     /// The name of its category and what decided it.
-    async fn state(&self, description: &str) -> (String, String) {
+    pub async fn state(&self, description: &str) -> (String, String) {
         let transaction = self.transaction(description).await;
         let text = |name: &str| transaction[name].as_str().unwrap().to_string();
         (text("category_name"), text("source"))
     }
 
-    async fn correct(&self, description: &str, category: &str) -> Value {
+    pub async fn correct(&self, description: &str, category: &str) -> Value {
         let id = self.transaction(description).await["id"].clone();
         let input = json!({ "category_id": self.category(category).await });
         let address = category_of(id.as_str().unwrap());
@@ -76,14 +78,14 @@ impl Teaching {
         body(&answer)
     }
 
-    async fn preview(&self, text: &str, direction: &str) -> Value {
+    pub async fn preview(&self, text: &str, direction: &str) -> Value {
         let input = json!({ "text": text, "direction": direction });
         let answer = self.app.running.post(RULE_PREVIEW, &input).await;
         answer.assert_status_ok();
         body(&answer)
     }
 
-    async fn teach(&self, text: &str, direction: &str, category: &str) -> Value {
+    pub async fn teach(&self, text: &str, direction: &str, category: &str) -> Value {
         let input = json!({
             "text": text,
             "direction": direction,
@@ -95,7 +97,7 @@ impl Teaching {
     }
 
     /// The id of the starting rule with this text.
-    fn rule_id(&self, text: &str) -> String {
+    pub fn rule_id(&self, text: &str) -> String {
         self.app
             .store()
             .query_row("SELECT id FROM rules WHERE text = ?1", [text], |row| {
@@ -105,12 +107,12 @@ impl Teaching {
     }
 }
 
-fn state(category: &str, source: &str) -> (String, String) {
+pub fn state(category: &str, source: &str) -> (String, String) {
     (category.into(), source.into())
 }
 
 /// Each example is a description and how many have it.
-fn preview_of(match_count: u32, examples: &[(&str, u32)], held_back: Value) -> Value {
+pub fn preview_of(match_count: u32, examples: &[(&str, u32)], held_back: Value) -> Value {
     let applies_count: u32 = examples.iter().map(|(_, count)| count).sum();
     let examples: Vec<_> = examples
         .iter()
@@ -154,14 +156,18 @@ async fn s003_ac1_a_corrected_category_shows_at_once_in_the_list_and_the_totals(
     );
 }
 
-// Behavior 1: choosing the category it already has is a decision too.
+// Behavior 1: choosing the category it already has is a decision too, but for
+// the uncategorized one, which protects nothing (S-003/AC-12).
 #[tokio::test]
 async fn sp006_the_same_category_chosen_again_is_set_by_hand() {
     let app = Teaching::with(&[("COMPRA CONTINENTE", -100), (GYM, -200)]).await;
-    for (description, category) in [("COMPRA CONTINENTE", "Supermercado"), (GYM, UNCATEGORIZED)] {
+    for (description, category, source) in [
+        ("COMPRA CONTINENTE", "Supermercado", "manual"),
+        (GYM, UNCATEGORIZED, "default"),
+    ] {
         assert_eq!(app.state(description).await.0, category);
         app.correct(description, category).await;
-        assert_eq!(app.state(description).await, state(category, "manual"));
+        assert_eq!(app.state(description).await, state(category, source));
     }
 }
 
@@ -209,7 +215,7 @@ async fn s003_ac2_the_proposal_says_what_the_rule_would_match_and_take() {
 }
 
 impl Teaching {
-    fn starting_rules(&self) -> u32 {
+    pub fn starting_rules(&self) -> u32 {
         self.app
             .store()
             .query_row(
@@ -520,7 +526,7 @@ async fn sp006_there_is_no_rule_to_the_uncategorized_category() {
     let names = correction.as_object().unwrap();
     assert!(!names.contains_key("rule_proposal"));
     assert_eq!(correction["transaction"]["category_name"], UNCATEGORIZED);
-    assert_eq!(app.state(GYM).await, state(UNCATEGORIZED, "manual"));
+    assert_eq!(app.state(GYM).await, state(UNCATEGORIZED, "default"));
 
     // By its kind, whatever its name.
     app.app
@@ -543,7 +549,8 @@ async fn sp006_there_is_no_rule_to_the_uncategorized_category() {
     let accepted = rule(app.category(LEISURE).await);
     let preview = app.app.running.post(RULE_PREVIEW, &accepted).await;
     preview.assert_status_ok();
-    assert_eq!(body(&preview)["match_count"], 1);
+    // The movement without a category too: no longer set by hand.
+    assert_eq!(body(&preview)["match_count"], 2);
 }
 
 // SP-006/TC-1, the numbers behind the screen.

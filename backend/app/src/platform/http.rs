@@ -20,8 +20,10 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
 use bank_classifier_core::ports::StoreFailure;
+use bank_classifier_core::shared::Page;
 use serde::de::DeserializeOwned;
-use serde::Serialize;
+use serde::{Deserialize, Deserializer, Serialize};
+use uuid::Uuid;
 
 use super::application::Application;
 use super::interface;
@@ -169,6 +171,10 @@ impl IntoResponse for ApiError {
 /// Reads a JSON body; anything that is not what the contract says is refused
 /// in the same way, without telling the library's message.
 pub fn read_json<T: DeserializeOwned>(body: &[u8]) -> Result<T, ApiError> {
+    // The library also reads the members of an object from a list of values.
+    if !body.trim_ascii_start().starts_with(b"{") {
+        return Err(ApiError::validation_failed());
+    }
     serde_json::from_slice(body).map_err(|_| ApiError::validation_failed())
 }
 
@@ -178,6 +184,44 @@ pub fn read_query<T>(query: Result<Query<T>, QueryRejection>) -> Result<T, ApiEr
     query
         .map(|Query(parameters)| parameters)
         .map_err(|_| ApiError::validation_failed())
+}
+
+/// How many items of a list are sent when the request does not say.
+pub fn default_limit() -> u32 {
+    50
+}
+
+const MAX_LIMIT: u32 = 200;
+
+/// The piece of a list that is asked for, within the bounds of the contract.
+pub fn page(limit: u32, offset: u32) -> Result<Page, ApiError> {
+    if !(1..=MAX_LIMIT).contains(&limit) {
+        return Err(ApiError::validation_failed());
+    }
+    Ok(Page { limit, offset })
+}
+
+/// Reads an optional member of a body that, when it is there, has a value:
+/// `null` is refused instead of being read as absent.
+pub fn present<'de, T, D>(value: D) -> Result<Option<T>, D::Error>
+where
+    T: Deserialize<'de>,
+    D: Deserializer<'de>,
+{
+    T::deserialize(value).map(Some)
+}
+
+/// An identifier in an address, written as the store keeps it.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(try_from = "String")]
+pub struct Id(pub String);
+
+impl TryFrom<String> for Id {
+    type Error = uuid::Error;
+
+    fn try_from(text: String) -> Result<Self, uuid::Error> {
+        Uuid::parse_str(&text).map(|id| Id(id.to_string()))
+    }
 }
 
 pub fn not_found() -> Response {
@@ -250,6 +294,7 @@ pub fn router(guard: Guard, application: Application, extra: Router) -> Router {
         .route("/api/session", get(session))
         .merge(importing::http::routes())
         .merge(importing::imports_http::routes())
+        .merge(importing::history_http::routes())
         .merge(categorization::http::routes())
         .merge(categorization::rules_http::routes())
         .merge(reporting::http::routes())

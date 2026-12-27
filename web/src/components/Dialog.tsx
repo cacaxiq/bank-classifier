@@ -16,7 +16,8 @@ export function Dialog({
   initialFocus,
   role = 'dialog',
 }: {
-  title: string;
+  /** A name from a file or from the person goes inside `<bdi>`. */
+  title: ReactNode;
   children: ReactNode;
   actions: ReactNode;
   onClose: () => void;
@@ -31,6 +32,8 @@ export function Dialog({
     const element = dialog.current!;
     element.showModal();
     initialFocus?.current?.focus();
+    // Taller than the window, it still starts at its title.
+    element.scrollTop = 0;
     return () => element.close();
   }, [initialFocus]);
 
@@ -67,17 +70,20 @@ export function ConfirmDialog({
   confirmLabel,
   busyLabel,
   busy = false,
+  waiting = false,
   error,
   onConfirm,
   onCancel,
 }: {
-  title: string;
+  title: ReactNode;
   /** Exactly what will happen, with names and numbers. */
   children: ReactNode;
   /** The verb and its object: "Eliminar importação", never "OK". */
   confirmLabel: string;
   busyLabel?: string;
   busy?: boolean;
+  /** What will happen is not known yet. */
+  waiting?: boolean;
   error?: string;
   onConfirm: () => void;
   onCancel: () => void;
@@ -99,7 +105,7 @@ export function ConfirmDialog({
           <Button ref={cancel} onClick={close} disabled={busy}>
             {messages.dialog.cancel}
           </Button>
-          <Button variant="danger" busy={busy} busyLabel={busyLabel} onClick={onConfirm}>
+          <Button variant="danger" waiting={waiting} busy={busy} busyLabel={busyLabel} onClick={onConfirm}>
             {confirmLabel}
           </Button>
         </>

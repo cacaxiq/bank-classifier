@@ -2,10 +2,12 @@ use unicode_normalization::char::is_combining_mark;
 use unicode_normalization::UnicodeNormalization;
 
 /// The form in which descriptions, rule texts and names are compared: without
-/// accents, in lower case, with every run of white space as one space and
-/// none at the ends.
+/// accents and characters that show nothing, in lower case, with every run of
+/// white space as one space and none at the ends.
 pub fn normalize(text: &str) -> String {
     let folded: String = text
+        .chars()
+        .filter(|character| !is_invisible(*character))
         .nfd()
         .flat_map(char::to_lowercase)
         .filter(|character| !is_combining_mark(*character))
@@ -18,9 +20,8 @@ pub fn normalize(text: &str) -> String {
 /// space as one space and none at the ends. Cleaned and not refused, because
 /// nobody can see what they would be told to remove.
 pub fn clean_name(text: &str) -> String {
-    let visible: String = text
+    let visible: String = without_invisible(text)
         .chars()
-        .filter(|character| !is_invisible(*character))
         .map(|character| {
             if breaks_line(character) {
                 ' '
@@ -30,6 +31,14 @@ pub fn clean_name(text: &str) -> String {
         })
         .collect();
     visible.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// Without the characters that show nothing or change the direction of the
+/// text. Control characters stay.
+pub fn without_invisible(text: &str) -> String {
+    text.chars()
+        .filter(|character| !is_invisible(*character))
+        .collect()
 }
 
 /// Control characters, tab and line break included, and the two separators.
@@ -137,6 +146,15 @@ mod tests {
         assert_eq!(normalize("UBER *EATS"), "uber *eats");
         assert_eq!(normalize(" \u{301} "), "");
         assert_eq!(normalize(""), "");
+    }
+
+    // SP-010/TC-6
+    #[test]
+    fn sp010_tc6_what_shows_nothing_takes_no_part_in_a_comparison() {
+        let written = "\u{202E}FAR\u{200B}MA\u{AD}CIA \u{2060} SA\u{200D}\u{303}O\u{FEFF}";
+        assert_eq!(normalize(written), "farmacia sao");
+        assert_eq!(normalize("\u{200B}\u{3164}"), "");
+        assert_eq!(without_invisible("a\u{200B}\t\u{0}b"), "a\t\u{0}b");
     }
 
     #[test]

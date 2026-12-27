@@ -13,6 +13,8 @@
 //!   and a table is rebuilt as new table, copy, drop, rename, in this order,
 //!   with its indexes, and with the views that read it dropped before and
 //!   created again after.
+//! - Nothing is written to the file before the commit, as on every connection
+//!   (`store::connect`).
 //! - Every migration comes with a test on a store that holds movements.
 
 use std::fs::{self, File};
@@ -94,21 +96,10 @@ pub fn apply(
 
     // SQLite ignores this setting inside a transaction.
     set_foreign_keys(connection, false).map_err(failure)?;
-    let updated = keep_changes_in_memory(connection, true)
-        .map_err(|error| failure(error).into())
-        .and_then(|()| apply_all(connection, &pending));
-    let restored =
-        keep_changes_in_memory(connection, false).and_then(|()| set_foreign_keys(connection, true));
+    let updated = apply_all(connection, &pending);
+    let restored = set_foreign_keys(connection, true);
     updated?;
     Ok(restored.map_err(failure)?)
-}
-
-/// While `yes`, the store file is not written before the commit. Otherwise a
-/// large migration writes to it on the way, and undoing that does not give
-/// back the content of the pages that were free: copies of the person's data
-/// would stay in them, where `secure_delete` does not reach.
-fn keep_changes_in_memory(connection: &Connection, yes: bool) -> rusqlite::Result<()> {
-    connection.pragma_update(None, "cache_spill", if yes { "OFF" } else { "ON" })
 }
 
 /// Numbers as the store has them: one that fits no migration is unknown, not
