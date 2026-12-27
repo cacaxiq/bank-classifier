@@ -19,7 +19,7 @@ SP-008 Behavior 5, test-first: `released_count` in the preview of a change; `lef
 
 ## Contracts and boundaries
 
-- Works in `core/categorization/change.rs` and `correction.rs`, `categorization/rules_http.rs`. The contract is there since T-022.
+- Works in `core/categorization/change.rs` and `correction.rs`, `categorization/rules_http.rs`. The contract is there since T-081.
 - What was set by hand does not change. No migration.
 
 ## Acceptance criteria covered

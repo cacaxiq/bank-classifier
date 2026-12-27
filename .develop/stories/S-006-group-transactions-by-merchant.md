@@ -29,5 +29,6 @@ As Marta, I want payments to the same place shown as one line with how many time
 
 ## Notes
 
-- Two descriptions belong to the same group when they are equal after ignoring upper/lower case, accents, repeated spaces and sequences of digits (terminal or reference numbers, dates). This is the PO's definition for the MVP. Checked against real descriptions on 2026-12-27 and kept.
+- Two descriptions belong to the same group when they are equal after ignoring upper/lower case, accents, repeated spaces and sequences of digits (terminal or reference numbers, dates). This is the PO's definition for the MVP. Checked against real descriptions on 2026-12-27 and kept. **Except** a mobile number or the entity of a payment of services when nothing after it says who was paid: then the number is the place, and stays (SP-009 Behavior 1a).
+- **Version 2 (2026-12-27):** that exception. Why: transfers to different phone numbers were shown as one place (review of cycle 08). No criterion changed. Decided by the team under the owner's autonomy grant.
 - Depends on [[S-001-import-csv-and-see-totals-by-category]].

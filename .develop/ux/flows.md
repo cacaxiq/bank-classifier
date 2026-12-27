@@ -169,6 +169,16 @@ SP-012, at `/relatorio`. J4. Opens on the most recent month with data.
 
 SP-013, at `/evolucao`. J4. The last twelve months: first the months, the account and the category; then what is missing, when there is any; the chart with its table under it. With a category, its own panel comes first. A month leads to its report; the total of a category in a month, to its movements.
 
+**From SP-020.** A month without everything is drawn as incomplete, "Pode estar incompleto", with the reason beside it. When an account stopped before the others, one sentence names it above the chart, with "Importar ficheiro"; in "Relatório" the same is said in the months concerned. If she no longer uses it, the sentence goes away by itself after about three months. No other sentence about dates comes before the chart.
+
+## Grupos
+
+SP-009 Behavior 5, at `/grupos`. The period, the account and "Saídas" or "Entradas"; then the table, the largest total first. A place leads to its movements. When none of them has a category, "Escolher categoria" opens the rule proposal, already filled in: one rule for the whole place.
+
+## Definições
+
+SP-014 Behavior 5, at `/definicoes`. J6. First where the data is and how to copy it; then "Eliminar todos os dados", with what goes and what stays, and the word to type. Afterwards, the first run. Deleting an account is in "Contas", with the number of movements in the question.
+
 ## Histórico
 
 SP-016 Behavior 4, at `/historico`. The table, newest first, one "Eliminar" in each row. The dialog names the file, the account and the number of movements, says that the rules stay and the categories chosen by hand are lost, and how to get back movements that another file also had. After deleting, the message is above the table and the focus on the heading.

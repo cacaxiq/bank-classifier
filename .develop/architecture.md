@@ -4,7 +4,7 @@ title: Architecture — Bank Classifier
 status: approved
 date: 2026-12-26
 author: architect
-version: 16
+version: 17
 backend_variant: rust   # decided by the user on 2026-12-26 (OQ-1); section 10.1
 ---
 
@@ -41,6 +41,8 @@ Design for the MVP in [[prd]] (stories S-001 to S-008). Sections 1–7 name no t
 **Revision 15 (2026-12-27).** From the checks of cycle 07: when a mapping is remembered (SP-007), when a sign is proposed and a file found in another account (SP-011). The import request has up to five parts: file, account, mapping, `money_in_confirmed`, `other_account_confirmed`. The contract in force is `contracts/openapi.yaml`.
 
 **Revision 16 (2026-12-27).** Answers the reports of cycle 07 and prepares the reports. What changed: a file found in another account is told with the import that brought it, and stops the person only from three rows and more than half (SP-019); card payments without purchases are told without a card when it is not sure which one, and their category is found through the starting rules, not only by its name (5.2); the groups are calculated by the summary first and by their own screen later; the evolution says which dates it covers and what is missing from it (3.2, 5.2); charts are plain SVG ([[0019-charts-are-plain-svg-beside-their-table]]). Contexts, data model, stack and delivery did not change; no migration. Built by SP-019, SP-012, SP-013 and SP-008. Section 3.2 is the design; the contract in force is `contracts/openapi.yaml`.
+
+**Revision 17 (2026-12-27).** Answers the reports of cycle 08 and prepares the last two cycles. What changed: an account that stops before the others is told by the summary and by the evolution ([[0020-an-account-that-stops-is-told-from-its-own-movements]] — sections 1.1, 3.2, 5.2); the key of a group keeps a number when it is all that says who was paid (1.1, 5.2); the default data folder is taken back from other accounts at each start (4.2); how `.xls` is kept within limits (5.1). Contexts, data model, stack, dependencies and delivery did not change; no migration. Built by SP-020, SP-009, SP-014 and SP-005.
 
 **The three questions this document answers**
 
@@ -84,7 +86,8 @@ One concept, one name. The English name is used in code, contracts and tables; t
 | Rule text (of a description) | — | The part of a description that names the place: the first piece without digits after the operation and its number; the whole description when that piece is too short (SP-006 Behavior 1a). "COMPRA 1234 PINGO DOCE GAIA" gives "PINGO DOCE GAIA". |
 | Starting data | Categorias e regras iniciais | The categories and rules delivered with the product. Data, not code; copied to the owner on first use and after "delete all". |
 | Normalized text | — | Text with case and accents folded, invisible characters dropped and repeated spaces collapsed. Used to compare descriptions, rule texts and category names. |
-| Group | Grupo | Transactions whose descriptions are equal after normalizing and removing sequences of digits. |
+| Group | Grupo | Transactions whose descriptions are equal after normalizing and removing sequences of digits, except a number that is all that says who was paid (SP-009 Behavior 1a). |
+| Account behind | — | An account that stopped at least 7 days before the others and shows signs of still being used: a statement is probably missing. |
 | Month | Mês | The calendar month of a transaction's movement date. |
 | Summary | Resumo / Relatório mensal | Income, spending and balance for a period, by category, with fixed commitments, internal transfers and the uncategorized remainder. |
 | Balance | Receitas menos despesas | Income minus spending of a period, internal transfers left out. Never shown as "Saldo": that is the balance of the bank, which the product does not know. |
@@ -496,6 +499,7 @@ components:
         internal_transfers: { type: object, required: [transaction_count, in_cents, out_cents], properties: { transaction_count: { type: integer }, in_cents: { type: integer }, out_cents: { type: integer } } }
         uncategorized: { type: object, required: [transaction_count, in_cents, out_cents], properties: { transaction_count: { type: integer }, in_cents: { type: integer }, out_cents: { type: integer } } }
         top_spending_groups: { type: array, maxItems: 10, items: { $ref: '#/components/schemas/Group' } }
+    AccountBehind: { type: object, required: [account_id, account_name, account_type, last_movement_date, in_doubt_from], description: 'In Summary and in Evolution as accounts_behind, always there, empty with an account asked (SP-020)', properties: { account_id: { $ref: '#/components/schemas/Id' }, account_name: { type: string }, account_type: { enum: [checking, credit_card] }, last_movement_date: { type: string, format: date }, in_doubt_from: { $ref: '#/components/schemas/Month' } } }
     Evolution:
       type: object
       required: [points]
@@ -591,7 +595,7 @@ Transaction 1─1 CategoryAssignment *─1 Category   ├ owned by Categorizatio
   - **The copy goes with the first deletion.** Deleting an import or an account first removes the copy, and stops if it cannot: it would keep what the product says it does not have (C14, SP-018). That update can then no longer be undone with it.
   - Every migration comes with a test that applies it to a store holding accounts, imports, transactions and assignments, and compares the rows of every table and the sum of the amounts before and after.
   - The log says which migration failed and the code of the failure behind it.
-- The store file, its journal and the pre-migration copy are owner-only on every system that has such permissions: created so, and set so again at every opening (C7). At start-up the process checks the folder and reports — as a code in the log, path excluded, and in the settings screen — when it is readable by other accounts. The settings screen tells the person not to keep the store in a folder that is synchronised to a cloud service (F8).
+- The store file, its journal and the pre-migration copy are owner-only on every system that has such permissions: created so, and set so again at every opening (C7). At start-up the process takes the **default** folder back from other accounts (SP-014 Behavior 7; one chosen by the person is never changed), checks the folder and reports — as a code in the log, path excluded, and in the settings screen — when it is readable by other accounts. The settings screen tells the person not to keep the store in a folder that is synchronised to a cloud service (F8).
 
 ### 4.3 Read model published to Reporting
 
@@ -627,6 +631,7 @@ Transaction 1─1 CategoryAssignment *─1 Category   ├ owned by Categorizatio
 - Limits (settings, not code): file size 10 MB; 50 000 rows; 100 columns; 2 000 characters in one cell; for a spreadsheet also 100 MB uncompressed, 1 000 archive entries and 20 seconds per parse. Only the first worksheet is read. A file over any limit is refused with `file_too_large` (`file_not_readable` for the time limit) and nothing is imported.
 - **The limits are measured, not believed (F2).** The uncompressed size is counted by the reader adapter while it decompresses each archive entry itself, stopping at the limit; the sizes and the sheet range a file declares are never trusted. Rows, columns and cell length are checked as cells are read, before any table of the declared size is allocated. How calamine is driven to respect this (its cell-by-cell reader rather than a whole-range load) is verified against the installed source in the Excel spec.
 - **What is and is not contained (F2).** A parser that panics is contained: the request fails with `file_not_readable` and the process keeps answering — the release profile keeps `panic = "unwind"`, and a test fails if that changes. A parse that exceeds the time limit fails the request the same way; its thread cannot be stopped and ends when the parser returns or the process is restarted. Memory exhaustion and stack overflow are **not** contained in the MVP: the operating system ends the process, the interface says that the application stopped and that the new address must be opened, and nothing is lost because an import is all-or-nothing. Business tests: an archive that lies about its size, an oversized declared range, deeply nested XML and a file that makes the parser panic each end in `file_too_large` or `file_not_readable` with `/api/health` still answering.
+- `.xls` has no cell-by-cell reader in calamine 0.41.0: the limit of cells is given to the library (`XlsOptions.max_cells`), which checks it before it allocates (SP-005 Behavior 2).
 - Spreadsheets are opened for values only: macros are never loaded, formulas never calculated, external links never followed.
 
 ### 5.2 Calculations (Reporting)
@@ -642,7 +647,8 @@ For a period and an optional account, over `categorized_transaction`:
 - Percentages shown are whole, rounded by largest remainder in the interface, and add up to 100 (SP-012 Behavior 5).
 - Evolution: each month equals the summary of that month; every month of the range is there, at zero when nothing happened (SP-013 Behavior 1).
 - Card payments without purchases = payments that left a checking account with no other side on any card account, up to 15 days before the last movement of the cards; the card is named only when there is one and there is no sign of another (SP-019 Behavior 6). Their category is the one that the starting rules for card payments point to, of kind internal transfer, or the one with the starting name.
-- Group key = normalized description with sequences of digits removed and spaces collapsed; calculated on read; the normalized description itself when no letter is left. A rule proposed for a group uses the rule text of a description, never the key or the name of the group: with the number removed from the middle, those are not contained in the descriptions.
+- Account behind = one that stopped 7 days or more before the checking accounts (for a card) or before the others (for a checking account), and is still used: less than 90 days, or a later bill without its other side, or the only checking account. The months from there on can be incomplete (SP-020 Behavior 1 and 2).
+- Group key = normalized description with sequences of digits removed and spaces collapsed, but for a mobile number or an entity with no name after it (SP-009 Behavior 1a); calculated on read; the normalized description itself when no letter is left. A rule proposed for a group uses the rule text of a description, never the key or the name of the group: with the number removed from the middle, those are not contained in the descriptions.
 - Most repeated first = the transactions of a list in sets with the same normalized rule text and direction, the largest first; calculated on read (SP-010 Behavior 9).
 
 ---

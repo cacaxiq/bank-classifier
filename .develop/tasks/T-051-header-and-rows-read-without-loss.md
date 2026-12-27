@@ -15,7 +15,7 @@ Spec: [[SP-005-excel-files-header-row-and-more-formats]] · Story: [[S-002-excel
 
 ## What to do
 
-SP-005 Behavior 4a, 4b, 4c and 5b, test-first, in `core/importing/table.rs` and `row.rs`; `readable_row_count` in the preview; the code `header_missing`. Extend the contract file. These functions are the base of the spreadsheet rows, the header choice and the separator detection of T-016.
+SP-005 Behavior 4a, 4b, 4c and 5b, test-first, in `core/importing/table.rs` and `row.rs`; `readable_row_count` in the preview; the code `header_missing`. **First, and say so:** the contract of the whole spec ("Contracts and data") and the generated types, after T-024 has done its own; the fields that T-016 fills are absent until then. These functions are the base of the spreadsheet rows, the header choice and the separator detection of T-016.
 
 ## Contracts and boundaries
 

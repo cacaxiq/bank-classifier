@@ -2,16 +2,16 @@
 id: SP-008
 title: Manage categories
 type: feature
-status: pending          # pending | in progress | accepted
-order: 16
-wave: 10
+status: in progress
+order: 17
+wave: 12
 depends_on: [SP-006, SP-010, SP-019]
 story: S-004
 owners: [dev-backend, dev-frontend]
 priority: 2
 estimate: M
-change:
-version: 8
+change: C-019
+version: 9
 external:
 date: 2026-12-26
 ---
@@ -86,13 +86,13 @@ S-004/AC-4 and AC-11 are checked here on the summary's `fixed_commitments_cents`
 
 ## Contracts and data
 
-- Adds `createCategory`, `changeCategory`, `deleteCategory`, schemas `CategoryInput`, `CategoryChange`, `CategoryDeletion`; error codes `name_taken`, `category_protected`; `RulePreview.released_count`; `left_by_hand` in `RuleOutcome` and `RuleDeletion`. Written by T-022, first thing.
+- Adds `createCategory`, `changeCategory`, `deleteCategory`, schemas `CategoryInput`, `CategoryChange`, `CategoryDeletion`; error codes `name_taken`, `category_protected`; `RulePreview.released_count`; `left_by_hand` in `RuleOutcome` and `RuleDeletion`. Written by [[T-081-contract-of-cycle-09]] (SP-020), so that the screens start at once.
 - Writes `categories`, `category_assignments`, `rules`.
 
 ## Tasks
 
-1. [[T-022-category-create-change-and-delete]] — dev-backend, which starts with the contract
-2. At the same time: [[T-078-what-a-rule-lets-go-and-leaves-behind]] — dev-backend · [[T-023-categories-screen]] — dev-frontend
+1. At the same time: [[T-022-category-create-change-and-delete]] — dev-backend · [[T-023-categories-screen]] — dev-frontend
+2. [[T-078-what-a-rule-lets-go-and-leaves-behind]] — dev-backend
 3. [[T-079-what-a-rule-leaves-behind-in-regras]] — dev-frontend
 
 ## Tests
@@ -129,3 +129,5 @@ S-004/AC-4 and AC-11 are checked here on the summary's `fixed_commitments_cents`
 - **Version 7 — 2026-12-27.** To take in when this spec is prepared: the category of card payments is found by its starting name, so renaming it must not silence the figure of older card bills (SP-011). Decided by the team under the owner's autonomy grant.
 
 - **Version 8 — 2026-12-27.** Prepared for cycle 08. What changed: order 16, wave 10. The points noted by versions 6 and 7 are now Behavior 5 and 6, TC-1 to TC-3: what a changed rule lets go is counted by the application (`released_count`); a rule changed or deleted says which movements chosen by hand stay where it had put them (`left_by_hand`); a new name does not silence the note about card payments, whose calculation is in SP-019. A change of a rule that only widens its text says nothing, because those movements are where the rule still puts them. The contract is written by T-022, after T-073, so that this spec can pass to the next cycle without leaving operations that do nothing. No story criterion changed. Tasks: T-078, T-079 new; T-022, T-023 updated. Change record: to be opened by the orchestrator. The spec had not started.
+
+- **Version 9 — 2026-12-27.** Ready for cycle 09. What changed: order 17, wave 12; the contract is written by T-081, together with that of SP-020, and T-023 no longer waits for T-022. Behavior and criteria are those of version 8. Tasks updated: T-022, T-023, T-078, T-079. Change record: to be opened by the orchestrator. The spec had not started.

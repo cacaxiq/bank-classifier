@@ -8,7 +8,7 @@ author: architect
 
 # Spec plan — Bank Classifier
 
-The sequence the team executes, from [[architecture]] (revision 16, variant `rust`) and the eight MVP stories of [[backlog]]. Nothing is implemented without a spec; a spec starts only when the specs it depends on are accepted. Specs of the same wave do not depend on each other and may run at the same time; waves never overlap. With `cycle.worktrees: false` the team runs one spec at a time, in `order`.
+The sequence the team executes, from [[architecture]] (revision 17, variant `rust`) and the eight MVP stories of [[backlog]]. Nothing is implemented without a spec; a spec starts only when the specs it depends on are accepted. Specs of the same wave do not depend on each other and may run at the same time; waves never overlap. With `cycle.worktrees: false` the team runs one spec at a time, in `order`.
 
 ## Sequence
 
@@ -29,10 +29,13 @@ The sequence the team executes, from [[architecture]] (revision 16, variant `rus
 | 9 | 13 | [[SP-019-corrections-after-the-card]] | — (reports of cycle 07) | SP-007, SP-011, SP-016 | dev-backend, dev-frontend | M | 7 technical |
 | 10 | 14 | [[SP-012-monthly-report]] | S-007 | SP-006, SP-011, SP-019 | dev-backend, dev-ux, dev-frontend | L | S-007/AC-1 to 8; 5 technical |
 | 11 | 15 | [[SP-013-evolution-over-time]] | S-007 | SP-012, SP-019 | dev-backend, dev-frontend | M | S-007/AC-9 to 13; 3 technical |
-| 10 | 16 | [[SP-008-manage-categories]] | S-004 | SP-006, SP-010, SP-019 | dev-backend, dev-frontend | M | S-004/AC-1 to 6, 11; 3 technical |
-| 11 | 17 | [[SP-009-group-transactions-by-merchant]] | S-006 | SP-006, SP-012 | dev-backend, dev-frontend | M | S-006/AC-1 to 7; 1 technical |
-| 11 | 18 | [[SP-014-delete-an-import-an-account-or-all-data]] | S-008 | SP-008, SP-011, SP-016 | dev-database, dev-backend, dev-frontend | M | S-008/AC-4 to 8; 2 technical |
-| 11 | 19 | [[SP-005-excel-files-header-row-and-more-formats]] | S-002 | SP-003, SP-004, SP-007, SP-011 | dev-backend, dev-frontend | L | S-002/AC-1, 2, 3, 8, 9; 10 technical |
+| 12 | 16 | [[SP-020-months-that-look-complete]] | — (reports of cycle 08) | SP-012, SP-013, SP-019 | dev-backend, dev-frontend | M | 10 technical |
+| 12 | 17 | [[SP-008-manage-categories]] | S-004 | SP-006, SP-010, SP-019 | dev-backend, dev-frontend | M | S-004/AC-1 to 6, 11; 3 technical |
+| 13 | 18 | [[SP-014-delete-an-import-an-account-or-all-data]] | S-008 | SP-008, SP-011, SP-016 | dev-database, dev-backend, dev-frontend, infra | M | S-008/AC-4 to 8; 4 technical |
+| 14 | 19 | [[SP-009-group-transactions-by-merchant]] | S-006 | SP-006, SP-012 | dev-backend, dev-frontend | M | S-006/AC-1 to 7; 2 technical |
+| 14 | 20 | [[SP-005-excel-files-header-row-and-more-formats]] | S-002 | SP-003, SP-004, SP-007, SP-011 | dev-backend, dev-frontend, infra | L | S-002/AC-1, 2, 3, 8, 9; 11 technical |
+
+**Why this order now (2026-12-27, after cycle 08): two cycles to the end.** Cycle 09 has SP-020, SP-008 and SP-014; cycle 10 has SP-009 and SP-005. SP-020 comes first because the owner meets it at the next import. SP-008 was already waiting. SP-014 comes with them and not with SP-005: both work in Importing, and SP-014 also closes what can leave the owner without a way out (a damaged store, a folder left open). SP-009 passes to cycle 10, where it is in Reporting and SP-005 in Importing, so nothing meets; until then "Onde gastou mais" and "Mais repetidos primeiro" already answer most of it. SP-005 stays last: the owner's bank exports CSV and no file of another bank exists.
 
 **Why this order now (2026-12-27, after cycle 07).** The owner will load a year of a checking account and a card, correct the categories, and then want to see where the money goes month by month. So the reports, which were the last wave, come next: SP-012 and SP-013. They waited for SP-008 and SP-009, and neither was needed. The mark of fixed commitment is in the starting data, and names and kinds are read at each request; of the groups the report needs only the calculation, which moves into SP-012. SP-019 comes first, because a movement counted twice, or a card with missing months, makes every report wrong. SP-008 shares the cycle: it is in other files, and who corrects a year of movements soon wants a category that is not in the list. SP-009 waits: the list that starts with what repeats most already gives one rule for many movements.
 
@@ -40,7 +43,7 @@ The sequence the team executes, from [[architecture]] (revision 16, variant `rus
 
 **Why this order (2026-12-27, after cycle 05).** Two things could not be undone: a rule and an import. The owner is waiting to correct the real movements until a wrong rule can be removed, so SP-010 comes next; it needed SP-008 only for `GET /rules`, which it now builds. Deleting an import comes in the same cycle: it touches other files, and once rules have been taught, starting again with an empty folder is no longer a way out. It must also exist before the card, where a second account and the choice of sign make a wrong import more likely. After that the order is the earlier one: remembered mapping, card, categories, groups, reports, the rest of the deletions, and Excel last, because the owner's bank exports CSV.
 
-19 specs, 80 tasks (dev-backend 35, dev-frontend 33, infra 5, dev-database 4, dev-ux 3), 86 story criteria (77 at first; the requirement points added S-002/AC-11, S-003/AC-10, S-003/AC-11 and S-004/AC-11; the real files added S-001/AC-12, AC-13, AC-14 and S-002/AC-12; the checks of cycle 05 added S-003/AC-12).
+20 specs, 85 tasks (dev-backend 37, dev-frontend 34, infra 7, dev-database 4, dev-ux 3), 86 story criteria (77 at first; the requirement points added S-002/AC-11, S-003/AC-10, S-003/AC-11 and S-004/AC-11; the real files added S-001/AC-12, AC-13, AC-14 and S-002/AC-12; the checks of cycle 05 added S-003/AC-12).
 
 ## Stories and their specs
 
@@ -57,11 +60,24 @@ The sequence the team executes, from [[architecture]] (revision 16, variant `rus
 
 ## Critical path
 
-`SP-001 → SP-002 → SP-003 → SP-004 → SP-007 → SP-011 → SP-019 → SP-012 → SP-013` (nine specs; the first six are built). Only SP-019, SP-012 and SP-013 are left before every report exists.
+What is left: `SP-020`, `SP-008 → SP-014`, `SP-009`, `SP-005`. Everything before is built; SP-017 waits for its run on GitHub, and no spec waits for it.
 
-**What the owner can do, and when.** Built: load the exports of the checking account and of the card, correct and teach, and undo either. **After cycle 08: see each month (what came in, what went out, by category, the ten places where most was spent), compare months, follow one category, and create, rename or delete categories.** On their own computer when SP-017 has the yes to GitHub Actions; no spec waits for it. After SP-009: the groups as a screen. After SP-014: delete an account or everything, and find a damaged store at the start. After SP-005: Excel and the exports of other banks.
+**What the owner can do, and when.** Built: load the checking account and the card, correct, teach, undo either, see each month, compare months and follow one category. **After cycle 09:** be told when a statement is missing at the end; create, rename, mark and delete categories; delete an account or everything; know where the data is; and have a damaged store explained. **After cycle 10:** the groups as a screen, one rule for a whole group, Excel, and the CSV files of other banks. That is the whole MVP.
 
-Not on the critical path: SP-008, SP-009, SP-014, SP-005 and SP-017.
+## When the product is finished
+
+Each line can be checked, and all of them are needed. Then the team stops: what is in [[prd]] §5 or in "Next" of [[roadmap]] starts only when the owner asks for it.
+
+1. **Every criterion of S-001 to S-008 is met**: the 86 are in one spec each, every spec is accepted, and QA has a line "met" for each one, with a test that names it. S-007/AC-13 also needs the person of line 8 for the real screen reader.
+2. **It opens by double click**: a green run on Windows and on both kinds of Mac of the commit that is delivered (SP-017), with the end-to-end suite in the three engines.
+3. **Journeys J1 to J6 of the PRD**, each done once from the start to the end on that program, without a terminal and without the network; J1 in under 5 minutes and J2 in under 1.
+4. **The figures are right**: on the owner's real files, by script and with counts only, each movement is there once and every monthly total is that of the files, to the cent.
+5. **The limits of PRD §6 and §7 are measured**: 5 000 rows in under 10 seconds, every report in under 2 with 20 000 movements, no request to another address, nothing personal in the log or in the repository, axe without serious violations in both themes and at 320 px.
+6. **Nothing open above low**: no finding high or medium on the board; each low one is closed or accepted in writing in this plan.
+7. **The gate of the last commit is green** (`sh scripts/pipeline`), and the guide and the README describe that version, with nothing "still to come".
+8. **The owner has used it once with their own files**, on their own computer, following only the guide, and says what stopped them. Only the owner can do this one. It is not a new round of requirements: what stopped them is corrected, the rest goes to "Next".
+
+"Finished" does not say that it reads the files of any bank: it has read those of one ([[SP-005-excel-files-header-row-and-more-formats]], "What is built on invented files").
 
 ## What may run in parallel
 
@@ -113,9 +129,32 @@ T-065 may start in step 1 on `session.rs`; it writes `logging.rs` and `refusal_t
 
 **Gate and commits.** Four change records, one gate, commits in the order SP-019, SP-012, SP-013, SP-008. SP-012 and SP-013 share a cycle although one depends on the other, as SP-007 and SP-011 did: if SP-012 is sent back, so is SP-013. **What gives way if the cycle is long is SP-008**: nothing of the others needs it and its contract comes apart, so T-022, T-023, T-078 and T-079 pass whole to cycle 09.
 
-- Cycle 09: SP-009 (T-024, T-025) and SP-014 (T-064, T-035, T-036). They meet only in the navigation.
-- Cycle 10: SP-005. T-051 beside T-015, then T-016, then T-017.
-- T-068 and T-069 of SP-017 enter any cycle, when the owner says yes to GitHub Actions. They touch nothing of the above.
+**Cycle 09: SP-020, SP-008 and SP-014.** Eleven tasks, five agents at most at the same time.
+
+| Agent | In this order | Files |
+|---|---|---|
+| dev-backend A | **T-081 contract of SP-020 and SP-008** · T-022 categories · T-078 what a rule leaves | the contract, generated types, `platform/http.rs`, `reporting/http.rs`, `categorization` http files · then only `categorization` |
+| dev-backend B, after T-081 | T-082 accounts behind · T-035 deletions, which begins with its own contract | `reporting` · the contract, `importing`, the new `datacontrol`, `categorization/purge` |
+| dev-database | T-064 damaged store and data folder. Needs nothing: starts with T-081 | `platform/store.rs`, `migrations.rs`, `startup.rs`, `files.rs`, `settings.rs`, `logging.rs`, `refusal_text.rs` |
+| dev-frontend A, after T-081 | T-083 incomplete months · T-036 "Contas" and "Definições", after the contract of T-035 | `screens/evolution`, `screens/report`, `Confirmation.tsx` · `screens/accounts`, `screens/settings` |
+| dev-frontend B, after T-081 | T-023 "Categorias" · T-079 "Regras" | `screens/categories` · `screens/rules` |
+| infra, last | T-084 the guide, when SP-017 is closed | `docs`, `README.md` |
+
+**Files more than one task touches**, each only its own lines: `platform/logging.rs` (T-064 first; then T-022 and T-035, one event each for each operation); `navigation.ts` and `App.tsx` (T-023, T-036); `messages/pt-PT.ts` (T-083 `evolution`, `report`, `import`; T-036 `accounts`, `settings`; T-023 `categories`; T-079 `rules`); `styles/components.css`, the gallery and [[design-system]] (T-083, T-023, T-036); `tests/business/main.rs`. One after the other: the contract, `schema.gen.ts`, `api/client.ts` and `platform/http.rs` (T-081, T-035); `categorization/store.rs` (T-022, T-078).
+
+**Gate and commits.** Three change records, one gate, commits in the order SP-020, SP-008, SP-014. SP-014 shares the cycle with SP-008 although it depends on it, an exception as before: only the proof of S-008/AC-6 with a category of her own needs T-022; if SP-008 is sent back, so is SP-014. **What gives way if the cycle is long is SP-014 without T-064**: T-035, T-036 and T-084 pass whole to cycle 10, and T-064 is committed on its own, because it touches nothing of theirs and protects the data.
+
+**Cycle 10: SP-009 and SP-005.** Seven tasks; the two specs meet only in the contract and in the guide.
+
+| Agent | In this order |
+|---|---|
+| dev-backend A | T-024 contract of the groups, then the groups and the key |
+| dev-backend B | T-051 contract of SP-005, after that of T-024, then the readings · T-016 |
+| dev-backend C | T-015 spreadsheets. Needs nothing: starts first |
+| dev-frontend A · B | T-025 "Grupos" · T-017 "Importar", each when its contract is ready |
+| infra, last | T-085 the guide |
+
+T-085 waits for T-084. The last check of cycle 10 is also the check of "When the product is finished", lines 1 and 3 to 7.
 
 ## Requirement points — resolved
 
@@ -302,6 +341,30 @@ New: SP-019 and [[0019-charts-are-plain-svg-beside-their-table]]. SP-012 (versio
 | QA 6: a refund is income until corrected | **Accepted:** "Reembolsos" also holds what is not a purchase given back, such as a health insurance. The guide says it (T-069), and the report leads from the figure to the movement |
 | Tests proposed by QA | The wrong account and back: T-075. A small overlap: T-074. A second, empty card: T-076. "Seguinte" on more than 1 000 in the browser: **dropped**, proved by the walks in the unit tests and by two rounds of QA by hand |
 | Found while planning | A month without the card, or not finished, looks like a cheap month: "Relatório" and "Evolução" say what is missing (SP-012 Behavior 4, SP-013 Behavior 2) |
+
+## Reports of cycle 08 — what they changed
+
+New: SP-020 and [[0020-an-account-that-stops-is-told-from-its-own-movements]]. SP-008 (version 9), SP-014 (9), SP-009 (8), SP-005 (10); story S-006 (version 2, its note); architecture revision 17; [[flows]]. SP-012, SP-013 and SP-019 are committed and were not touched.
+
+| Finding | Where it is closed |
+|---|---|
+| Board 65, review 6, QA 9: months after the last card statement look complete and cheaper | SP-020 Behavior 1 to 5, TC-1 to TC-6; T-082, T-083 |
+| Review 6, the rest: a range before the card begins, the month where it begins, the words of the legend | SP-020 Behavior 4, TC-7; T-083 |
+| Board 66, review 7: the first month shown can be wrong | SP-020 Behavior 6, TC-8; T-083 |
+| Board 67, QA 11: half of the rows called a coincidence | SP-020 Behavior 7, TC-9; T-083 |
+| QA 10: too much text before the chart | SP-020 Behavior 4; T-083 |
+| Board 60, review 3: transfers to different phone numbers are one place | SP-009 Behavior 1a, TC-2; T-024 |
+| Board 57: a copy put back on a Mac leaves the folder open | SP-014 Behavior 7, TC-4; T-064 |
+| A damaged store that shows only a generic error | SP-014 Behavior 6, TC-3; T-064 |
+| `released_count`, and what a changed rule leaves behind | SP-008 Behavior 5, TC-1, TC-2; T-078, T-079 |
+| The renamed category of card payments | Built by SP-019 Behavior 7; proved with a real renaming in SP-008 Behavior 6, TC-3; T-022 |
+| Board 16 (medium): a moved column reads a wrong amount | SP-005 Behavior 4c, TC-3; T-051 |
+| Board 18, 22 (medium), 20 and security C10: no header, account line taken for the header, a "Débito" column alone | SP-005 Behavior 4a, 4b, 5, 5b, TC-4 to TC-7, TC-10; T-051, T-016 |
+| QA: money moved to the owner's own savings counts as spending until its category is changed | **Accepted:** the product cannot know whose account it is. One correction makes a rule, and from SP-009 it can be made for the whole place |
+| QA: "Onde gastou mais" first when most is uncategorized | **Dropped:** an order that changes from month to month is harder to read than one block further down |
+| Tests proposed by QA | A card that stops one and three months before: T-083. Two wrong imports, one deleted, then the whole file: T-083, with TC-9 |
+
+**Accepted, low, with no work planned:** a gap in the middle of a statement is told only by the bills without purchases; a date up to one year ahead is imported (SP-020 Behavior 1).
 
 ## Before the first spec starts
 

@@ -2,7 +2,7 @@
 
 - **Current phase:** implementation
 - **Cycle:** 9
-- **Spec:** cycle 09 being planned (categories, groups, deletion). SP-017 in test on GitHub
+- **Spec:** SP-020, SP-008 and SP-014, in the same cycle. Cycle 10 is the last: SP-009 and SP-005. SP-017 is in test on GitHub. "Finished" is defined in `specs/plan.md`
 - **Foundation closed:** yes
 - **Updated at:** 2026-12-26
 
@@ -36,6 +36,8 @@
 | At most 12 screenshots and 2 MB of evidence per cycle | cycle 06 alone added 9 MB to the repository | keep all |
 | Reports come before managing categories, grouping and other banks | it is what the owner asked for first, and nothing in them needs the others | the original order |
 | Charts are plain drawings beside their table, without a library | they stay readable without colour and add no dependency | a chart library |
+| A card with no movement for 90 days counts as no longer used, and stops being asked for | nothing to declare | a box "this card is closed" |
+| Excel and other banks are built on invented files, and no bank is promised by name | there is no real file of another bank | wait for one |
 | No catch-all rule for transfers | it would be the oldest rule and block every transfer rule the person creates | categorize 66% of the account instead of 49%, with that cost |
 
 ## Queued requests

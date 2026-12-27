@@ -54,14 +54,14 @@
 54|closed|qa|dev-backend|medium|SP-011|After a file went to the wrong account, the right account is told it belongs to the card
 55|closed|qa|architect|low|SP-011|The older-bills sentence disappears once a second card account exists
 56|closed|qa|dev-frontend|low|SP-011|A checking file sent to a card with remembered columns shows four texts
-57|open|reviewer|architect|low|SP-014|On a Mac, a data copy restored from a pen may leave the folder open to others
+57|closed|reviewer|architect|low|SP-014|On a Mac, a data copy restored from a pen may leave the folder open to others
 58|closed|reviewer|dev-frontend|low|SP-019|The wrong-account warning can name one import when many brought the rows
 59|closed|reviewer|dev-frontend|low|SP-012|Shares under 0.005% read 0%
-60|open|reviewer|architect|low|SP-009|Transfers to different phone numbers become one place
+60|closed|reviewer|architect|low|SP-009|Transfers to different phone numbers become one place
 61|closed|reviewer|dev-frontend|low|SP-013|Hand-typed years outside the data give an error or a huge list
 62|closed|qa|dev-frontend|medium|SP-013|The start of the card and an unfinished month can look like a change in spending
 63|closed|qa|dev-frontend|medium|SP-013|One category followed does not say how much is still uncategorized
 64|closed|security|dev-backend|low|SP-013|A date in year 1 or 9999 makes the evolution huge
-65|open|reviewer|dev-frontend|medium|SP-013|Months after the last card statement look complete and cheaper
-66|open|reviewer|dev-frontend|low|SP-013|With a gap of over 60 months the first month shown can be wrong
-67|open|qa|dev-frontend|low|SP-019|With exactly half the rows in another account the message suggests coincidence
+65|closed|reviewer|dev-frontend|medium|SP-013|Months after the last card statement look complete and cheaper
+66|closed|reviewer|dev-frontend|low|SP-013|With a gap of over 60 months the first month shown can be wrong
+67|closed|qa|dev-frontend|low|SP-019|With exactly half the rows in another account the message suggests coincidence

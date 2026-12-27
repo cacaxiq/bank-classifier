@@ -19,7 +19,7 @@ Spec: [[SP-005-excel-files-header-row-and-more-formats]] · Story: [[S-002-excel
 - `amount_mode: debit_credit` with its rules, its proposal from the header names and the reject reason `debit_and_credit_both_filled`; a debit or credit column alone refused with `debit_credit_columns` (Behavior 5).
 - The remembered mapping of SP-007 with these columns, and the option of SP-011 refused with them (Behavior 5, 5a).
 - CSV: separator detection, `aaaa-mm-dd` (Behavior 6). The decimal convention exists since SP-003; prove it for the files of AC-8.
-- Extend the contract file.
+- The contract is there since T-051.
 
 ## Contracts and boundaries
 

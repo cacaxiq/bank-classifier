@@ -5,7 +5,7 @@ spec: SP-008
 story: S-004
 owner: dev-frontend
 status: pending         # pending | in-progress | in-review | in-qa | done | blocked
-depends_on: [T-022, T-075]
+depends_on: [T-081]
 date: 2026-12-26
 ---
 
@@ -21,8 +21,9 @@ Screen "Categorias" as SP-008 Behavior 4: tables per kind, the fixed-commitment 
 
 - Consumes: the category operations and `listRules` by category; refreshes every category select in the product.
 - Adds the navigation entry "Categorias" (`navigation.ts` and `App.tsx`: its own lines).
+- The three functions of `api/client.ts` are there since T-081.
 - Works in the new `screens/categories`, `messages.categories`, its own lines of `components.css` and of the gallery. `CategorySelect` and the rest of "Movimentos" are not changed.
-- Can start on the contract, before T-022 ends. The same dev-frontend goes on to T-079.
+- Starts on the contract (T-081); the end-to-end tests need T-022. The same dev-frontend goes on to T-079.
 
 ## Acceptance criteria covered
 

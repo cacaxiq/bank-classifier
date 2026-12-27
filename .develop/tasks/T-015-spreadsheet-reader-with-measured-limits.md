@@ -16,18 +16,19 @@ Spec: [[SP-005-excel-files-header-row-and-more-formats]] · Story: [[S-002-excel
 ## What to do
 
 - Content sniffing for `xlsx`, `xls`, `csv` (SP-005 Behavior 1).
-- Spreadsheet adapter of `StatementReader` with calamine, values only: the archive walk with the byte counter and entry cap, first worksheet only, row/column/cell limits enforced while reading, the 20-second limit, panic containment, cell conversion rules (Behavior 2 and 3). Read the installed calamine and zip sources first; calamine without the `dates` feature ([[0013-date-library-time-instead-of-chrono]]); if calamine cannot be driven cell by cell, stop and report a blocker. Lines come without the empty cells at their end. Report the peak memory of files at the limits (Behavior 2).
-- Hostile fixtures built in code where possible (lying archive, far cell, nested XML, panic trigger); `.xls` fixtures hand-made with document properties removed, and the test that proves it.
+- Spreadsheet adapter of `StatementReader` with calamine, values only: the archive walk with the byte counter and entry cap, first worksheet only, row/column/cell limits enforced while reading, the 20-second limit, panic containment, cell conversion rules (Behavior 2 and 3). Read the installed calamine and zip sources first; calamine without the `dates` feature ([[0013-date-library-time-instead-of-chrono]]); `.xlsx` cell by cell, `.xls` with `XlsOptions.max_cells` (Behavior 2). Lines come without the empty cells at their end. Report the peak memory of files at the limits (Behavior 2).
+- Hostile fixtures built in code where possible (lying archive, far cell, nested XML, panic trigger); `.xls` fixtures made once from an invented `.xlsx` with the LibreOffice of the development machine and committed, with document properties removed (LibreOffice is no dependency: no test runs it), and the test that proves it.
 - Formula cells: the stored value, or empty when there is none; never the formula text (Behavior 3; open point 6 resolved by the PO). A row left without date or amount is rejected with its reason.
 
 ## Contracts and boundaries
 
+- Works in a new file of `importing`, `Cargo.toml` and the settings; does not touch `core/importing/table.rs` or `row.rs`, which T-051 changes at the same time, nor the contract.
 - Creates: second adapter of `StatementReader`; settings for the new limits; `file_kind` `xlsx`/`xls`.
 - Uses only calamine, zip and rust_xlsxwriter (dev) from the approved list.
 
 ## Acceptance criteria covered
 
-S-002/AC-1 (reading), S-002/AC-9; SP-005/TC-1, TC-2.
+S-002/AC-1 (reading), S-002/AC-9; SP-005/TC-1, TC-2, TC-11 (reading).
 
 ## Required tests
 

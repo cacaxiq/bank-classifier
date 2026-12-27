@@ -2,16 +2,16 @@
 id: SP-014
 title: Delete an account or all data
 type: feature
-status: pending          # pending | in progress | accepted
+status: in progress
 order: 18
-wave: 11
+wave: 13
 depends_on: [SP-008, SP-011, SP-016]
 story: S-008
-owners: [dev-database, dev-backend, dev-frontend]
+owners: [dev-database, dev-backend, dev-frontend, infra]
 priority: 3
 estimate: M
-change:
-version: 8
+change: C-020
+version: 9
 external:
 date: 2026-12-26
 ---
@@ -24,7 +24,7 @@ Marta stays in control: she can remove an account or wipe everything — each co
 
 ## Scope
 
-Included: `DELETE /accounts/{id}`, `POST /data/deletion`, `GET /settings/storage`; the confirmation in "Contas"; the screen "Definições"; the check of the store at each start.
+Included: `DELETE /accounts/{id}`, `POST /data/deletion`, `GET /settings/storage`; the confirmation in "Contas"; the screen "Definições"; the check of the store at each start; the data folder taken back from other accounts; the guide.
 
 Not included: deleting an import (SP-016); repairing a damaged store; undo; backup and restore; export before deleting; deleting single transactions.
 
@@ -49,6 +49,16 @@ Read [[architecture]] sections 1.2 (data control), 4.2, 7.4 (SR-3, SR-10, F8) an
 
 **6. A damaged store is found at the start.** Today a store damaged in the middle passes the start, and the screen then advises to start again, which never helps. At each start, when the store existed, it is checked whole (`PRAGMA quick_check`) before anything else is done with it: before the pre-migration copy, so that a damaged store never replaces a good copy, and before any migration. Damaged: the start is refused with the cause `store_damaged`, the file untouched, exit code 2, and in a terminal: "Os seus dados estão danificados e a aplicação não os abriu. Nada foi alterado. Guarde uma cópia do ficheiro bank-classifier.sqlite e ponha no lugar dele uma cópia de segurança sua.", then the folder. A store damaged while the product runs still gives the generic failure, whose advice, close and start again, now leads to this text.
 
+A store cut short, or whose first page is not one, is refused as today or with this cause, never opened. What must be seen to fail first: today such a store starts, and only then some screens show the generic error.
+
+**7. The data folder is taken back.** On a Mac, a copy of the folder that comes back from a pen can be open to the other accounts of the computer. Then the page no longer opens by itself (SP-017), and the person cannot correct it without a terminal.
+- At each start, before the lock, the log and the session files: when the folder is the **default** one, is a real folder and not a link, and others can read or write in it, the program gives it back the permissions with which it creates it (`700`). The files in it are already taken back (SP-015 Behavior 2).
+- Done: the start goes on as always, the page opens, and nothing is told. Not possible (another owner, a disk without permissions): as today, a warning in the log, the address in the window, and the warning of Behavior 5.
+- A folder chosen with `BANK_CLASSIFIER_DATA_DIR` is never changed: it may be shared on purpose. Windows: nothing to do, as in SP-017 Behavior 9.
+- Accepted: what another account wrote in the folder while it was open is not looked for.
+
+**8. The guide.** `docs/guia-de-utilizacao.md` follows the program: where the data is and how to copy it, with "Definições"; how to delete an account and everything, and that a copy in a pen and `bank-classifier-antiga` are not deleted by it; the paragraph about the page that does not open after a copy is put back on a Mac goes away; what a month marked as incomplete means (SP-020); the message `store_damaged` in the table of what can go wrong, with the way to put a copy back. `README.md` says what works.
+
 ## Acceptance criteria
 
 - **S-008/AC-4** — Given the settings screen, When Marta chooses to delete all data, Then she is told exactly what will be removed (accounts, transactions, import history, remembered mappings, and her own categories and rules) and must type a confirmation word before it proceeds.
@@ -59,22 +69,25 @@ Read [[architecture]] sections 1.2 (data control), 4.2, 7.4 (SR-3, SR-10, F8) an
 - **SP-014/TC-1** — Given one account was deleted (not everything), When the raw bytes of the store file are searched, Then the deleted descriptions and account name are not found (`secure_delete`, F8).
 - **SP-014/TC-2** — Moved to SP-016/TC-2.
 - **SP-014/TC-3** — Given a store overwritten in the middle, after its first pages, When the program starts, with and without a migration pending, Then it is refused with `store_damaged` and the text of Behavior 6, the store and an earlier copy are byte for byte the same; a whole store with 20 000 transactions starts with a check whose time is measured and reported (target under 1 second).
+- **SP-014/TC-4** — Given the default data folder open to the other accounts (`755`, and `777`), When the program starts, Then the folder is `700`, `folder_readable_by_others` is false and the page opens by itself; given a folder chosen with the setting, or a default one that is a link, Then its permissions stay and the warnings are those of today.
+- **SP-014/TC-5** — Given the guide, When it is compared with the program, Then every screen, button and file it names exists with that name, and following it on a Mac with a copy from a pen needs no terminal.
 
 ## Contracts and data
 
-- Adds `deleteAccount`, `deleteAllData`, `getStorageLocation`; uses `RemovedCount` of SP-016. New cause of a refused start: `store_damaged`.
+- Adds `deleteAccount`, `deleteAllData`, `getStorageLocation`, written by T-035 as its first part; uses `RemovedCount` of SP-016. New cause of a refused start: `store_damaged`.
 - Deletes from every table; rewrites the store file on "delete all"; removes `bank-classifier.sqlite.before-migration` (and its `.partial`, when one was left).
 
 ## Tasks
 
-- [[T-064-damaged-store-found-at-the-start]] — dev-database, first: it and T-035 both write `platform/logging.rs`
-- [[T-035-deletion-use-cases-purge-and-storage-location]] — dev-backend
-- [[T-036-delete-confirmations-and-settings-screen]] — dev-frontend
+1. [[T-064-damaged-store-found-at-the-start]] — dev-database, first: it and T-035 both write `platform/logging.rs`
+2. [[T-035-deletion-use-cases-purge-and-storage-location]] — dev-backend
+3. [[T-036-delete-confirmations-and-settings-screen]] — dev-frontend, from the moment T-035 says that its contract is ready
+4. [[T-084-guide-after-cycle-09]] — infra
 
 ## Tests
 
 - Unit: purge order; confirmation flag.
-- Business: TC-3; AC-5 (also: a store with data started with a different starting data file keeps its categories, rules and assignments untouched, and receives the new list only after the deletion of all data), AC-6 (after importing a synthetic file with recognisable marker texts and creating a rule and a category with marker names: every file in the data folder and the captured standard output and standard error are searched for the markers — none found), AC-7, AC-8, TC-1. All on a temporary data folder — the harness guard of SP-001 makes a run against the real store impossible.
+- Business: TC-3; TC-4, in a real process with a home folder of its own; AC-5 (also: a store with data started with a different starting data file keeps its categories, rules and assignments untouched, and receives the new list only after the deletion of all data), AC-6 (after importing a synthetic file with recognisable marker texts and creating a rule and a category with marker names: every file in the data folder and the captured standard output and standard error are searched for the markers — none found), AC-7, AC-8, TC-1. All on a temporary data folder — the harness guard of SP-001 makes a run against the real store impossible.
 - UI: AC-4 (button disabled until the word is typed), AC-5 (first-run screen afterwards), AC-7, AC-8 — three engines.
 - Accessibility: axe on "Definições" and on each dialog; dialogs by keyboard with focus returned; the destructive button's state announced.
 
@@ -100,3 +113,5 @@ Read [[architecture]] sections 1.2 (data control), 4.2, 7.4 (SR-3, SR-10, F8) an
 - **Version 7 — 2026-12-27.** What changed: order 17; deleting an account also removes the copy made before a migration (security C14, whose rule SP-018 builds for an import). Task updated: T-035. Change record: to be opened by the orchestrator. The spec had not started.
 
 - **Version 8 — 2026-12-27.** What changed: only the place in the sequence (order 18, wave 11): the corrections after the card and the reports come first ([[plan]]). Dependencies and content are the same.
+
+- **Version 9 — 2026-12-27.** Ready for cycle 09. What changed: wave 13; Behavior 7 and TC-4, the data folder that a restored copy leaves open (board 57, review of the workflow in cycle 07): the program takes back its own default folder, as it already does with the files; Behavior 8 and TC-5, the guide; what a store cut short does. The alternative for the folder, to tell her to copy only what is inside it, asks a person for a care that a program can have. It shares the cycle with SP-008, on which only its proof with a category of her own depends. No story criterion changed. Tasks: T-084 new; T-064, T-035, T-036 updated. Change record: to be opened by the orchestrator. The spec had not started.

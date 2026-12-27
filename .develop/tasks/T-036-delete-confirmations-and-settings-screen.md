@@ -5,7 +5,7 @@ spec: SP-014
 story: S-008
 owner: dev-frontend
 status: pending         # pending | in-progress | in-review | in-qa | done | blocked
-depends_on: [T-035]
+depends_on: [T-035, T-083]
 date: 2026-12-26
 ---
 
@@ -19,7 +19,8 @@ As SP-014 Behavior 5: "Eliminar conta" with its confirmation in "Contas"; the sc
 
 ## Contracts and boundaries
 
-- Consumes: the operations of T-035.
+- Consumes: the operations of T-035; starts when its contract is ready.
+- Works in `screens/accounts`, a new `screens/settings`, and its own lines of `messages.accounts`, a new `messages.settings`, `navigation.ts` and `App.tsx`.
 - Adds the navigation entry "Definições".
 
 ## Acceptance criteria covered

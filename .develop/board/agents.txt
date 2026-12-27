@@ -1,11 +1,11 @@
 po|done|
 dev-ux|idle|
-dev-database|idle|
 infra|working|Second run on Windows and Mac
-architect|working|Cycle 09: categories, groups, deletion
 reviewer|idle|
 security|idle|
 qa|idle|
-dev-backend|idle|
-dev-frontend|idle|
-deploy|done|
+deploy|idle|
+architect|done|
+dev-backend|working|T-081 contract, categories
+dev-database|working|T-064, T-082, T-035 damaged store, deletion
+dev-frontend|working|T-083, T-023 screens

@@ -3,15 +3,15 @@ id: SP-005
 title: Excel files, header row, debit and credit columns, more CSV formats
 type: feature
 status: pending          # pending | in progress | accepted
-order: 19
-wave: 11
+order: 20
+wave: 14
 depends_on: [SP-003, SP-004, SP-007, SP-011]
 story: S-002
-owners: [dev-backend, dev-frontend]
+owners: [dev-backend, dev-frontend, infra]
 priority: 3
 estimate: L
 change:
-version: 9
+version: 10
 external:
 date: 2026-12-26
 ---
@@ -36,9 +36,9 @@ Open requirement point 6 is **resolved** (PO, 2026-12-27 — see "Revisions" and
 
 Read [[architecture]] sections 5.1, 7.4 (SR-5, SR-7), 9.3 (R6, R7, R19), 10.1 and ADR [[0008-technology-stack]]. calamine is a 0.x library: read the installed source, do not trust memory.
 
-**1. What the file is** (content, not extension): zip signature → `xlsx`; old-Office signature → `xls`; otherwise the steps of SP-003 Behavior 2 → `csv`. A zip that is not a workbook, or any other binary: `422 file_type_not_accepted`.
+**1. What the file is** (content, not extension): zip signature → `xlsx`; old-Office signature → `xls`; otherwise the steps of SP-003 Behavior 2 → `csv`. A zip that is not a workbook, any other binary, or a text whose first character is `<` (a web page or XML with the name of an Excel file): `422 file_type_not_accepted`.
 
-**2. Spreadsheet limits — measured, not believed.** Before the parser sees an `.xlsx`, the adapter walks the archive with the `zip` crate: more than 1 000 entries → `413 file_too_large`; each entry is decompressed through a counting reader and the total stops at 100 MB uncompressed → `file_too_large`, whatever sizes the archive declares. Only the first worksheet is read. Rows (50 000), columns (100) and cell length (2 000) are enforced as cells are read, before any table of the declared range is allocated — use calamine's cell-by-cell reader if the installed version has one; if it only offers a whole-range load, stop and report it as a blocker. The parse runs on a blocking thread with a 20-second limit: past it the request fails with `422 file_not_readable`. A panic inside the parser is caught and becomes `file_not_readable`; the process keeps answering. The release profile must still say `panic = "unwind"` (a test reads the manifest). Memory exhaustion and stack overflow are not contained in the MVP (architecture §5.1): say so in the delivery notes if a test file reaches them. Measure and report the peak memory of a file at every limit, CSV and `.xlsx`: a CSV of 49 000 rejected rows took the process to 827 MB in cycle 03.
+**2. Spreadsheet limits — measured, not believed.** Before the parser sees an `.xlsx`, the adapter walks the archive with the `zip` crate: more than 1 000 entries → `413 file_too_large`; each entry is decompressed through a counting reader and the total stops at 100 MB uncompressed → `file_too_large`, whatever sizes the archive declares. Only the first worksheet that is visible is read. Rows (50 000), columns (100) and cell length (2 000) are enforced as cells are read, before any table of the declared range is allocated — use calamine's cell-by-cell reader, which 0.41.0 has for `.xlsx` (`worksheet_cells_reader`, read in its source on 2026-12-27). For `.xls` it has none: every sheet is loaded when the file is opened. There, `XlsOptions.max_cells` is set to 5 000 000 (50 000 rows of 100 columns): it is checked before each sheet is allocated and counts empty cells and all sheets, formulas too. Past it: `file_too_large`; the limits of rows, columns and length are checked on the sheet read. The parse runs on a blocking thread with a 20-second limit: past it the request fails with `422 file_not_readable`. A panic inside the parser is caught and becomes `file_not_readable`; the process keeps answering. The release profile must still say `panic = "unwind"` (a test reads the manifest). Memory exhaustion and stack overflow are not contained in the MVP (architecture §5.1): say so in the delivery notes if a test file reaches them. Measure and report the peak memory of a file at every limit, CSV and `.xlsx`: a CSV of 49 000 rejected rows took the process to 827 MB in cycle 03.
 
 **3. Cells become text or values, never actions.** Macros are never loaded, formulas never calculated, external links never followed, nothing is fetched. A text cell is its text, including text that starts with `=`, `+`, `-` or `@`. A number cell used as an amount: its shortest round-trip decimal text is parsed by the amount parser; when it has more than two decimals it is rounded to cents only if it is within 0,000001 of a cent value, otherwise `amount_unreadable`. A date cell is its date (time of day dropped), read with calamine's own `ExcelDateTime::to_ymd_hms_milli`, which needs neither its `dates` feature nor `chrono`. Empty, boolean and error cells are empty text. **Formula cells:** the value stored in the file for the cell is used when there is one; without a stored value the cell is empty; the formula's own text is never shown or imported, and never evaluated. A row left without a date or an amount for that reason is rejected like any other unreadable row — `date_unreadable` or `amount_unreadable`, listed with its row number — and never dropped silently.
 
@@ -67,7 +67,7 @@ Read [[architecture]] sections 5.1, 7.4 (SR-5, SR-7), 9.3 (R6, R7, R19), 10.1 an
 - Dates: `aaaa-mm-dd` is accepted as well.
 - Amounts: the per-file convention of SP-003 Behavior 6 applies to whichever separator and to the values of both debit and credit columns together; nothing new is built, S-002/AC-8 is proved here.
 
-**7. Screen "Importar".** The file field accepts `.csv`, `.xlsx`, `.xls` and is labelled "Ficheiro de extrato (CSV ou Excel)". Step *Colunas* gains "O cabeçalho não está certo?", which opens the list of candidate rows with their line numbers (the current one marked), under "Linha de cabeçalho"; digits are shown as "•"; choosing another row reloads the preview. Amount: a choice "Uma coluna de montante" / "Colunas separadas de débito e crédito"; the second shows "Coluna de débito" and "Coluna de crédito". New rejection reason in pt-PT: "Débito e crédito preenchidos na mesma linha". The file-error message now says "CSV ou Excel". New messages:
+**7. Screen "Importar".** The file field accepts `.csv`, `.xlsx`, `.xls` and is labelled "Ficheiro de extrato (CSV ou Excel)". Step *Colunas* gains "O cabeçalho não está certo?", which opens the list of candidate rows with their line numbers (the current one marked), under "Linha de cabeçalho"; digits are shown as "•"; choosing another row reloads the preview. Amount: a choice "Uma coluna de montante" / "Colunas separadas de débito e crédito"; the second shows "Coluna de débito" and "Coluna de crédito". New rejection reason in pt-PT: "Débito e crédito preenchidos na mesma linha". The file-error message now says "CSV ou Excel", and for `file_type_not_accepted` also: "Se o Excel abre este ficheiro, use «Guardar como», escolha «Livro do Excel (.xlsx)» e importe esse." New messages:
 - `header_missing` — "Não encontrámos a linha com os nomes das colunas. Acrescente-a por cima do primeiro movimento, por exemplo Data;Descrição;Montante, e tente de novo."
 - `debit_credit_columns` — "Este ficheiro tem os débitos e os créditos em colunas separadas. Escolha «Colunas separadas de débito e crédito»."
 - When `readable_row_count` is 0, "Importar" is disabled, the sentence "Reconhecemos as colunas…" is not shown, and in its place: "Nenhuma linha pôde ser lida com estas colunas." followed by the most common reason — for dates, "As datas têm de estar como 05-03-2026, 05/03/2026 ou 2026-03-05."; for amounts, "Os montantes têm de estar como 1.234,56 ou 1234.56."; for descriptions, "A coluna da descrição está vazia."
@@ -79,7 +79,7 @@ Read [[architecture]] sections 5.1, 7.4 (SR-5, SR-7), 9.3 (R6, R7, R19), 10.1 an
 - **S-002/AC-3** — Given a file with separate "Débito" and "Crédito" columns instead of one amount column, When Marta maps both, Then a value in the debit column is imported as money out and a value in the credit column as money in.
 - **S-002/AC-8** — Given CSV files separated by `,` or by tab, dates written `2026-03-05`, and amounts written `1234.56` or `1234,56`, When each is imported, Then separators, dates and amounts are read correctly.
 - **S-002/AC-9** — Given an Excel file that contains a macro, a formula cell and a link to an external file, When it is imported, Then nothing is executed, evaluated or fetched, and a cell whose text starts with `=` is treated as plain text. A formula cell shows the value the file stores for it, or is empty when the file stores none; the formula's own text is never shown or imported. A row whose mapped date or amount cell is empty for that reason is left out and reported with its reason, as in [[S-001-import-csv-and-see-totals-by-category]] AC-7. *(Clarified 2026-12-27.)*
-- **SP-005/TC-1** — Given an archive that declares a small size and inflates past the limit, a sheet with a cell at the last possible row and column, deeply nested XML, and a file that makes the parser panic, When each is uploaded, Then the answer is `file_too_large` or `file_not_readable`, nothing is stored and `GET /api/health` still answers.
+- **SP-005/TC-1** — Given an archive that declares a small size and inflates past the limit, a sheet with a cell at the last possible row and column, deeply nested XML, a file that makes the parser panic, and an `.xls` with cells far apart on several sheets, When each is uploaded, Then the answer is `file_too_large` or `file_not_readable`, nothing is stored and `GET /api/health` still answers.
 - **SP-005/TC-2** — Given every binary fixture in the repository, Then none carries an author, "last saved by", company or computer name (a test reads the document properties).
 - **SP-005/TC-3** — Given the header `Data lançamento;Data valor;Descrição;Montante;Tipo;Saldo`, rows of six fields and the row `05-03-2026;05-03-2026;LOJA;12;-5.00;Débito;`, When the file is imported, Then that row is left out with `amount_unreadable` and no movement of 12,00 € exists; given the same table with an extra `;` at the end of every row, Then every row is imported.
 - **SP-005/TC-4** — Given a file whose first line is `05-03-2026;CAFE;-1,20`, followed by two more such lines, When it is previewed, Then the answer is `header_missing` and nothing is imported; given the line `Quando;O quê;Quanto` above them, Then that is the header and the three movements are imported.
@@ -89,6 +89,7 @@ Read [[architecture]] sections 5.1, 7.4 (SR-5, SR-7), 9.3 (R6, R7, R19), 10.1 an
 - **SP-005/TC-8** — Given a file with known column names in which no date can be read, When it is previewed, Then `readable_row_count` is 0, "Importar" is disabled and the message names the date formats, not the columns.
 - **SP-005/TC-9** — Given an account whose last import used debit and credit columns below a header row she chose, When another file with the same columns is uploaded, with the header on another line, Then no mapping is asked and the signs are right; given a file without the column "Crédito", Then `layout_changed` is true and nothing is imported; given debit and credit columns with `positive_is_spending: true`, Then the answer is `mapping_invalid`.
 - **SP-005/TC-10** — Given the line `Titular;<invented name>;Euro` right above the first movement, When she imports with it as the header and then deletes the import, Then the invented name was never in the store nor in the log, and the answer said that the columns are not kept; given the header `Data;Coisa;Quanto`, Then the mapping is remembered.
+- **SP-005/TC-11** — Given a web page saved with the name `extrato.xls`, When it is uploaded, Then nothing is read and the message says how to save it as `.xlsx`; and the guide says the same, and that CSV is the format tried with real files.
 
 ## Contracts and data
 
@@ -101,11 +102,12 @@ Read [[architecture]] sections 5.1, 7.4 (SR-5, SR-7), 9.3 (R6, R7, R19), 10.1 an
 1. At the same time: [[T-051-header-and-rows-read-without-loss]] — dev-backend · [[T-015-spreadsheet-reader-with-measured-limits]] — dev-backend
 2. [[T-016-header-row-debit-credit-and-csv-format-detection]] — dev-backend
 3. [[T-017-import-screen-excel-header-row-and-amount-mode]] — dev-frontend
+4. [[T-085-guide-for-excel-and-groups]] — infra
 
 ## Tests
 
 - Unit: separator detection; number cell to cents; debit/credit rules; header candidates (at least three non-empty cells, digits masked, an invented account number above the header never present in the answer).
-- Business: AC-1 (`.xlsx` built with rust_xlsxwriter; `.xls` from `tests/fixtures`), AC-2, AC-3, AC-8 (four synthetic files), AC-9 (workbook with a macro part, a formula cell and an external link; the test asserts no outbound connection is attempted and the `=` text arrives as text; formula cells with a stored value in the amount column are imported with that value; a formula cell without one in the date column and another in the amount column give rejected rows with their reasons; the formula text appears in no answer), TC-1 to TC-10.
+- Business: AC-1 (`.xlsx` built with rust_xlsxwriter; `.xls` from `tests/fixtures`), AC-2, AC-3, AC-8 (four synthetic files), AC-9 (workbook with a macro part, a formula cell and an external link; the test asserts no outbound connection is attempted and the `=` text arrives as text; formula cells with a stored value in the amount column are imported with that value; a formula cell without one in the date column and another in the amount column give rejected rows with their reasons; the formula text appears in no answer), TC-1 to TC-11.
 - UI: Excel upload, header-row choice, debit/credit mapping, the messages of TC-4, TC-7 and TC-8, in three engines.
 - Accessibility: axe on the changed step; the new controls by keyboard, with labels.
 
@@ -114,6 +116,21 @@ Read [[architecture]] sections 5.1, 7.4 (SR-5, SR-7), 9.3 (R6, R7, R19), 10.1 an
 - SP-004: the confirmation of a file that is mostly money in, and the import screen as it leaves it.
 - SP-007 and SP-011: the remembered mapping and the choice of sign, which must hold with the new columns.
 - SP-003: the import routes, the CSV reader, row parsing and the import screen this spec extends.
+
+**What is built on invented files, and what waits for a real one.**
+
+| | What | Why |
+|---|---|---|
+| **Built now** | The readings that give wrong or lost data (4a, 4b, 4c, 5b) | They protect from a wrong figure in silence, whatever the bank; they are rules about our own reader |
+| | `,`, tab, `aaaa-mm-dd` (6) | Asked by the PRD; a text says all there is to know, nothing is guessed |
+| | "Débito" and "Crédito" (5), the header chosen by hand (4) | The person sees the reading and corrects it before importing |
+| | `.xlsx` and `.xls` (1 to 3) | Asked by S-002/AC-1; the formats are of Microsoft and not of the bank, and Excel or LibreOffice write true ones |
+| **Waits for a real file** | More names of columns than those of today and of Behavior 5 | A name nobody saw is a guess; without it the person chooses once |
+| | Another worksheet than the first visible one, merged cells, tables side by side, a web page named `.xls` | Refused or seen in the preview; reading them would be guessing the habit of a bank |
+| | Ready-made mappings for a bank | Out of the MVP ([[prd]] §5) |
+| | "It works with the bank X" | Nobody says it, in the product or in the guide, before a file of that bank was read |
+
+When a real file arrives and is not read: its structure goes to [[bank-export-formats]], as was done for the first bank, and a small spec corrects it.
 
 **Depends on real files (assumption A1).** The real exports that arrived on 2026-12-27 are CSV and are read by SP-003; this spec adds nothing they need. **Not seen in any real file:** an `.xls` or `.xlsx` export; whether amounts are number cells or text; whether debits are written as positive or negative; whether dates are date cells or text; whether the first worksheet is the right one; separate debit and credit columns; `,` or tab as separator. All fixtures are **synthetic** (`synthetic-*`), built in code where a library can write the format and hand-made otherwise (document properties removed), modelled on the layout features the stories describe.
 
@@ -135,3 +152,5 @@ Read [[architecture]] sections 5.1, 7.4 (SR-5, SR-7), 9.3 (R6, R7, R19), 10.1 an
 - **Version 8 — 2026-12-27.** What changed: only the place in the sequence (order 18): SP-017 and SP-018 come first ([[plan]]). Wave, dependencies and content are the same.
 
 - **Version 9 — 2026-12-27.** What changed: order 19, wave 11, still the last; Behavior 5b and TC-10, the rest of security C10 and C16 of cycle 07 (names without digits). Low: it needs a wrong header and a choice of its columns, and it does not happen with the files of the owner. Tasks updated: T-051, T-016. Change record: to be opened by the orchestrator. The spec had not started.
+
+- **Version 10 — 2026-12-27.** What changed: order 20, wave 14 (cycle 10); what is built on invented files and what waits is written down, and nothing of the stories is left out; the limit for `.xls` comes from `XlsOptions.max_cells`, because calamine has no cell-by-cell reader for it (its source was read), so the blocker foreseen in Behavior 2 does not exist; a web page named `.xls` is refused with the way out; a hidden first sheet is not read. TC-11 new. The alternative, to refuse `.xls` until a real one is seen, would leave part of S-002/AC-1 undone. Tasks: T-085 new; T-015, T-016, T-017, T-051 updated. Change record: to be opened by the orchestrator. The spec had not started.
