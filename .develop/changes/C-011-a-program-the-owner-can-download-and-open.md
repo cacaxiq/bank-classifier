@@ -49,3 +49,7 @@ Added by the team: QA said the owner can start using the product, and the owner 
 ## Skipped or deviated
 
 ## Only the user can do
+
+## Note on the evidence
+
+`cycles/07/review-workflow.md` and `security-workflow.md` were sealed on 2026-12-27 at 12:54 and grew afterwards (commit 419c892): the reviewer's second look and security's third round were added, and the first verdict line of the review, REJECTED for one sentence of the guide, became a sentence so that the file has one verdict. The orchestrator did not seal them again; the pipeline of cycle 09 stopped for it, as it should. They are sealed again, and the ledger keeps both records.
