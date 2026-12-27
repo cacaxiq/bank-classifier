@@ -203,6 +203,12 @@ test('SP-012/TC-3: the same percentages in the report and in "Movimentos", and t
   expect(await sharesIn(transactions.summary.spendingByCategory)).toEqual(inReport);
 });
 
+/** The list and the evolution both have a "Conta": what comes next waits for the screen it means. */
+async function backToEvolution(page: Page): Promise<void> {
+  await page.getByRole('link', { name: transactions.list.toEvolution }).click();
+  await expect(page.getByRole('heading', { level: 1, name: evolution.title, exact: true })).toBeVisible();
+}
+
 test('S-007/AC-9 to AC-12, SP-013/TC-2: the months compared, a category followed, one account @a11y', async ({
   importing: page,
   createAccount,
@@ -267,13 +273,13 @@ test('S-007/AC-9 to AC-12, SP-013/TC-2: the months compared, a category followed
   await page.setViewportSize({ width: 1280, height: 800 });
   await followed.getByRole('link').first().click();
   await expect(page.locator('.filter__sum')).toHaveText(`Total destes movimentos: ${formatMoney(7625)}`);
-  await page.getByRole('link', { name: transactions.list.toEvolution }).click();
+  await backToEvolution(page);
   await expect(select(page, evolution.category).locator('option:checked')).toHaveText('Supermercado');
   // Some of what has no category can be of this one: how much, and the way to it.
   await expect(page.getByText(/^Há 1 movimento por categorizar neste período \(20,00\s€\)\./)).toBeVisible();
   await page.getByRole('link', { name: evolution.seeUncategorized.one }).click();
   await expect(page.locator('.filter__sum')).toHaveText(`Total destes movimentos: ${formatMoney(2000)}`);
-  await page.getByRole('link', { name: transactions.list.toEvolution }).click();
+  await backToEvolution(page);
 
   // AC-12: one account goes to its own months; the way to the report keeps it.
   await select(page, transactions.account.label).selectOption(CARD);

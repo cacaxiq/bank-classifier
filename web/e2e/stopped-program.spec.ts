@@ -121,7 +121,8 @@ test('leaving a page whose requests are on their way is not a program that stopp
   const { origin } = new URL(address);
   // Safari complains of a request made while the page goes away.
   const complaints: string[] = [];
-  page.on('pageerror', (error) => complaints.push(error.message));
+  // Not of the request that this test makes up while the page goes away.
+  page.on('pageerror', (error) => error.message.includes('/test/') || complaints.push(error.message));
   await page.goto(address);
   await nameField(page).fill('Conta à ordem CGD');
   await nameField(page).press('Enter');
