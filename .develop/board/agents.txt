@@ -1,9 +1,11 @@
 po|done|
-architect|done|
 deploy|done|
-reviewer|idle|
-security|idle|
-qa|idle|
-infra|idle|
-dev-backend|working|T-038 port and stop
-dev-ux|working|T-007 design system
+dev-ux|done|
+dev-database|done|
+dev-backend|done|
+infra|done|
+dev-frontend|done|
+security|done|
+qa|done|
+architect|working|SP-003: import, plus QA findings
+reviewer|done|

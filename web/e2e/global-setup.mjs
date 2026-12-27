@@ -17,5 +17,9 @@ export default async function globalSetup() {
   if (left.length > 0) {
     console.warn(`NOT RUN in: ${left.join(', ')} (left out by BANK_CLASSIFIER_E2E_ENGINES)`);
   }
-  return startApplication();
+  const { origin, folder, stop } = await startApplication();
+  // The tests run in other processes, which inherit these.
+  process.env.BANK_CLASSIFIER_E2E_ORIGIN = origin;
+  process.env.BANK_CLASSIFIER_E2E_RUNNING_DIR = folder;
+  return stop;
 }

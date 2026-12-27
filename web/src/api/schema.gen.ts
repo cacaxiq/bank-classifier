@@ -4,6 +4,41 @@
  */
 
 export interface paths {
+    "/accounts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The person's accounts, by name */
+        get: operations["listAccounts"];
+        put?: never;
+        /** Creates an account entry */
+        post: operations["createAccount"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The person's categories, by name */
+        get: operations["listCategories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/health": {
         parameters: {
             query?: never;
@@ -11,7 +46,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Answers whether the process is up; the only route open without the start-up token */
+        /** Answers whether the process and its store are up; the only route open without the start-up token */
         get: operations["getHealth"];
         put?: never;
         post?: never;
@@ -42,6 +77,40 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Account: {
+            /** @description Whether the way to read the account's statement files is remembered. */
+            has_mapping: boolean;
+            id: string;
+            name: string;
+            /** Format: int32 */
+            transaction_count: number;
+            type: components["schemas"]["AccountType"];
+        };
+        AccountInput: {
+            /**
+             * @description Without the spaces around it; unique for the person, whatever the case
+             *     and the accents.
+             */
+            name: string;
+            type: components["schemas"]["AccountType"];
+        };
+        /** @enum {string} */
+        AccountType: "checking" | "credit_card";
+        Category: {
+            /** @description Only with kind `spending`: bills, installments, loans. */
+            fixed_commitment: boolean;
+            id: string;
+            /** @description The uncategorized category: it can be renamed, never deleted. */
+            is_system: boolean;
+            kind: components["schemas"]["CategoryKind"];
+            name: string;
+            /** Format: int32 */
+            rule_count: number;
+            /** Format: int32 */
+            transaction_count: number;
+        };
+        /** @enum {string} */
+        CategoryKind: "income" | "spending" | "internal_transfer" | "uncategorized";
         Health: {
             status: components["schemas"]["HealthStatus"];
         };
@@ -63,7 +132,7 @@ export interface components {
          * @description The stable codes the interface translates. Later specs add theirs.
          * @enum {string}
          */
-        ProblemCode: "session_required" | "request_refused" | "not_found" | "validation_failed";
+        ProblemCode: "session_required" | "request_refused" | "not_found" | "validation_failed" | "name_taken" | "unexpected_error";
     };
     responses: {
         /** @description Error */
@@ -83,6 +152,75 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listAccounts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The accounts */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"][];
+                };
+            };
+            401: components["responses"]["ProblemResponse"];
+        };
+    };
+    createAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AccountInput"];
+            };
+        };
+        responses: {
+            /** @description The account created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            401: components["responses"]["ProblemResponse"];
+            409: components["responses"]["ProblemResponse"];
+            422: components["responses"]["ProblemResponse"];
+        };
+    };
+    listCategories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The categories */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"][];
+                };
+            };
+            401: components["responses"]["ProblemResponse"];
+        };
+    };
     getHealth: {
         parameters: {
             query?: never;
@@ -92,7 +230,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The process is up */
+            /** @description The process and its store are up */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -101,6 +239,7 @@ export interface operations {
                     "application/json": components["schemas"]["Health"];
                 };
             };
+            503: components["responses"]["ProblemResponse"];
         };
     };
     checkSession: {

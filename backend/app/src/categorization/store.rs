@@ -1,0 +1,123 @@
+use bank_classifier_core::categorization::{
+    Category, CategoryKind, CategoryRepository, CategorySummary, Rule, RuleDirection, RuleOrigin,
+    RuleRepository,
+};
+use bank_classifier_core::ports::StoreFailure;
+use bank_classifier_core::shared::{normalize, OwnerId};
+use rusqlite::params;
+
+use crate::platform::application::instant_text;
+use crate::platform::store::{failure, UnitOfWork};
+
+const INCOME: &str = "income";
+const SPENDING: &str = "spending";
+const INTERNAL_TRANSFER: &str = "internal_transfer";
+const UNCATEGORIZED: &str = "uncategorized";
+
+impl CategoryRepository for UnitOfWork<'_> {
+    fn has_any(&self, owner: &OwnerId) -> Result<bool, StoreFailure> {
+        self.connection()
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM categories WHERE owner_id = ?1)",
+                [owner.as_str()],
+                |row| row.get(0),
+            )
+            .map_err(failure)
+    }
+
+    fn insert(&self, category: &Category) -> Result<(), StoreFailure> {
+        self.connection()
+            .prepare_cached(
+                "INSERT INTO categories
+                     (id, owner_id, name, normalized_name, kind, fixed_commitment, is_system)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            )
+            .and_then(|mut statement| {
+                statement.execute(params![
+                    category.id,
+                    category.owner.as_str(),
+                    category.name,
+                    normalize(&category.name),
+                    match category.kind {
+                        CategoryKind::Income => INCOME,
+                        CategoryKind::Spending => SPENDING,
+                        CategoryKind::InternalTransfer => INTERNAL_TRANSFER,
+                        CategoryKind::Uncategorized => UNCATEGORIZED,
+                    },
+                    category.fixed_commitment,
+                    category.kind.is_system(),
+                ])
+            })
+            .map(|_| ())
+            .map_err(failure)
+    }
+
+    fn list(&self, owner: &OwnerId) -> Result<Vec<CategorySummary>, StoreFailure> {
+        self.connection()
+            .prepare(
+                "SELECT id, name, kind, fixed_commitment,
+                     (SELECT count(*) FROM category_assignments
+                      WHERE category_id = categories.id),
+                     (SELECT count(*) FROM rules
+                      WHERE owner_id = ?1 AND category_id = categories.id)
+                 FROM categories
+                 WHERE owner_id = ?1
+                 ORDER BY normalized_name",
+            )
+            .and_then(|mut statement| {
+                statement
+                    .query_map([owner.as_str()], |row| {
+                        Ok(CategorySummary {
+                            id: row.get(0)?,
+                            name: row.get(1)?,
+                            // The schema allows only the four kinds.
+                            kind: match row.get_ref(2)?.as_str()? {
+                                INCOME => CategoryKind::Income,
+                                SPENDING => CategoryKind::Spending,
+                                INTERNAL_TRANSFER => CategoryKind::InternalTransfer,
+                                _ => CategoryKind::Uncategorized,
+                            },
+                            fixed_commitment: row.get(3)?,
+                            transaction_count: row.get(4)?,
+                            rule_count: row.get(5)?,
+                        })
+                    })?
+                    .collect()
+            })
+            .map_err(failure)
+    }
+}
+
+impl RuleRepository for UnitOfWork<'_> {
+    fn insert(&self, rule: &Rule) -> Result<(), StoreFailure> {
+        self.connection()
+            .prepare_cached(
+                "INSERT INTO rules
+                     (id, owner_id, text, normalized_text, direction, category_id, origin,
+                      sequence, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            )
+            .and_then(|mut statement| {
+                statement.execute(params![
+                    rule.id,
+                    rule.owner.as_str(),
+                    rule.text,
+                    normalize(&rule.text),
+                    match rule.direction {
+                        RuleDirection::In => "in",
+                        RuleDirection::Out => "out",
+                        RuleDirection::Both => "both",
+                    },
+                    rule.category_id,
+                    match rule.origin {
+                        RuleOrigin::Starting => "starting",
+                        RuleOrigin::Own => "own",
+                    },
+                    rule.sequence,
+                    instant_text(rule.created_at),
+                ])
+            })
+            .map(|_| ())
+            .map_err(failure)
+    }
+}

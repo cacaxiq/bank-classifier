@@ -1,16 +1,14 @@
 //! SP-001/TC-6: nothing but event names, numbers and codes is ever written.
 #![cfg(unix)]
 
-use std::process::{Command, Output, Stdio};
+use std::process::Output;
 
 use axum::routing::get;
-use bank_classifier::platform::logging::install_panic_hook;
-use bank_classifier::testing::{free_port, start_in};
+use axum::Router;
+use bank_classifier::testing::run_process_with;
 use serde_json::Value;
 
-use crate::process::RunningProcess;
-
-const PANIC_CHILD: &str = "BANK_CLASSIFIER_TEST_PANIC_CHILD";
+use crate::process::{child_command, data_folder, is_child, logged, RunningProcess};
 
 /// Everything written, as JSON lines; fails when a line is anything else.
 fn lines(output: &[u8]) -> Vec<Value> {
@@ -33,10 +31,9 @@ fn assert_absent(output: &Output, secrets: &[&str]) {
 // SP-001/TC-6
 #[test]
 fn sp001_tc6_refused_and_unknown_requests_leave_only_codes() {
-    let folder = tempfile::tempdir().unwrap();
-    let port = free_port();
-    let running = RunningProcess::start(folder.path(), port);
-    let token = std::fs::read_to_string(folder.path().join("session.token")).unwrap();
+    let folder = data_folder();
+    let running = RunningProcess::start(folder.path());
+    let (port, token) = (running.port, running.token());
     let host = format!("Host: 127.0.0.1:{port}");
     let bearer = format!("Authorization: Bearer {token}");
 
@@ -76,6 +73,8 @@ fn sp001_tc6_refused_and_unknown_requests_leave_only_codes() {
     let requests: Vec<_> = lines
         .iter()
         .filter(|line| line["event"] == "request")
+        // `RunningProcess` asks for the session once, to know it is up.
+        .skip(1)
         .map(|line| {
             assert!(line["duration_ms"].is_u64());
             (
@@ -100,73 +99,47 @@ fn sp001_tc6_refused_and_unknown_requests_leave_only_codes() {
     assert_eq!(lines.last().unwrap()["event"], "app_stopped");
 }
 
-/// Not a test by itself: the process the next test starts. It serves the
-/// application with one extra route whose handler panics with the token and
-/// "file content" in the message.
-#[tokio::test]
-async fn panic_child() {
-    if std::env::var_os(PANIC_CHILD).is_none() {
+/// Not a test by itself: the process the next test starts. It is the product
+/// with one extra route whose handler panics with the token and "file
+/// content" in the message.
+#[test]
+fn panic_child() {
+    if !is_child() {
         return;
     }
-    install_panic_hook();
-    let folder = tempfile::tempdir().unwrap();
-    let port = free_port();
-    let app = start_in(folder.path(), port);
-    let token = app.token.clone();
-    let router = app.router.route(
-        "/provoked-panic",
-        get(move || async move {
-            if !token.is_empty() {
-                panic!("secret-content {token}");
-            }
-        }),
-    );
-    let listener = tokio::net::TcpListener::bind(("127.0.0.1", port))
-        .await
-        .unwrap();
-    let server = tokio::spawn(async move { axum::serve(listener, router).await });
-    let ask = move |path: &'static str| {
-        tokio::task::spawn_blocking(move || {
-            use std::io::{Read, Write};
-            let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).unwrap();
-            write!(
-                stream,
-                "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n"
-            )
-            .unwrap();
-            let mut answer = String::new();
-            let _ = stream.read_to_string(&mut answer);
-            answer
-        })
-    };
-    assert_eq!(ask("/provoked-panic").await.unwrap(), "");
-    // The panic is contained: the process still answers.
-    assert!(ask("/api/health").await.unwrap().contains(" 200 "));
-    server.abort();
+    let folder = std::env::var("BANK_CLASSIFIER_DATA_DIR").unwrap();
+    let token_file = std::path::Path::new(&folder).join("session.token");
+    let _ = run_process_with(|_| {
+        Router::new().route(
+            "/provoked-panic",
+            get(|| async move {
+                let token = std::fs::read_to_string(token_file).unwrap();
+                if !token.is_empty() {
+                    panic!("secret-content {token}");
+                }
+            }),
+        )
+    });
 }
 
-// SP-001/TC-6
+// SP-001/TC-6, SP-002/TC-13
 #[test]
 fn sp001_tc6_a_provoked_panic_leaves_only_file_and_line() {
-    let output = Command::new(std::env::current_exe().unwrap())
-        .args(["sp001_logging::panic_child", "--exact", "--nocapture"])
-        .env(PANIC_CHILD, "1")
-        .stdin(Stdio::null())
-        .output()
-        .unwrap();
-    assert!(output.status.success());
-    assert_absent(
-        &output,
-        &["secret-content", "provoked-panic", "panicked at"],
+    let folder = data_folder();
+    let running = RunningProcess::spawn(
+        child_command("sp001_logging::panic_child", folder.path()),
+        folder.path(),
     );
+    let (port, token) = (running.port, running.token());
+    let ask = |path: &str| running.send(&format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}"));
+    assert!(ask("/provoked-panic").contains("unexpected_error"));
+    // The panic is contained: the process still answers.
+    assert!(ask("/api/health").contains(" 200 "));
+    let output = running.stop("INT");
+    assert!(output.status.success());
+    assert_absent(&output, &["secret-content", "panicked at", &token]);
 
-    let text = String::from_utf8(output.stdout).unwrap();
-    // The test runner prints its own lines around the ones of the product.
-    let logged: Vec<Value> = text
-        .lines()
-        .filter_map(|line| line.find('{').map(|start| &line[start..]))
-        .map(|line| serde_json::from_str(line).unwrap())
-        .collect();
+    let logged = logged(&output.stdout);
     let panics: Vec<_> = logged
         .iter()
         .filter(|line| line["event"] == "panic")
@@ -178,4 +151,10 @@ fn sp001_tc6_a_provoked_panic_leaves_only_file_and_line() {
         .unwrap()
         .ends_with("tests/business/sp001_logging.rs"));
     assert!(panics[0]["line"].is_u64());
+    let failed = logged
+        .iter()
+        .find(|line| line["route"] == "/provoked-panic")
+        .expect("the request line of the panic, with its route template");
+    assert_eq!(failed["status"], 500);
+    assert_eq!(failed["cause"], "handler_panicked");
 }

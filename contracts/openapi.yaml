@@ -9,19 +9,79 @@ info:
 servers:
 - url: /api
 paths:
+  /accounts:
+    get:
+      tags:
+      - importing
+      summary: The person's accounts, by name
+      operationId: listAccounts
+      responses:
+        '200':
+          description: The accounts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Account'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+    post:
+      tags:
+      - importing
+      summary: Creates an account entry
+      operationId: createAccount
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AccountInput'
+        required: true
+      responses:
+        '201':
+          description: The account created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Account'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
+        '422':
+          $ref: '#/components/responses/ProblemResponse'
+  /categories:
+    get:
+      tags:
+      - categorization
+      summary: The person's categories, by name
+      operationId: listCategories
+      responses:
+        '200':
+          description: The categories
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Category'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
   /health:
     get:
       tags:
       - platform
-      summary: Answers whether the process is up; the only route open without the start-up token
+      summary: Answers whether the process and its store are up; the only route open without the start-up token
       operationId: getHealth
       responses:
         '200':
-          description: The process is up
+          description: The process and its store are up
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/Health'
+        '503':
+          $ref: '#/components/responses/ProblemResponse'
       security:
       - {}
   /session:
@@ -37,6 +97,86 @@ paths:
           $ref: '#/components/responses/ProblemResponse'
 components:
   schemas:
+    Account:
+      type: object
+      required:
+      - id
+      - name
+      - type
+      - has_mapping
+      - transaction_count
+      properties:
+        has_mapping:
+          type: boolean
+          description: Whether the way to read the account's statement files is remembered.
+        id:
+          type: string
+        name:
+          type: string
+        transaction_count:
+          type: integer
+          format: int32
+          minimum: 0
+        type:
+          $ref: '#/components/schemas/AccountType'
+    AccountInput:
+      type: object
+      required:
+      - name
+      - type
+      properties:
+        name:
+          type: string
+          description: |-
+            Without the spaces around it; unique for the person, whatever the case
+            and the accents.
+          maxLength: 80
+          minLength: 1
+        type:
+          $ref: '#/components/schemas/AccountType'
+    AccountType:
+      type: string
+      enum:
+      - checking
+      - credit_card
+    Category:
+      type: object
+      required:
+      - id
+      - name
+      - kind
+      - fixed_commitment
+      - is_system
+      - transaction_count
+      - rule_count
+      properties:
+        fixed_commitment:
+          type: boolean
+          description: 'Only with kind `spending`: bills, installments, loans.'
+        id:
+          type: string
+        is_system:
+          type: boolean
+          description: 'The uncategorized category: it can be renamed, never deleted.'
+        kind:
+          $ref: '#/components/schemas/CategoryKind'
+        name:
+          type: string
+        rule_count:
+          type: integer
+          format: int32
+          minimum: 0
+        transaction_count:
+          type: integer
+          format: int32
+          minimum: 0
+    CategoryKind:
+      type: string
+      enum:
+      - income
+      - spending
+      - internal_transfer
+      - uncategorized
     Health:
       type: object
       required:
@@ -78,6 +218,8 @@ components:
       - request_refused
       - not_found
       - validation_failed
+      - name_taken
+      - unexpected_error
   responses:
     ProblemResponse:
       description: Error

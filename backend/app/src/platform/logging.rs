@@ -10,6 +10,7 @@ use std::io::Write;
 use std::panic::Location;
 
 use axum::extract::MatchedPath;
+use bank_classifier_core::ports::StoreFailure;
 use serde_json::{Map, Value};
 
 /// What happened. A fixed name per variant.
@@ -20,6 +21,8 @@ pub enum Event {
     StartRefused,
     Request,
     Panic,
+    /// Something is wrong that does not stop the process; the cause says what.
+    Warning,
 }
 
 impl Event {
@@ -30,6 +33,7 @@ impl Event {
             Event::StartRefused => "start_refused",
             Event::Request => "request",
             Event::Panic => "panic",
+            Event::Warning => "warning",
         }
     }
 }
@@ -49,6 +53,18 @@ pub enum Cause {
     BodyTooLarge,
     ContentTypeNotJson,
     NotFound,
+    AlreadyRunning,
+    DataFolderReadableByOthers,
+    StopDeadlineReached,
+    HandlerPanicked,
+    BodyUnreadable,
+    MigrationFailed,
+    StoreUnavailable,
+    StoreConstraintFailed,
+    StoreFailed,
+    StartingDataInvalid,
+    NameTaken,
+    ValidationFailed,
 }
 
 impl Cause {
@@ -66,6 +82,28 @@ impl Cause {
             Cause::BodyTooLarge => "body_too_large",
             Cause::ContentTypeNotJson => "content_type_not_json",
             Cause::NotFound => "not_found",
+            Cause::AlreadyRunning => "already_running",
+            Cause::DataFolderReadableByOthers => "data_folder_readable_by_others",
+            Cause::StopDeadlineReached => "stop_deadline_reached",
+            Cause::HandlerPanicked => "handler_panicked",
+            Cause::BodyUnreadable => "body_unreadable",
+            Cause::MigrationFailed => "migration_failed",
+            Cause::StoreUnavailable => "store_unavailable",
+            Cause::StoreConstraintFailed => "store_constraint_failed",
+            Cause::StoreFailed => "store_failed",
+            Cause::StartingDataInvalid => "starting_data_invalid",
+            Cause::NameTaken => "name_taken",
+            Cause::ValidationFailed => "validation_failed",
+        }
+    }
+}
+
+impl From<StoreFailure> for Cause {
+    fn from(failure: StoreFailure) -> Self {
+        match failure {
+            StoreFailure::Unavailable => Cause::StoreUnavailable,
+            StoreFailure::ConstraintFailed => Cause::StoreConstraintFailed,
+            StoreFailure::Failed => Cause::StoreFailed,
         }
     }
 }
@@ -172,6 +210,7 @@ pub enum Field {
     Method(Method),
     Route(Route),
     Cause(Cause),
+    Migration(u32),
     Source(SourceLocation),
 }
 
@@ -189,6 +228,7 @@ pub fn render(event: Event, fields: &[Field]) -> String {
             Field::Method(method) => line.insert("method".into(), Value::from(method.name())),
             Field::Route(route) => line.insert("route".into(), Value::from(route.label())),
             Field::Cause(cause) => line.insert("cause".into(), Value::from(cause.code())),
+            Field::Migration(version) => line.insert("migration".into(), Value::from(*version)),
             Field::Source(source) => {
                 line.insert("file".into(), Value::from(source.file.as_str()));
                 line.insert("line".into(), Value::from(source.line))
@@ -262,6 +302,7 @@ mod tests {
             Event::StartRefused,
             Event::Request,
             Event::Panic,
+            Event::Warning,
         ] {
             assert!(is_code(event.name()), "{event:?}");
         }
@@ -278,6 +319,18 @@ mod tests {
             Cause::BodyTooLarge,
             Cause::ContentTypeNotJson,
             Cause::NotFound,
+            Cause::AlreadyRunning,
+            Cause::DataFolderReadableByOthers,
+            Cause::StopDeadlineReached,
+            Cause::HandlerPanicked,
+            Cause::BodyUnreadable,
+            Cause::MigrationFailed,
+            Cause::StoreUnavailable,
+            Cause::StoreConstraintFailed,
+            Cause::StoreFailed,
+            Cause::StartingDataInvalid,
+            Cause::NameTaken,
+            Cause::ValidationFailed,
         ] {
             assert!(is_code(cause.code()), "{cause:?}");
         }

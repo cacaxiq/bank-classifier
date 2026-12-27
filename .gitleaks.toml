@@ -21,7 +21,12 @@ description = "16-digit card number"
 regex = '''\b\d{4}(?:[ -]?\d{4}){3}\b'''
 [[rules.allowlists]]
 regexTarget = "match"
-regexes = ['''^0000''']
+regexes = [
+  '''^0000''',
+  # The two pieces of a UUID made only of digits; no card is written like this.
+  '''^\d{8}-\d{4}-\d{4}$''',
+  '''^\d{4}-\d{12}$''',
+]
 [[rules.allowlists]]
 paths = ['''(^|/)Cargo\.lock$''', '''(^|/)pnpm-lock\.yaml$''']
 

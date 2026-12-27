@@ -25,6 +25,14 @@ impl StartupToken {
         &self.0
     }
 
+    /// Whether `text` has the form of a token: 64 lower-case hex digits.
+    pub fn is_well_formed(text: &str) -> bool {
+        text.len() == 64
+            && text
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    }
+
     pub fn matches(&self, candidate: &str) -> bool {
         constant_time_eq(self.0.as_bytes(), candidate.as_bytes())
     }
@@ -78,11 +86,9 @@ mod tests {
     fn a_token_is_two_uuids_in_hex_and_differs_each_time() {
         let first = StartupToken::generate();
         let second = StartupToken::generate();
-        assert_eq!(first.expose().len(), 64);
-        assert!(first
-            .expose()
-            .bytes()
-            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()));
+        assert!(StartupToken::is_well_formed(first.expose()));
+        assert!(!StartupToken::is_well_formed(&first.expose()[1..]));
+        assert!(!StartupToken::is_well_formed(&"A".repeat(64)));
         assert_ne!(first.expose(), second.expose());
     }
 

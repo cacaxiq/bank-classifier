@@ -1,0 +1,118 @@
+/*
+ * The design tokens. This is the only file with raw values: components use the
+ * roles below (`tokens.test.ts` fails on a raw colour anywhere else, and on a
+ * pair that misses its contrast). Meaning and use: .develop/ux/design-system.md.
+ *
+ * The theme follows the computer. `data-theme` on the root element forces one;
+ * only the gallery uses it, because the product keeps nothing in the browser.
+ */
+:root {
+  color-scheme: light dark;
+
+  /* Surfaces */
+  --color-background: light-dark(#eff3f9, #0a1122);
+  --color-surface: light-dark(#ffffff, #141d33);
+  --color-surface-sunken: light-dark(#f5f8fc, #0f172a);
+  --color-surface-hover: light-dark(#e6edf8, #1d2947);
+  --color-border: light-dark(#d9e1ed, #283654);
+  --color-border-control: light-dark(#7284a0, #7185a9);
+
+  /* Text */
+  --color-text: light-dark(#101d3b, #e9eefa);
+  --color-text-muted: light-dark(#4d5c78, #a6b4d0);
+
+  /* The one action colour */
+  --color-primary: light-dark(#2348c4, #9db6ff);
+  --color-primary-hover: light-dark(#1a389f, #b9cbff);
+  --color-primary-active: light-dark(#142c7f, #d0dcff);
+  --color-on-primary: light-dark(#ffffff, #0b1738);
+  --color-primary-soft: light-dark(#e4ebfd, #202f5c);
+  --color-on-primary-soft: light-dark(#1d3da9, #c5d3ff);
+  --color-focus: light-dark(#2348c4, #ffc861);
+
+  /* Money and meaning: always with a sign, an icon or a word */
+  --color-money-in: light-dark(#08694f, #5fd4af);
+  --color-money-in-soft: light-dark(#dcf3ea, #12382f);
+  --color-money-out: light-dark(#101d3b, #e9eefa);
+  --color-money-out-soft: light-dark(#e8edf5, #26324f);
+  --color-success: light-dark(#08694f, #5fd4af);
+  --color-success-soft: light-dark(#e3f5ee, #112f2a);
+  --color-warning: light-dark(#7d4e00, #ffc861);
+  --color-warning-soft: light-dark(#fdf3dc, #362b14);
+  --color-danger: light-dark(#b3261e, #ffa79f);
+  --color-danger-hover: light-dark(#8f1c16, #ffc2bc);
+  --color-on-danger: light-dark(#ffffff, #3b0906);
+  --color-danger-soft: light-dark(#fdeceb, #3d1a1d);
+
+  /* The highlighted panel */
+  --color-hero: light-dark(#17308c, #1b2f7a);
+  --color-on-hero: light-dark(#ffffff, #ffffff);
+  --color-on-hero-muted: light-dark(#cbd7fb, #cbd7fb);
+
+  /* Tiles: decoration only, never carries information */
+  --color-tile-ground: light-dark(#fbfcff, #e4eafb);
+  --color-tile-wash: light-dark(#c9d7fb, #8ea6ea);
+  --color-tile-cobalt: light-dark(#2348c4, #3557cf);
+  --color-tile-night: light-dark(#17308c, #182a70);
+  --color-tile-sun: light-dark(#f2b33d, #eeae38);
+
+  /* Chart marks, in this order; always labelled in text */
+  --color-chart-1: light-dark(#2348c4, #6d8ff5);
+  --color-chart-2: light-dark(#0b8a6a, #1fa582);
+  --color-chart-3: light-dark(#b97a00, #c98a1b);
+  --color-chart-grid: light-dark(#d9e1ed, #283654);
+
+  --color-backdrop: light-dark(rgb(10 17 34 / 55%), rgb(3 6 14 / 70%));
+
+  /* Type */
+  --font-text: 'Hanken Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Bricolage Grotesque', 'Hanken Grotesk', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --text-xs: 0.75rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.125rem;
+  --text-xl: 1.25rem;
+  --text-2xl: 1.5rem;
+  --text-3xl: 1.875rem;
+  --text-4xl: 2.25rem;
+  --text-hero: clamp(2.25rem, 1.6rem + 2.6vw, 3.25rem);
+  --weight-regular: 400;
+  --weight-strong: 600;
+  --line-text: 1.5;
+  --line-heading: 1.2;
+
+  /* Space, on a base of 4 px */
+  --space-1: 0.25rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --space-6: 2rem;
+  --space-7: 3rem;
+  --space-8: 4rem;
+
+  --radius-control: 0.625rem;
+  --radius-panel: 1.25rem;
+  --radius-full: 999px;
+
+  --size-control: 2.75rem;
+  --width-text: 38rem;
+  --width-page: 72rem;
+  --width-sidebar: 15.5rem;
+
+  --shadow-raised: 0 1px 2px light-dark(rgb(16 29 59 / 6%), rgb(0 0 0 / 30%)),
+    0 6px 20px light-dark(rgb(16 29 59 / 5%), rgb(0 0 0 / 18%));
+  --shadow-overlay: 0 24px 64px light-dark(rgb(16 29 59 / 28%), rgb(0 0 0 / 60%));
+
+  --motion-fast: 150ms;
+  --motion-enter: 220ms;
+  --ease-enter: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}

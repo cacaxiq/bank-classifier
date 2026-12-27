@@ -1,10 +1,14 @@
 //! The HTTP adapter of the platform: the router, the two foundation
 //! endpoints and the single error format.
 
+use std::future::{poll_fn, Future};
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::pin::pin;
 use std::sync::Arc;
+use std::task::Poll;
 use std::time::Instant;
 
-use axum::extract::{MatchedPath, Request};
+use axum::extract::{MatchedPath, Request, State};
 use axum::http::header::{
     HeaderName, HeaderValue, CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, REFERRER_POLICY,
     X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
@@ -14,15 +18,19 @@ use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Json, Router};
+use bank_classifier_core::ports::StoreFailure;
+use serde::de::DeserializeOwned;
 use serde::Serialize;
 
+use super::application::Application;
 use super::interface;
 use super::logging::{self, Cause, Event, Field, Route};
 use super::protection::{self, Guard};
+use crate::{categorization, importing};
 
 const CONTENT_SECURITY_POLICY_VALUE: &str = "default-src 'none'; script-src 'self'; \
-    style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; \
-    form-action 'self'; frame-ancestors 'none'";
+    style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; \
+    base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const CROSS_ORIGIN_RESOURCE_POLICY: HeaderName =
     HeaderName::from_static("cross-origin-resource-policy");
 
@@ -35,6 +43,8 @@ pub enum ProblemCode {
     RequestRefused,
     NotFound,
     ValidationFailed,
+    NameTaken,
+    UnexpectedError,
 }
 
 /// An error, as `application/problem+json` (RFC 9457). The server sends no
@@ -68,6 +78,60 @@ pub fn problem(status: StatusCode, code: ProblemCode, cause: Cause) -> Response 
     response
 }
 
+/// Why a request of a context was not done.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ApiError {
+    status: StatusCode,
+    code: ProblemCode,
+    cause: Cause,
+}
+
+impl ApiError {
+    pub fn validation_failed() -> Self {
+        ApiError {
+            status: StatusCode::UNPROCESSABLE_ENTITY,
+            code: ProblemCode::ValidationFailed,
+            cause: Cause::ValidationFailed,
+        }
+    }
+
+    pub fn name_taken() -> Self {
+        ApiError {
+            status: StatusCode::CONFLICT,
+            code: ProblemCode::NameTaken,
+            cause: Cause::NameTaken,
+        }
+    }
+
+    /// A failure the person can do nothing about; the cause is for the log
+    /// only.
+    fn unexpected(cause: Cause) -> Self {
+        ApiError {
+            status: StatusCode::INTERNAL_SERVER_ERROR,
+            code: ProblemCode::UnexpectedError,
+            cause,
+        }
+    }
+}
+
+impl From<StoreFailure> for ApiError {
+    fn from(failure: StoreFailure) -> Self {
+        ApiError::unexpected(failure.into())
+    }
+}
+
+impl IntoResponse for ApiError {
+    fn into_response(self) -> Response {
+        problem(self.status, self.code, self.cause)
+    }
+}
+
+/// Reads a JSON body; anything that is not what the contract says is refused
+/// in the same way, without telling the library's message.
+pub fn read_json<T: DeserializeOwned>(body: &[u8]) -> Result<T, ApiError> {
+    serde_json::from_slice(body).map_err(|_| ApiError::validation_failed())
+}
+
 pub fn not_found() -> Response {
     problem(
         StatusCode::NOT_FOUND,
@@ -89,21 +153,32 @@ pub struct Health {
     status: HealthStatus,
 }
 
-/// Answers "up" and nothing else; the only `/api` route open without the
-/// start-up token.
+/// Answers "up" and nothing else, once the store has answered; the only
+/// `/api` route open without the start-up token.
 #[cfg_attr(feature = "test-support", utoipa::path(
     get,
     path = "/health",
     operation_id = "getHealth",
     tag = "platform",
-    summary = "Answers whether the process is up; the only route open without the start-up token",
+    summary = "Answers whether the process and its store are up; the only route open without the start-up token",
     security(()),
-    responses((status = 200, description = "The process is up", body = Health))
+    responses(
+        (status = 200, description = "The process and its store are up", body = Health),
+        (status = 503, response = super::contract::ProblemResponse)
+    )
 ))]
-pub async fn health() -> Json<Health> {
-    Json(Health {
+pub async fn health(State(application): State<Application>) -> Result<Json<Health>, ApiError> {
+    application
+        .check_store()
+        .await
+        .map_err(|failure| ApiError {
+            status: StatusCode::SERVICE_UNAVAILABLE,
+            code: ProblemCode::UnexpectedError,
+            cause: failure.into(),
+        })?;
+    Ok(Json(Health {
         status: HealthStatus::Ok,
-    })
+    }))
 }
 
 /// Reaching this handler means the request protection accepted the token.
@@ -123,11 +198,17 @@ pub async fn session() -> StatusCode {
 }
 
 /// The whole application: routes, then the request protection, then the
-/// response headers and the request log around everything.
-pub fn router(guard: Guard) -> Router {
+/// response headers and the request log around everything. `extra` is empty
+/// in the product; tests add routes there, behind the same layers.
+pub fn router(guard: Guard, application: Application, extra: Router) -> Router {
     Router::new()
-        .route("/api/health", get(health).fallback(api_not_found))
-        .route("/api/session", get(session).fallback(api_not_found))
+        .route("/api/health", get(health))
+        .route("/api/session", get(session))
+        .merge(importing::http::routes())
+        .merge(categorization::http::routes())
+        .with_state(application)
+        .merge(extra)
+        .method_not_allowed_fallback(api_not_found)
         .route_layer(middleware::from_fn(remember_route))
         .fallback(unmatched)
         .layer(middleware::from_fn_with_state(
@@ -152,9 +233,23 @@ async fn unmatched(request: Request) -> Response {
     response
 }
 
-/// Hands the matched route template to the request log.
+/// The answer of `work`, or `500 unexpected_error` when it panics. The panic
+/// hook has already written where; the text of the panic goes nowhere.
+async fn contain_panic(work: impl Future<Output = Response>) -> Response {
+    let mut work = pin!(work);
+    poll_fn(|context| {
+        // After a panic `work` is only dropped, never polled again.
+        match catch_unwind(AssertUnwindSafe(|| work.as_mut().poll(context))) {
+            Ok(progress) => progress,
+            Err(_) => Poll::Ready(ApiError::unexpected(Cause::HandlerPanicked).into_response()),
+        }
+    })
+    .await
+}
+
+/// Hands the matched route template to the request log, after a panic too.
 async fn remember_route(matched: MatchedPath, request: Request, next: Next) -> Response {
-    let mut response = next.run(request).await;
+    let mut response = contain_panic(next.run(request)).await;
     response.extensions_mut().insert(Route::Template(matched));
     response
 }
@@ -166,7 +261,7 @@ async fn finish_response(request: Request, next: Next) -> Response {
     let method = logging::Method::of(request.method());
     let is_api = protection::is_api_path(request.uri().path());
 
-    let mut response = next.run(request).await;
+    let mut response = contain_panic(next.run(request)).await;
 
     let headers = response.headers_mut();
     headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));

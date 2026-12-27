@@ -4,4 +4,4 @@ What the team learned in this project, so the same finding is not paid for twice
 
 | # | Lesson (the rule to follow) | Why (what happened) | Source |
 |---|---|---|---|
-| 1 | Stage new files before running the secret scan | The scan reads the index and the history, so it passed without seeing any of the cycle's new code | cycle 01, review |
+| 1 | A check that passes must be shown to fail first | The secret scan passed without seeing any new code, because it read only the index. It now covers untracked files and has its own tests | cycle 01, review; closed by T-039 |

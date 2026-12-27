@@ -1,13 +1,19 @@
 import type { ReactNode } from 'react';
-import { messages } from '../messages';
+import { Brand } from './Brand';
+import { Welcome } from './Page';
 
-/** The frame of every screen: one main region with the screen's heading. */
+/** The frame of the screens shown before there is a session: no shell. */
 export function Screen({ heading, children }: { heading: string; children?: ReactNode }) {
   return (
-    <main className="screen">
-      <title>{messages.product.name}</title>
-      <h1>{heading}</h1>
-      {children}
-    </main>
+    <div className="shell">
+      <div className="shell__bar">
+        <span className="brand">
+          <Brand />
+        </span>
+      </div>
+      <main className="shell__main">
+        <Welcome heading={heading}>{children}</Welcome>
+      </main>
+    </div>
   );
 }

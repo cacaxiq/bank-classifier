@@ -1,0 +1,46 @@
+use time::OffsetDateTime;
+
+use crate::shared::OwnerId;
+
+/// "The description contains this text", for a direction, gives a category.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Rule {
+    pub id: String,
+    pub owner: OwnerId,
+    pub text: String,
+    pub direction: RuleDirection,
+    pub category_id: String,
+    pub origin: RuleOrigin,
+    /// The age of the rule: the lowest is the oldest, and the oldest rule that
+    /// matches a transaction wins (ADR 0011).
+    pub sequence: u32,
+    pub created_at: OffsetDateTime,
+}
+
+impl Rule {
+    /// Of the normalized text, in characters.
+    pub const MIN_TEXT_LENGTH: usize = 3;
+}
+
+/// The movements a rule looks at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuleDirection {
+    In,
+    Out,
+    Both,
+}
+
+impl RuleDirection {
+    /// Whether every movement `other` looks at is also looked at by `self`.
+    pub fn covers(self, other: RuleDirection) -> bool {
+        self == RuleDirection::Both || self == other
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RuleOrigin {
+    /// Delivered with the product.
+    Starting,
+    /// Made by the person.
+    Own,
+}

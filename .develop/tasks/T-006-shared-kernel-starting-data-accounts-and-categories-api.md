@@ -4,7 +4,7 @@ title: Shared kernel, starting data, accounts and categories API
 spec: SP-002
 story: S-001
 owner: dev-backend
-status: pending         # pending | in-progress | in-review | in-qa | done | blocked
+status: done
 depends_on: [T-005]
 date: 2026-12-26
 ---
@@ -37,4 +37,35 @@ S-001/AC-1 (API side), SP-002/TC-1, TC-3, TC-4, TC-6, TC-8.
 - Business: TC-1, TC-3, TC-4, TC-6; account validation; health `503` with the store unavailable.
 
 ## Delivery notes
-<!-- filled in by the dev: what was done, files, how to run the tests, open items -->
+
+### For the front end (T-008, T-040)
+
+- `web/src/api/schema.gen.ts` **must be regenerated** (`pnpm --dir web api:types`) from the new `contracts/openapi.yaml`; until then `pnpm --dir web typecheck` fails. Not done here: `web/` is being changed by others.
+- New: `GET /api/accounts` and `GET /api/categories` (plain arrays, ordered by name without case or accents), `POST /api/accounts` (`201` with the account). Codes `name_taken` (409), `validation_failed` (422, also for an empty name), `unexpected_error` (500 anywhere; also on `/api/health` with 503).
+- The name comes back trimmed. A name made only of accents is refused like an empty one.
+- `font-src 'self'` is now in the content security policy, so the local fonts of the design system load.
+
+### Done
+
+- `core`: `shared` (`Money`, `Direction`, `Month`, `OwnerId`, `normalize`), `ports` (`CurrentOwner`, `Clock`, `IdGenerator`, `StoreFailure`), `importing` (account, `CreateAccount`, `ListAccounts`, `AccountRepository`), `categorization` (categories, rules, starting data and its check, `ListCategories`, `LoadStartingData`, their ports). `time` replaces `chrono`.
+- `app`: `platform/application.rs` (local owner, clock, ids; runs a use case in one unit of work on a blocking thread), `importing/` and `categorization/` (HTTP and store adapters), `starting_data/starting-data.pt-PT.json` (27 categories, 171 rules, made by script from the table of the spec), loaded in step 6 of the start.
+- Asked for by the orchestrator during the task: `font-src 'self'` in the policy of `platform/http.rs`, with the header test `sp001_tc5_…` extended first and seen failing.
+
+### Tests
+
+- `cargo test --manifest-path backend/Cargo.toml --workspace`: **59 unit** (44 in `app`, 15 in `core`) and **58 business** tests pass; 1 ignored on purpose (it rewrites the contract file). Three of the 58 are only the child processes other tests start. `cargo llvm-cov`: 98.41% of lines. fmt and clippy with `-D warnings` clean. `scripts/secret-scan` passed, with the new files still not staged.
+- New: `tests/business/sp002_api.rs` and unit tests beside the code. The TC-8 list holds more than 100 names.
+- Release executable run on a temporary folder: account created, same name refused, 27 categories, account still there after a restart, both stops with exit code 0. The published executable and the running instance were not touched.
+
+### Not verified
+- Windows and macOS. The interface against the new API (T-008).
+
+### Skipped or deviated
+- `chrono` is gone from `core` and from the product, but **stays in `backend/Cargo.lock`**: axum-test (tests only) requires it through expect-json, with no feature to turn it off. The audit warning about it therefore remains; ADR 0013 expects otherwise. For the architect.
+- New log causes beyond the spec's list: `name_taken`, `validation_failed`, `starting_data_invalid`.
+- The check of the starting data also runs when it is loaded, so an invalid file stops the first start instead of being stored.
+- The ADR 0007 and architecture §7.4 texts of the policy do not have `font-src` yet. For the architect.
+- `500` is not listed per operation in the contract, as in architecture §3.2.
+
+### Only the user can do
+- None.

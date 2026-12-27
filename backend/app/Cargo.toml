@@ -3,6 +3,7 @@ name = "bank-classifier"
 description = "Bank Classifier: adapters and composition root; builds the executable."
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
@@ -20,10 +21,12 @@ test-support = ["dep:utoipa"]
 [dependencies]
 bank_classifier_core = { path = "../core" }
 axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "matched-path", "query", "tokio"] }
-tokio = { version = "1.55.0", features = ["macros", "net", "rt-multi-thread", "signal"] }
+tokio = { version = "1.55.0", features = ["macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
+time = { version = "0.3.55", default-features = false, features = ["std"] }
 uuid = { version = "1.30.0", features = ["v4"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 rust-embed = "8.14.0"
 utoipa = { version = "6.0.0", optional = true, features = ["yaml"] }
 

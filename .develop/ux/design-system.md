@@ -1,0 +1,125 @@
+---
+id: design-system
+title: Design system — "Azulejo"
+status: in-review
+date: 2026-12-27
+---
+
+# Design system
+
+Standard used: `design-baseline` (neither Impeccable nor UI UX Pro Max is installed); chart colours checked with the data visualisation validator available to the author. Flows and copy: [[flows]]. Code: `web/src/styles` and `web/src/components`. See it all with `pnpm --dir web gallery`.
+
+## Direction
+
+**Chosen: Azulejo.** Modern Portuguese tile: cobalt, night blue and glaze white, one ochre accent, and a wall of geometric tiles that appears where there is little to read — first run, empty states, the highlighted balance. Around it everything is quiet: white panels on a cool ground, one action colour, large tabular figures. It serves this product because it belongs to where Marta lives, blue is read as calm and trust in matters of money, and the ornament sits outside the data, so tables stay plain and fast to read.
+
+| Considered | Idea | Why not |
+|---|---|---|
+| **Talão** | The bank slip: warm paper, ruled lines, serif headings, amounts in a monospaced face | Pleasant for a report, tiring for a list of 50 movements; looks like the past, and the owner asked for something modern; no natural dark theme |
+| **Painel noturno** | Dark first, glowing gradients, a chart in every card, like a trading application | Impressive in a picture, anxious in use: it suggests constant watching, while Marta looks once a month; hard to tell from any other finance template |
+
+**To change it later.** Colours, type and radii live only in `web/src/styles/tokens.css`; the ornament only in `web/src/components/Azulejo.tsx` and `Brand.tsx`. Another direction changes those three files and `fonts.css`, not the screens.
+
+## Theme
+
+The theme follows the computer, through `light-dark()`. There is no switch in the interface: the product keeps nothing in the browser between runs (SP-002 Behavior 1d), so a choice would be forgotten at each start. SP-002 Behavior 8 asked for a light theme; the dark one was added on the orchestrator's instruction. `data-theme` on the root element forces a theme, for the gallery only.
+
+## Tokens
+
+Components use roles, never values; a test fails on a raw colour outside `tokens.css`.
+
+| Role | Use |
+|---|---|
+| `background`, `surface`, `surface-sunken`, `surface-hover` | Page; panels and fields; disabled fields and row under the pointer; quiet hover |
+| `border`, `border-control` | Lines between rows; the boundary of something one can operate (3:1) |
+| `text`, `text-muted` | Everything read; labels of figures, hints, column headers |
+| `primary` with `-hover`, `-active`, `on-primary`; `primary-soft`, `on-primary-soft` | The one main action and links; the current navigation entry and information messages |
+| `money-in`, `money-out` with `-soft` | Amounts. Money out is the colour of text, not red: spending is not an error |
+| `success`, `warning`, `danger` with `-soft`; `danger-hover`, `on-danger` | Messages, field errors, destructive buttons |
+| `focus` | 2 px ring, 2 px away; ochre in the dark theme |
+| `hero`, `on-hero`, `on-hero-muted` | The one featured figure |
+| `tile-*` | Ornament only; never carries information |
+| `chart-1` to `chart-3`, `chart-grid` | Chart marks in this order: money out, money in, balance. Always with text labels: in the dark theme 2 and 3 are close for a person with tritanopia |
+
+- **Type.** Bricolage Grotesque for headings and headline figures, Hanken Grotesk for the rest; 12, 14, 16, 18, 20, 24, 30, 36 px and one fluid size for the featured figure; weights 400 and 600; line height 1.5, headings 1.2; reading text up to 38 rem. Both fonts are local files under the SIL Open Font License 1.1, recorded in `web/src/assets/fonts/README.md`.
+- **Space.** 4, 8, 12, 16, 24, 32, 48, 64 px.
+- **Radius.** Control 10 px, panel 20 px, full.
+- **Elevation.** Two levels: raised (panels) and overlay (dialogs).
+- **Motion.** 150 ms for a press, 220 ms to enter; only `opacity` and `transform`. With reduced motion nothing moves.
+- **Breakpoints.** 640 px (gutters), 832 px (welcome in two columns), 1024 px (navigation at the side). Tables and figures answer to the width of their own place, not of the window. Everything works at 320 px, below the 768 px SP-002 asks for.
+
+### Contrast
+
+WCAG 2.2 ratios, rounded down, in the order of the grounds. `web/src/styles/tokens.test.ts` checks every pair in both themes.
+
+| Foreground | On | Needed | Light | Dark |
+|---|---|---|---|---|
+| `text` | `background`, `surface`, `surface-sunken`, `surface-hover`, `primary-soft`, `success-soft`, `warning-soft`, `danger-soft` | 4.5 | 14.9 · 16.6 · 15.6 · 14.1 · 13.9 · 14.7 · 15.0 · 14.5 | 16.1 · 14.4 · 15.3 · 12.3 · 11.1 · 12.3 · 11.9 · 13.2 |
+| `text-muted` | `background`, `surface`, `surface-sunken`, `surface-hover` | 4.5 | 6.0 · 6.7 · 6.3 · 5.7 | 9.0 · 8.0 · 8.5 · 6.8 |
+| `primary` | `background`, `surface`, `surface-sunken`, `surface-hover` | 4.5 | 6.7 · 7.5 · 7.0 · 6.3 | 9.4 · 8.4 · 8.9 · 7.2 |
+| `primary-hover` | `background`, `surface`, `surface-sunken`, `surface-hover` | 4.5 | 8.9 · 9.9 · 9.3 · 8.4 | 11.6 · 10.4 · 11.0 · 8.9 |
+| `money-in` | `background`, `surface`, `surface-sunken` | 4.5 | 5.9 · 6.6 · 6.2 | 10.3 · 9.1 · 9.7 |
+| `money-out` | `background`, `surface`, `surface-sunken` | 4.5 | 14.9 · 16.6 · 15.6 | 16.1 · 14.4 · 15.3 |
+| `danger` | `background`, `surface`, `danger-soft` | 4.5 | 5.8 · 6.5 · 5.7 | 10.1 · 9.0 · 8.2 |
+| `on-primary` | `primary`, `primary-hover`, `primary-active` | 4.5 | 7.5 · 9.9 · 12.3 | 8.8 · 10.9 · 12.8 |
+| `on-danger` | `danger`, `danger-hover` | 4.5 | 6.5 · 8.9 | 9.1 · 11.1 |
+| `on-primary-soft` | `primary-soft` | 4.5 | 7.6 | 8.7 |
+| `on-hero` | `hero` | 4.5 | 11.4 | 12.1 |
+| `on-hero-muted` | `hero` | 4.5 | 7.9 | 8.4 |
+| `border-control` | `background`, `surface`, `surface-sunken` | 3 | 3.4 · 3.8 · 3.5 | 5.0 · 4.4 · 4.7 |
+| `focus` | `background`, `surface`, `surface-sunken`, `surface-hover`, `primary-soft`, `success-soft`, `warning-soft`, `danger-soft` | 3 | 6.7 · 7.5 · 7.0 · 6.3 · 6.2 · 6.6 · 6.8 · 6.5 | 12.2 · 10.9 · 11.6 · 9.3 · 8.4 · 9.3 · 9.0 · 10.0 |
+| `success` | `success-soft`, `surface` | 3 | 5.9 · 6.6 | 7.8 · 9.1 |
+| `warning` | `warning-soft`, `surface` | 3 | 6.4 · 7.0 | 9.0 · 10.9 |
+| `money-in` | `money-in-soft` | 3 | 5.7 | 7.0 |
+| `text` | `money-out-soft` | 3 | 14.1 | 10.9 |
+| `text-muted` | `money-out-soft` | 3 | 5.7 | 6.0 |
+| `chart-1` | `surface` | 3 | 7.5 | 5.5 |
+| `chart-2` | `surface` | 3 | 4.3 | 5.3 |
+| `chart-3` | `surface` | 3 | 3.5 | 5.6 |
+
+`border` only separates rows and `tile-*` only decorates, so neither has a minimum. Disabled controls are exempt.
+
+## Money, dates, months
+
+Formatted only by `web/src/format` (T-008), as SP-002 Behavior 9: `1 234,56 €`, `-1 234,56 €`, `05/03/2026`, `março de 2026`. In the interface:
+
+- figures are tabular and aligned on the right, under a header aligned the same way; they never wrap;
+- direction is told by the minus sign, by an arrow (in ↙, out ↗) and by a word for a screen reader; colour comes on top;
+- a positive amount has no plus sign, except in a difference between months (SP-013);
+- totals of spending are written as positive amounts under the label "Despesas".
+
+## Shell
+
+`Shell` has the skip link, the name (link to the start), the navigation and the main region; `Page` has the only first-level heading, an optional line under it, the main action, and the title of the tab ("Contas · Classificador Bancário"). From 1024 px the navigation is a column on the left; below, a "Menu" button opens it in place. A change of screen closes the menu and moves the focus to the main region.
+
+**Navigation order**, in `web/src/components/navigation.ts`. The spec that delivers a screen sets its `ready` to true and changes nothing else; a group without entries is not shown, and without any entry there is no navigation.
+
+| Group | Entries |
+|---|---|
+| Dia a dia | Movimentos, Importar, Grupos |
+| Análise | Relatório, Evolução |
+| Organização | Categorias, Regras, Contas, Histórico, Definições |
+
+## Components
+
+Hover, focus and pressed exist for everything that can be operated.
+
+| Component | Variants and states | Rules |
+|---|---|---|
+| `Button`, `ButtonLink`, `IconButton` | primary, secondary, quiet, danger; with icon; busy; disabled | A verb and its object. One primary per screen. Busy keeps the focus and ignores a second press. A link that looks like a button goes somewhere; a button does something |
+| `TextField`, `SelectField` | empty, filled, hint, error, disabled | Label above, hint under it, error below the field with what to do. The error is announced and linked |
+| `Table` | rows, loading, empty; `narrow="stack"` or `"scroll"` | Always a caption, hidden only when a heading says the same. One `rowHeader` column. `stack` makes each row a block in a narrow place and keeps the table's meaning; `scroll` is for the raw file |
+| `Message` | info, success, warning, danger; with title; closable | Icon and spoken kind. *danger* interrupts, the others wait. Never disappears by itself |
+| `Dialog`, `ConfirmDialog` | idle, busy, failed | Render only while open. Escape closes, a click outside does not. The confirmation starts on "Cancelar" |
+| `Amount` | in, out | Receives text already formatted |
+| `Category` | spending ●, income ■, internal transfer ◇, uncategorised (dashed circle, italic) | The shape tells the kind, the text the name |
+| `Figures` | plain, in, out, featured | At most one featured. The value can be a link, for the drill-down of the report |
+| `Panel`, `EmptyState` | with heading and actions | Group with space first, with a panel second |
+| `Page`, `Welcome`, `Screen` | — | `Welcome` for the first run; `Screen` for what is shown before a session |
+| `Azulejo`, `Icon`, `Brand` | wall; quiet wall for the featured figure | Decorative, hidden from a screen reader. Drawn for this product, so no third-party licence |
+
+**Left for the spec that needs them**, from the same tokens: file field (SP-003), page controls "Anterior / Seguinte" (SP-004), choice between options (SP-006, SP-011), charts (T-031).
+
+## Copy
+
+Portuguese of Portugal, formal and direct: "Indique", "Escolha", "Verifique"; *ficheiro*, *movimento*, *montante*, *conta à ordem*, *definições*. Sentence case. An error says what happened and then what to do. Numbers before nouns, with the plural from the catalogue. Names the person gave go between «». Reusable texts are in `web/src/messages/pt-PT.ts`.

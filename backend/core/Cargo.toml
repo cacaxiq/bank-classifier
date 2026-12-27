@@ -3,6 +3,7 @@ name = "bank_classifier_core"
 description = "Bank Classifier domain and application layers. No framework, store or transport."
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 publish.workspace = true
 
@@ -11,6 +12,6 @@ workspace = true
 
 # The dependency rule is kept by this list: only these three, ever.
 [dependencies]
-chrono = { version = "0.4.46", default-features = false }
 thiserror = "2.0.24"
+time = { version = "0.3.55", default-features = false, features = ["std"] }
 unicode-normalization = "0.1.26"

@@ -6,3 +6,6 @@ mod sp001_contract;
 mod sp001_logging;
 mod sp001_protection;
 mod sp001_startup;
+mod sp002_api;
+mod sp002_startup;
+mod sp002_store;

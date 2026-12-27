@@ -1,6 +1,6 @@
 //! Settings come from the environment only; the defaults run with none set.
 
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::path::PathBuf;
 
 use super::logging::Cause;
@@ -9,20 +9,22 @@ pub const ADDRESS_VARIABLE: &str = "BANK_CLASSIFIER_ADDRESS";
 pub const PORT_VARIABLE: &str = "BANK_CLASSIFIER_PORT";
 pub const DATA_DIR_VARIABLE: &str = "BANK_CLASSIFIER_DATA_DIR";
 
-pub const DEFAULT_PORT: u16 = 8765;
-const DEFAULT_ADDRESS: &str = "127.0.0.1";
+/// The only address the product listens on (ADR 0015).
+pub const LISTEN_ADDRESS: Ipv4Addr = Ipv4Addr::LOCALHOST;
+
 const DATA_FOLDER_NAME: &str = "bank-classifier";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
-    pub address: IpAddr,
-    pub port: u16,
+    /// A fixed port, only when the person set one. Without it the operating
+    /// system chooses a free port at every start.
+    pub port: Option<u16>,
     pub data_dir: PathBuf,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SettingsError {
-    /// The address is not an IP literal or is not a loopback address.
+    /// The address is not the literal `127.0.0.1`.
     ListenAddressNotLoopback,
     /// The port or the data folder cannot be used.
     SettingInvalid,
@@ -73,15 +75,12 @@ impl Settings {
         platform: Platform,
         lookup: impl Fn(&str) -> Option<String>,
     ) -> Result<Self, SettingsError> {
-        let address = parse_loopback_address(
-            lookup(ADDRESS_VARIABLE)
-                .as_deref()
-                .unwrap_or(DEFAULT_ADDRESS),
-        )?;
-        let port = match lookup(PORT_VARIABLE) {
-            Some(text) => parse_port(&text)?,
-            None => DEFAULT_PORT,
-        };
+        if let Some(text) = lookup(ADDRESS_VARIABLE) {
+            check_listen_address(&text)?;
+        }
+        let port = lookup(PORT_VARIABLE)
+            .map(|text| parse_port(&text))
+            .transpose()?;
         let data_dir = match lookup(DATA_DIR_VARIABLE) {
             Some(text) if text.trim().is_empty() => return Err(SettingsError::SettingInvalid),
             Some(text) => PathBuf::from(text),
@@ -90,27 +89,23 @@ impl Settings {
         if !data_dir.is_absolute() {
             return Err(SettingsError::SettingInvalid);
         }
-        Ok(Settings {
-            address,
-            port,
-            data_dir,
-        })
+        Ok(Settings { port, data_dir })
     }
 }
 
-/// Accepts an IP literal only, and judges it after parsing: `0.0.0.0`, `::`,
-/// `localhost` and every other name are refused.
-pub fn parse_loopback_address(text: &str) -> Result<IpAddr, SettingsError> {
+/// Accepts the literal `127.0.0.1` and nothing else, judged after parsing.
+/// Other loopback addresses are refused too: the `Host` check answers none of
+/// them, and `localhost` may lead a browser from `::1` to another program.
+fn check_listen_address(text: &str) -> Result<(), SettingsError> {
     match text.parse::<IpAddr>() {
-        Ok(address) if address.is_loopback() => Ok(address),
+        Ok(IpAddr::V4(address)) if address == LISTEN_ADDRESS => Ok(()),
         _ => Err(SettingsError::ListenAddressNotLoopback),
     }
 }
 
 fn parse_port(text: &str) -> Result<u16, SettingsError> {
     match text.parse::<u16>() {
-        // Port 0 would let the system choose, and the `Host` check needs to
-        // know the port.
+        // Leaving the setting out is the way to let the system choose.
         Ok(port) if port != 0 => Ok(port),
         _ => Err(SettingsError::SettingInvalid),
     }
@@ -138,7 +133,6 @@ pub fn default_data_dir(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::net::{Ipv4Addr, Ipv6Addr};
 
     fn environment(
         pairs: &'static [(&'static str, &'static str)],
@@ -152,24 +146,11 @@ mod tests {
     }
 
     #[test]
-    fn loopback_literals_are_accepted() {
-        assert_eq!(
-            parse_loopback_address("127.0.0.1"),
-            Ok(IpAddr::V4(Ipv4Addr::LOCALHOST))
-        );
-        assert_eq!(
-            parse_loopback_address("127.0.0.2"),
-            Ok(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 2)))
-        );
-        assert_eq!(
-            parse_loopback_address("::1"),
-            Ok(IpAddr::V6(Ipv6Addr::LOCALHOST))
-        );
-    }
-
-    #[test]
-    fn everything_that_is_not_a_loopback_literal_is_refused() {
+    fn only_the_literal_loopback_address_is_accepted() {
+        assert_eq!(check_listen_address("127.0.0.1"), Ok(()));
         for text in [
+            "127.0.0.2",
+            "::1",
             "0.0.0.0",
             "::",
             "localhost",
@@ -183,7 +164,7 @@ mod tests {
             "::ffff:127.0.0.1",
         ] {
             assert_eq!(
-                parse_loopback_address(text),
+                check_listen_address(text),
                 Err(SettingsError::ListenAddressNotLoopback),
                 "{text:?} must be refused"
             );
@@ -195,8 +176,7 @@ mod tests {
         let settings =
             Settings::from_lookup(Platform::Linux, environment(&[("HOME", "/home/someone")]))
                 .unwrap();
-        assert_eq!(settings.address, IpAddr::V4(Ipv4Addr::LOCALHOST));
-        assert_eq!(settings.port, 8765);
+        assert_eq!(settings.port, None, "the system chooses the port");
         assert_eq!(
             settings.data_dir,
             PathBuf::from("/home/someone/.local/share/bank-classifier")
@@ -234,14 +214,13 @@ mod tests {
         let settings = Settings::from_lookup(
             Platform::Linux,
             environment(&[
-                ("BANK_CLASSIFIER_ADDRESS", "::1"),
+                ("BANK_CLASSIFIER_ADDRESS", "127.0.0.1"),
                 ("BANK_CLASSIFIER_PORT", "18765"),
                 ("BANK_CLASSIFIER_DATA_DIR", "/tmp/somewhere"),
             ]),
         )
         .unwrap();
-        assert_eq!(settings.address, IpAddr::V6(Ipv6Addr::LOCALHOST));
-        assert_eq!(settings.port, 18765);
+        assert_eq!(settings.port, Some(18765));
         assert_eq!(settings.data_dir, PathBuf::from("/tmp/somewhere"));
     }
 

@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { ORIGIN, selectedEngines } from './e2e/harness.mjs';
+import { selectedEngines } from './e2e/harness.mjs';
 
 const DEVICES = {
   chromium: devices['Desktop Chrome'],
@@ -15,7 +15,6 @@ export default defineConfig({
   retries: 0,
   reporter: 'list',
   use: {
-    baseURL: ORIGIN,
     locale: 'pt-PT',
     // A trace or a video would hold what the screens show, and the token.
     trace: 'off',

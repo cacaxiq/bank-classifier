@@ -3,8 +3,9 @@
 
 use std::sync::Arc;
 
-use axum::body::{to_bytes, Body};
-use axum::extract::{Request, State};
+use axum::body::{Body, Bytes};
+use axum::extract::rejection::{BytesRejection, FailedToBufferBody};
+use axum::extract::{DefaultBodyLimit, FromRequest, Request, State};
 use axum::http::header::{AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, HOST, ORIGIN};
 use axum::http::{HeaderMap, HeaderName, Method, StatusCode};
 use axum::middleware::Next;
@@ -58,9 +59,19 @@ pub async fn protect(State(guard): State<Arc<Guard>>, request: Request, next: Ne
     if declared_too_large {
         return too_large();
     }
-    // Reading stops at the limit, whatever the request declared.
-    let Ok(bytes) = to_bytes(body, BODY_LIMIT_BYTES).await else {
-        return too_large();
+    let bytes = match read_limited(body).await {
+        Ok(bytes) => bytes,
+        Err(BytesRejection::FailedToBufferBody(FailedToBufferBody::LengthLimitError(_))) => {
+            return too_large();
+        }
+        // The client went away, or what it sent is not a valid body.
+        Err(_) => {
+            return problem(
+                StatusCode::BAD_REQUEST,
+                ProblemCode::ValidationFailed,
+                Cause::BodyUnreadable,
+            );
+        }
     };
     if !bytes.is_empty() && !is_json(single(&parts.headers, &CONTENT_TYPE)) {
         return problem(
@@ -72,6 +83,13 @@ pub async fn protect(State(guard): State<Arc<Guard>>, request: Request, next: Ne
 
     next.run(Request::from_parts(parts, Body::from(bytes)))
         .await
+}
+
+/// Reading stops at the limit, whatever the request declared.
+async fn read_limited(body: Body) -> Result<Bytes, BytesRejection> {
+    let mut request = Request::new(body);
+    DefaultBodyLimit::max(BODY_LIMIT_BYTES).apply(&mut request);
+    Bytes::from_request(request, &()).await
 }
 
 fn refused(cause: Cause) -> Response {

@@ -1,0 +1,146 @@
+//! `/accounts`: the account entries of the person.
+
+use axum::body::Bytes;
+use axum::extract::State;
+use axum::http::StatusCode;
+use axum::routing::get;
+use axum::{Json, Router};
+use bank_classifier_core::importing::{self, CreateAccount, CreateAccountError, ListAccounts};
+use serde::{Deserialize, Serialize};
+
+use crate::platform::application::Application;
+use crate::platform::http::{read_json, ApiError};
+
+pub fn routes() -> Router<Application> {
+    Router::new().route("/api/accounts", get(list_accounts).post(create_account))
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum AccountType {
+    Checking,
+    CreditCard,
+}
+
+#[derive(Debug, Deserialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+pub struct AccountInput {
+    /// Without the spaces around it; unique for the person, whatever the case
+    /// and the accents.
+    #[cfg_attr(feature = "test-support", schema(min_length = 1, max_length = 80))]
+    name: String,
+    #[serde(rename = "type")]
+    account_type: AccountType,
+}
+
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+pub struct Account {
+    id: String,
+    name: String,
+    #[serde(rename = "type")]
+    account_type: AccountType,
+    /// Whether the way to read the account's statement files is remembered.
+    has_mapping: bool,
+    transaction_count: u32,
+}
+
+#[cfg_attr(feature = "test-support", utoipa::path(
+    get,
+    path = "/accounts",
+    operation_id = "listAccounts",
+    tag = "importing",
+    summary = "The person's accounts, by name",
+    responses(
+        (status = 200, description = "The accounts", body = Vec<Account>),
+        (status = 401, response = crate::platform::contract::ProblemResponse)
+    )
+))]
+pub async fn list_accounts(
+    State(application): State<Application>,
+) -> Result<Json<Vec<Account>>, ApiError> {
+    let accounts = application
+        .run(|application, unit| {
+            ListAccounts {
+                accounts: unit,
+                current_owner: &application.current_owner,
+            }
+            .run()
+        })
+        .await?;
+    Ok(Json(accounts.into_iter().map(Account::from).collect()))
+}
+
+#[cfg_attr(feature = "test-support", utoipa::path(
+    post,
+    path = "/accounts",
+    operation_id = "createAccount",
+    tag = "importing",
+    summary = "Creates an account entry",
+    request_body = AccountInput,
+    responses(
+        (status = 201, description = "The account created", body = Account),
+        (status = 401, response = crate::platform::contract::ProblemResponse),
+        (status = 409, response = crate::platform::contract::ProblemResponse),
+        (status = 422, response = crate::platform::contract::ProblemResponse)
+    )
+))]
+pub async fn create_account(
+    State(application): State<Application>,
+    body: Bytes,
+) -> Result<(StatusCode, Json<Account>), ApiError> {
+    let input: AccountInput = read_json(&body)?;
+    let account = application
+        .run(move |application, unit| {
+            CreateAccount {
+                accounts: unit,
+                current_owner: &application.current_owner,
+                clock: &application.clock,
+                ids: &application.ids,
+            }
+            .run(&input.name, input.account_type.into())
+        })
+        .await?;
+    Ok((StatusCode::CREATED, Json(account.into())))
+}
+
+impl From<CreateAccountError> for ApiError {
+    fn from(error: CreateAccountError) -> Self {
+        match error {
+            CreateAccountError::NameInvalid(_) => ApiError::validation_failed(),
+            CreateAccountError::NameTaken => ApiError::name_taken(),
+            CreateAccountError::Store(failure) => failure.into(),
+        }
+    }
+}
+
+impl From<importing::AccountSummary> for Account {
+    fn from(account: importing::AccountSummary) -> Self {
+        Account {
+            id: account.id,
+            name: account.name,
+            account_type: account.account_type.into(),
+            has_mapping: account.has_mapping,
+            transaction_count: account.transaction_count,
+        }
+    }
+}
+
+impl From<AccountType> for importing::AccountType {
+    fn from(account_type: AccountType) -> Self {
+        match account_type {
+            AccountType::Checking => importing::AccountType::Checking,
+            AccountType::CreditCard => importing::AccountType::CreditCard,
+        }
+    }
+}
+
+impl From<importing::AccountType> for AccountType {
+    fn from(account_type: importing::AccountType) -> Self {
+        match account_type {
+            importing::AccountType::Checking => AccountType::Checking,
+            importing::AccountType::CreditCard => AccountType::CreditCard,
+        }
+    }
+}

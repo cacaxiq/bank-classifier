@@ -54,3 +54,19 @@
 2026-12-27T01:21:15Z|deploy|user|SP-001|Published: running on this computer from commit 2db1950
 2026-12-27T01:21:43Z|team|dev-backend|SP-002|T-038, T-005, T-006 assigned
 2026-12-27T01:21:44Z|team|dev-ux|SP-002|T-007 assigned
+2026-12-27T01:36:35Z|dev-ux|dev-frontend|SP-002|Design system Azulejo ready
+2026-12-27T01:39:15Z|dev-backend|dev-frontend|SP-002|Accounts and categories API ready: 27 categories, 171 rules
+2026-12-27T01:44:59Z|infra|team|SP-002|Scan reads UTF-16; 138 scan tests pass
+2026-12-27T01:45:11Z|qa|infra|SP-002|Finding 10 (medium): A statement with no account number passes the scan when renamed to .txt
+2026-12-27T01:47:00Z|team|||Finding 10 resolved
+2026-12-27T01:47:00Z|infra|team|SP-002|Statement files are refused by their shape; 179 scan tests
+2026-12-27T01:47:41Z|dev-frontend|team|SP-002|Screens work against the real program
+2026-12-27T01:49:50Z|team|reviewer|SP-002|Verify passed: 371 product tests, 179 scan tests
+2026-12-27T01:55:48Z|security|infra|SP-002|Finding 11 (low): Nothing forces the secret scan before a commit
+2026-12-27T01:55:49Z|security|dev-backend|SP-002|Finding 12 (low): Account names may hold invisible or direction-changing characters; store file mode is not tightened
+2026-12-27T01:55:49Z|security|architect|SP-002|Finding 13 (low): font-src missing from the architecture and ADR 0007
+2026-12-27T01:55:49Z|security|team|SP-002|Audit approved: 0 critical, 0 high, 0 medium, 4 low
+2026-12-27T02:00:48Z|qa|team|SP-002|QA approved: 14 criteria met; 31 of 31 induced faults caught
+2026-12-27T02:00:48Z|qa|po|SP-002|Finding 14 (medium): After the program stops, the page repeats an error that restarting does not solve
+2026-12-27T02:00:49Z|qa|architect|SP-002|Finding 15 (medium): A damaged data file shows a code instead of an explanation
+2026-12-27T02:02:22Z|reviewer|team|SP-002|Review approved, 5 suggestions on store safety

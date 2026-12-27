@@ -5,6 +5,8 @@ use utoipa::openapi::security::{HttpAuthScheme, HttpBuilder, SecurityScheme};
 use utoipa::{Modify, OpenApi, ToResponse};
 
 use super::http::{self, Health, HealthStatus, Problem, ProblemCode};
+use crate::categorization::http as categorization;
+use crate::importing::http as importing;
 
 /// Name of the bearer scheme in the document.
 const STARTUP_TOKEN: &str = "startupToken";
@@ -42,9 +44,25 @@ impl Modify for StartupTokenScheme {
         version = "1.0.0"
     ),
     servers((url = "/api")),
-    paths(http::health, http::session),
+    paths(
+        http::health,
+        http::session,
+        importing::list_accounts,
+        importing::create_account,
+        categorization::list_categories
+    ),
     components(
-        schemas(Problem, ProblemCode, Health, HealthStatus),
+        schemas(
+            Problem,
+            ProblemCode,
+            Health,
+            HealthStatus,
+            importing::Account,
+            importing::AccountInput,
+            importing::AccountType,
+            categorization::Category,
+            categorization::CategoryKind
+        ),
         responses(ProblemResponse)
     ),
     modifiers(&StartupTokenScheme),

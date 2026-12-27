@@ -16,12 +16,13 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root"
 commit=$(git rev-parse --verify "${1:-main}^{commit}")
 short=$(git rev-parse --short "$commit")
-port=${BANK_CLASSIFIER_PORT:-8765}
 work=$(mktemp -d "${TMPDIR:-/tmp}/bank-classifier-pipeline.XXXXXX")
 checkout=$work/checkout
 results=$work/results
 started_at=$(date +%s)
 : >"$results"
+# Where the published instance answers; each start has a new port (ADR 0015).
+address=
 
 # ---- report -----------------------------------------------------------------
 
@@ -40,7 +41,7 @@ report() {
     echo
     echo "Written by \`scripts/pipeline\`."
     echo
-    echo "- **Environment:** local, http://127.0.0.1:$port"
+    echo "- **Environment:** local${address:+, $address}"
     echo "- **Version:** $commit"
     echo "- **Finished:** $(date -u +%Y-%m-%dT%H:%M:%SZ), after $(($(date +%s) - started_at)) s"
     if [ -n "${BANK_CLASSIFIER_E2E_ENGINES:-}" ]; then
@@ -124,41 +125,101 @@ data_folder() {
 
 # Tells a process from a later one with the same number.
 identity() {
-  ps -o lstart= -p "$1" 2>/dev/null
+  ps -o lstart= -p "$1" 2>/dev/null | tr -s ' '
 }
 
-smoke_check() {
-  PORT=$port TOKEN_FILE=$data/session.token node -e '
+# One that ended but was not collected by its parent yet is not running.
+is_running() {
+  case $(ps -o stat= -p "$1" 2>/dev/null) in
+    '' | Z*) return 1 ;;
+  esac
+}
+
+# session MODE: asks the instance described by the two session files of the
+# data folder. The files of a killed process may still be there, so only an
+# instance that accepts the token counts. The token is never printed.
+#   other   succeeds when no instance answers
+#   smoke   waits for the instance just started, then checks it
+session() {
+  MODE=$1 DATA=$data PID_FILE=$pid_file node -e '
     const { readFileSync } = require("node:fs");
-    const origin = `http://127.0.0.1:${process.env.PORT}`;
-    const get = (path, headers) => fetch(origin + path, { headers, signal: AbortSignal.timeout(5000) });
+    const { execFileSync } = require("node:child_process");
+    const { MODE, DATA, PID_FILE } = process.env;
+
+    const get = (url, headers) => fetch(url, { headers, redirect: "error", signal: AbortSignal.timeout(5000) });
+    const read = (name) => {
+      try {
+        return readFileSync(`${DATA}/${name}`, "utf8");
+      } catch (error) {
+        if (error.code === "ENOENT") return "";
+        throw error;
+      }
+    };
+    // The instance that accepts the token, or undefined. The token only goes
+    // to this computer.
+    const instance = async () => {
+      const origin = read("session.address");
+      const token = read("session.token");
+      if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin) || !/^[0-9a-f]{64}$/.test(token)) return undefined;
+      const answer = await get(`${origin}/api/session`, { Authorization: `Bearer ${token}` }).catch(() => undefined);
+      return answer?.status === 204 ? origin : undefined;
+    };
+    const processEnded = () => {
+      const pid = readFileSync(PID_FILE, "utf8").split(" ")[0];
+      try {
+        return execFileSync("ps", ["-o", "stat=", "-p", pid], { encoding: "utf8" }).startsWith("Z");
+      } catch {
+        return true;
+      }
+    };
     const check = (what, passed) => {
       console.log(`${passed ? "PASS" : "FAIL"}  ${what}`);
       if (!passed) process.exitCode = 1;
     };
-    (async () => {
-      let health;
-      for (let attempt = 0; attempt < 50 && !health; attempt += 1) {
-        health = await get("/api/health").catch(() => new Promise((next) => setTimeout(next, 200)));
+
+    const other = async () => {
+      const origin = await instance();
+      if (!origin) return;
+      console.error(`an instance this script did not start is running at ${origin}; stop it and run again`);
+      process.exitCode = 1;
+    };
+    const smoke = async () => {
+      const deadline = Date.now() + 10000;
+      let origin;
+      while (!origin) {
+        if (processEnded()) return check("the process started is running (its log: pipeline.log)", false);
+        origin = await instance();
+        if (origin) break;
+        if (Date.now() > deadline) return check("the instance answers within 10 seconds", false);
+        await new Promise((next) => setTimeout(next, 200));
       }
-      check("health answers", health?.status === 200 && (await health.text()) === `{"status":"ok"}`);
-      check("session without the token is 401", (await get("/api/session")).status === 401);
-      const Authorization = `Bearer ${readFileSync(process.env.TOKEN_FILE, "utf8")}`;
-      check("session with the token is 204", (await get("/api/session", { Authorization })).status === 204);
-      const page = await get("/");
+      check("session with the token is 204", true);
+      const health = await get(`${origin}/api/health`);
+      check("health answers", health.status === 200 && (await health.text()) === `{"status":"ok"}`);
+      check("session without the token is 401", (await get(`${origin}/api/session`)).status === 401);
+      const page = await get(`${origin}/`);
       check("/ returns the interface", page.status === 200 && (await page.text()).includes(`<div id="root">`));
-    })().catch(() => check("the application answers", false));
+    };
+    (MODE === "smoke" ? smoke : other)().catch((error) => check(`the check could be done (${error.name})`, false));
   '
+}
+
+no_other_instance() {
+  session other
+}
+
+smoke_check() {
+  session smoke && address=$(cat "$data/session.address")
 }
 
 stop_previous() {
   [ -f "$pid_file" ] || return 0
   read -r pid recorded <"$pid_file" || return 0
-  if [ -n "$pid" ] && [ "$(identity "$pid" | tr -s ' ')" = "$recorded" ]; then
+  if [ -n "$pid" ] && [ "$(identity "$pid")" = "$recorded" ] && is_running "$pid"; then
     echo "stopping the instance an earlier run started (process $pid)"
     kill -TERM "$pid"
     waited=0
-    while kill -0 "$pid" 2>/dev/null; do
+    while is_running "$pid"; do
       if [ "$waited" -ge 20 ]; then
         echo "process $pid did not stop" >&2
         return 1
@@ -168,15 +229,6 @@ stop_previous() {
     done
   fi
   rm -f "$pid_file"
-}
-
-port_is_free() {
-  if PORT=$port node -e '
-    require("node:net").connect(Number(process.env.PORT), "127.0.0.1")
-      .on("connect", () => process.exit(0)).on("error", () => process.exit(1));'; then
-    echo "port $port is used by a process this script did not start; stop it and run again" >&2
-    return 1
-  fi
 }
 
 # The executable goes where scripts/start looks for it, so starting by hand
@@ -195,7 +247,7 @@ start_new() {
     umask 077
     BANK_CLASSIFIER_DATA_DIR=$data nohup backend/target/release/bank-classifier \
       >"$data/pipeline.log" 2>&1 </dev/null &
-    echo "$! $(identity $! | tr -s ' ')" >"$pid_file"
+    echo "$! $(identity $!)" >"$pid_file"
   )
 }
 
@@ -203,7 +255,7 @@ publish() {
   data=$(data_folder)
   pid_file=$data/pipeline.pid
   step "stop previous instance" stop_previous
-  step "port is free" port_is_free
+  step "no other instance" no_other_instance
   step "install executable" install_executable
   step "start" start_new
   step "smoke check" smoke_check
@@ -226,8 +278,8 @@ main() {
   step "evidence ledger" in_checkout "sh .develop/team/scripts/ledger.sh verify"
   step "audit" in_checkout "sh .develop/team/scripts/audit.sh"
   publish
-  report PUBLISHED "running at http://127.0.0.1:$port"
-  echo "To see the address to open: echo \"http://127.0.0.1:$port/#token=\$(cat '$data/session.token')\""
+  report PUBLISHED "running at $address"
+  echo "To see the address to open: echo \"\$(cat '$data/session.address')/#token=\$(cat '$data/session.token')\""
 }
 
 main

@@ -16,6 +16,7 @@
 | `time` instead of `chrono` for dates (Rust, MIT/Apache) | `chrono` is marked unmaintained by RustSec | keep `chrono` with a warning |
 | `@types/react`, `@types/react-dom` (MIT, development only) | type checking of the approved React | hand-written types |
 | Automatic pairing of the card bill with the account stays out of the first version | both sides go to "internal transfer", so no total is wrong | build the pairing |
+| Visual direction "Azulejo": modern Portuguese tile, cobalt and ochre | calm, its own character, easy to read | "Talão" (paper bank slip) or "Painel noturno" (dark dashboard); changing it means redoing the tokens and base components |
 | No catch-all rule for transfers | it would be the oldest rule and block every transfer rule the person creates | categorize 66% of the account instead of 49%, with that cost |
 
 ## Queued requests

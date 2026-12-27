@@ -1,23 +1,61 @@
-//! Runs the real executable on a temporary folder and captures what it
-//! writes. For what cannot be seen from inside: exit codes, standard output
-//! and standard error, the token file after a stop.
+//! Runs the real process on a temporary folder and captures what it writes.
+//! For what cannot be seen from inside: exit codes, standard output and
+//! standard error, the files left after a stop.
 
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpStream};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use bank_classifier::testing::assert_temporary;
+use serde_json::Value;
+use tempfile::TempDir;
 
-/// The executable with only the settings given; nothing is inherited that
-/// could lead to the person's own data folder.
-pub fn command(data_dir: &Path, port: u16) -> Command {
+/// A new temporary folder for the owner only, like the one the product makes.
+pub fn data_folder() -> TempDir {
+    let mut builder = tempfile::Builder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        builder.permissions(std::fs::Permissions::from_mode(0o700));
+    }
+    builder.tempdir().unwrap()
+}
+
+/// Set in the environment of a test that this suite runs as a child process.
+const CHILD: &str = "BANK_CLASSIFIER_TEST_CHILD";
+
+/// The executable with only the data folder set; nothing is inherited that
+/// could lead to the person's own data folder or to a fixed port.
+pub fn command(data_dir: &Path) -> Command {
+    isolated(
+        Command::new(env!("CARGO_BIN_EXE_bank-classifier")),
+        data_dir,
+    )
+}
+
+/// The test `name` of this suite as a process of its own: the product with
+/// routes that exist only there. See `is_child`.
+pub fn child_command(name: &str, data_dir: &Path) -> Command {
+    let mut command = isolated(Command::new(std::env::current_exe().unwrap()), data_dir);
+    command
+        .args([name, "--exact", "--nocapture"])
+        .env(CHILD, "1");
+    command
+}
+
+/// Whether this test was started by `child_command`. In the normal run of the
+/// suite such a test does nothing.
+pub fn is_child() -> bool {
+    std::env::var_os(CHILD).is_some()
+}
+
+fn isolated(mut command: Command, data_dir: &Path) -> Command {
     assert_temporary(data_dir);
-    let mut command = Command::new(env!("CARGO_BIN_EXE_bank-classifier"));
     command
         .env("BANK_CLASSIFIER_DATA_DIR", data_dir)
-        .env("BANK_CLASSIFIER_PORT", port.to_string())
+        .env_remove("BANK_CLASSIFIER_PORT")
         .env_remove("BANK_CLASSIFIER_ADDRESS")
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -25,52 +63,134 @@ pub fn command(data_dir: &Path, port: u16) -> Command {
     command
 }
 
+/// Waits for a process that must end by itself. One that keeps running is
+/// stopped and fails the test, instead of holding the suite for ever.
+pub fn output_within(mut child: Child, limit: Duration) -> Output {
+    let limit = Instant::now() + limit;
+    while child.try_wait().unwrap().is_none() {
+        if Instant::now() > limit {
+            child.kill().unwrap();
+            child.wait().unwrap();
+            panic!("the process kept running");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    child.wait_with_output().unwrap()
+}
+
+/// What the product logged. The test runner, in a child process, prints its
+/// own text around the lines of the product.
+pub fn logged(output: &[u8]) -> Vec<Value> {
+    String::from_utf8(output.to_vec())
+        .unwrap()
+        .lines()
+        .filter_map(|line| line.find('{').map(|start| &line[start..]))
+        .map(|line| serde_json::from_str(line).expect("a JSON line"))
+        .collect()
+}
+
 pub struct RunningProcess {
     child: Option<Child>,
-    port: u16,
+    data_dir: PathBuf,
+    pub port: u16,
 }
 
 impl RunningProcess {
-    pub fn start(data_dir: &Path, port: u16) -> Self {
-        let child = command(data_dir, port).spawn().unwrap();
+    pub fn start(data_dir: &Path) -> Self {
+        Self::spawn(command(data_dir), data_dir)
+    }
+
+    /// Starts the process and finds its address where everybody does: in the
+    /// two session files of its data folder.
+    pub fn spawn(mut command: Command, data_dir: &Path) -> Self {
         let mut running = RunningProcess {
-            child: Some(child),
-            port,
+            child: Some(command.spawn().unwrap()),
+            data_dir: data_dir.to_path_buf(),
+            port: 0,
         };
         let limit = Instant::now() + Duration::from_secs(20);
-        while TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_err() {
+        loop {
             let ended = running.child.as_mut().unwrap().try_wait().unwrap();
-            assert!(ended.is_none(), "the executable stopped at start-up");
-            assert!(Instant::now() < limit, "the executable did not start");
+            assert!(ended.is_none(), "the process stopped at start-up");
+            assert!(Instant::now() < limit, "the process did not start");
+            // Files left by an earlier process do not answer with their token.
+            if let Some(port) = running.published_port() {
+                running.port = port;
+                if running.session_status().as_deref() == Some("204") {
+                    return running;
+                }
+            }
             std::thread::sleep(Duration::from_millis(20));
         }
-        running
+    }
+
+    fn published_port(&self) -> Option<u16> {
+        let address = std::fs::read_to_string(self.data_dir.join("session.address")).ok()?;
+        address.strip_prefix("http://127.0.0.1:")?.parse().ok()
+    }
+
+    pub fn token(&self) -> String {
+        std::fs::read_to_string(self.data_dir.join("session.token")).unwrap_or_default()
+    }
+
+    pub fn id(&self) -> u32 {
+        self.child.as_ref().unwrap().id()
+    }
+
+    /// The status of `GET /api/session` with the token of the token file.
+    pub fn session_status(&self) -> Option<String> {
+        let answer = self.try_send(&format!(
+            "GET /api/session HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nAuthorization: Bearer {}",
+            self.port,
+            self.token()
+        ))?;
+        answer.get(9..12).map(str::to_string)
+    }
+
+    pub fn connect(&self) -> TcpStream {
+        let stream = TcpStream::connect((Ipv4Addr::LOCALHOST, self.port)).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(10)))
+            .unwrap();
+        stream
     }
 
     /// Sends raw bytes, so a test controls exactly what is on the wire.
     pub fn send(&self, head: &str) -> String {
-        let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, self.port)).unwrap();
+        self.try_send(head).expect("an answer")
+    }
+
+    fn try_send(&self, head: &str) -> Option<String> {
+        let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, self.port)).ok()?;
         stream
             .set_read_timeout(Some(Duration::from_secs(10)))
             .unwrap();
         stream
             .write_all(format!("{head}\r\nConnection: close\r\n\r\n").as_bytes())
-            .unwrap();
+            .ok()?;
         let mut answer = String::new();
-        stream.read_to_string(&mut answer).unwrap();
-        answer
+        stream.read_to_string(&mut answer).ok()?;
+        Some(answer)
     }
 
     /// Asks the process to stop with `signal` and returns what it wrote.
     #[cfg(unix)]
-    pub fn stop(mut self, signal: &str) -> Output {
-        let child = self.child.take().unwrap();
+    pub fn stop(self, signal: &str) -> Output {
+        self.signal(signal);
+        self.output_within(Duration::from_secs(20))
+    }
+
+    #[cfg(unix)]
+    pub fn signal(&self, signal: &str) {
         let sent = Command::new("kill")
-            .args([format!("-{signal}"), child.id().to_string()])
+            .args([format!("-{signal}"), self.id().to_string()])
             .status()
             .unwrap();
         assert!(sent.success());
-        child.wait_with_output().unwrap()
+    }
+
+    pub fn output_within(mut self, limit: Duration) -> Output {
+        output_within(self.child.take().unwrap(), limit)
     }
 }
 

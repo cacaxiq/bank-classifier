@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router';
 import { checkSession, type SessionState } from './api/client';
 import { takeTokenFromAddress } from './api/startup-token';
+import { Shell } from './components/Shell';
 import { HomeScreen } from './screens/HomeScreen';
 import { NotRespondingScreen } from './screens/NotRespondingScreen';
 import { OpenFromStartScreen } from './screens/OpenFromStartScreen';
@@ -45,9 +46,11 @@ export function App() {
     case 'valid':
       return (
         <BrowserRouter>
-          <Routes>
-            <Route path="*" element={<HomeScreen />} />
-          </Routes>
+          <Shell>
+            <Routes>
+              <Route path="*" element={<HomeScreen />} />
+            </Routes>
+          </Shell>
         </BrowserRouter>
       );
   }

@@ -1,13 +1,10 @@
 // Starts the release executable for the end-to-end tests, never on the data
-// of the person: a new temporary folder and a port other than the default.
+// of the person: a new temporary folder and a port chosen by the system.
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-
-export const PORT = 18765;
-export const ORIGIN = `http://127.0.0.1:${PORT}`;
 
 const ALL_ENGINES = ['chromium', 'firefox', 'webkit'];
 const EXECUTABLE = fileURLToPath(
@@ -67,29 +64,71 @@ export function assertNotDefaultDataDir(folder, env = process.env) {
   }
 }
 
-/** Reads the token the way the person's own programs can: from its file. */
-export function readToken() {
-  return readFileSync(path.join(process.env.BANK_CLASSIFIER_E2E_RUNNING_DIR, 'session.token'), 'utf8');
+/** A new, empty folder only its owner can use. */
+export function newDataDir() {
+  return mkdtempSync(path.join(tmpdir(), 'bank-classifier-e2e-'));
 }
 
-async function answers() {
-  try {
-    return (await fetch(`${ORIGIN}/api/health`)).ok;
-  } catch {
-    return false;
+export function removeDataDir(folder) {
+  rmSync(folder, { recursive: true, force: true });
+}
+
+/** Reads the token the way the person's own programs can: from its file. */
+export function readToken(folder) {
+  return readFileSync(path.join(folder, 'session.token'), 'utf8');
+}
+
+/** The instance started by the global set-up, for the tests that share it. */
+export function sharedApplication(env = process.env) {
+  const origin = env.BANK_CLASSIFIER_E2E_ORIGIN;
+  const folder = env.BANK_CLASSIFIER_E2E_RUNNING_DIR;
+  if (!origin || !folder) {
+    throw new Error('No shared application: the global set-up did not run.');
   }
+  return { origin, folder };
 }
 
 /**
- * Starts the application and returns the function that stops it. The folder
- * is a new temporary one unless BANK_CLASSIFIER_E2E_DATA_DIR names another.
+ * The address of the instance running on this folder, or undefined while it
+ * does not answer. Both files are read again at each attempt: right after the
+ * start they can still be missing, empty or of an earlier process.
  */
-export async function startApplication({ env = process.env, launch = spawn } = {}) {
-  const given = env.BANK_CLASSIFIER_E2E_DATA_DIR;
-  const folder = given ?? mkdtempSync(path.join(tmpdir(), 'bank-classifier-e2e-'));
+async function answeringOrigin(folder) {
+  try {
+    const origin = readFileSync(path.join(folder, 'session.address'), 'utf8');
+    const { status } = await fetch(`${origin}/api/session`, {
+      headers: { Authorization: `Bearer ${readToken(folder)}` },
+      signal: AbortSignal.timeout(1000),
+    });
+    return status === 204 ? origin : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The environment of the process: the system chooses its port and address. */
+function environmentFor(folder, env) {
+  const passed = { ...env, BANK_CLASSIFIER_DATA_DIR: folder };
+  delete passed.BANK_CLASSIFIER_PORT;
+  delete passed.BANK_CLASSIFIER_ADDRESS;
+  return passed;
+}
+
+/**
+ * Starts the application and returns its origin, its data folder and the
+ * function that stops it. The folder is `dataDir`, or else the one named by
+ * BANK_CLASSIFIER_E2E_DATA_DIR; with neither, or with `dataDir: null`, it is a
+ * new temporary one, removed at the stop.
+ */
+export async function startApplication({
+  env = process.env,
+  launch = spawn,
+  dataDir = env.BANK_CLASSIFIER_E2E_DATA_DIR ?? null,
+} = {}) {
+  const folder = dataDir ?? newDataDir();
   const removeFolder = () => {
-    if (given === undefined) {
-      rmSync(folder, { recursive: true, force: true });
+    if (dataDir === null) {
+      removeDataDir(folder);
     }
   };
   try {
@@ -100,44 +139,35 @@ export async function startApplication({ env = process.env, launch = spawn } = {
           'cargo build --manifest-path backend/Cargo.toml --release',
       );
     }
-    if (await answers()) {
-      throw new Error(`Something already answers on port ${PORT}; the tests would run against it.`);
-    }
   } catch (error) {
     removeFolder();
     throw error;
   }
 
-  const child = launch(EXECUTABLE, [], {
-    env: {
-      ...env,
-      BANK_CLASSIFIER_ADDRESS: '127.0.0.1',
-      BANK_CLASSIFIER_PORT: String(PORT),
-      BANK_CLASSIFIER_DATA_DIR: folder,
-    },
-    stdio: 'ignore',
-  });
+  const child = launch(EXECUTABLE, [], { env: environmentFor(folder, env), stdio: 'ignore' });
+  const hasEnded = () => child.exitCode !== null || child.signalCode !== null;
   const ended = new Promise((resolve) => child.once('exit', resolve));
   const stop = async () => {
-    if (child.exitCode === null && child.signalCode === null) {
+    if (!hasEnded()) {
       child.kill('SIGINT');
-      const timer = setTimeout(() => child.kill('SIGKILL'), 5000);
+      // Longer than the deadline the product gives itself (SP-002, 1b).
+      const timer = setTimeout(() => child.kill('SIGKILL'), 10_000);
       await ended;
       clearTimeout(timer);
     }
     removeFolder();
   };
 
-  for (let attempt = 0; attempt < 100; attempt += 1) {
-    if (child.exitCode !== null) {
-      break;
-    }
-    if (await answers()) {
-      process.env.BANK_CLASSIFIER_E2E_RUNNING_DIR = folder;
-      return stop;
+  const deadline = Date.now() + 10_000;
+  while (!hasEnded() && Date.now() < deadline) {
+    const origin = await answeringOrigin(folder);
+    // An answer after the end would be of another instance on this folder.
+    if (origin !== undefined && !hasEnded()) {
+      return { origin, folder, stop };
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
+  const reason = hasEnded() ? `it ended with code ${child.exitCode}` : 'it did not answer in 10 seconds';
   await stop();
-  throw new Error('The application did not start.');
+  throw new Error(`The application did not start: ${reason}.`);
 }

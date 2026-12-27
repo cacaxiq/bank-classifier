@@ -1,0 +1,47 @@
+import type { ReactNode } from 'react';
+import { messages } from '../messages';
+import { Azulejo } from './Azulejo';
+
+/** One screen inside the shell: its only first-level heading and its content. */
+export function Page({
+  heading,
+  lede,
+  actions,
+  children,
+}: {
+  heading: string;
+  lede?: string;
+  /** The main action of the screen, when it is not inside the content. */
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="page">
+      <title>{`${heading} · ${messages.product.name}`}</title>
+      <div className="page__head">
+        <div className="page__title">
+          <h1>{heading}</h1>
+          {lede && <p className="page__lede">{lede}</p>}
+        </div>
+        {actions}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** The screens with nothing behind them yet: a text beside a wall of tiles. */
+export function Welcome({ heading, children }: { heading: string; children: ReactNode }) {
+  return (
+    <div className="welcome page">
+      <title>{messages.product.name}</title>
+      <div className="welcome__content">
+        <h1>{heading}</h1>
+        {children}
+      </div>
+      <div className="welcome__tiles">
+        <Azulejo columns={6} rows={7} />
+      </div>
+    </div>
+  );
+}

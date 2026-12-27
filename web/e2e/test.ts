@@ -1,16 +1,35 @@
 import { test as base, expect } from '@playwright/test';
-import { ORIGIN, readToken } from './harness.mjs';
+import { readToken, sharedApplication, startApplication, type Application } from './harness.mjs';
+
+type Fixtures = {
+  /** The instance under test. */
+  application: Application;
+  /** The only addresses a page may reach. */
+  allowedOrigins: Set<string>;
+  outsideRequests: string[];
+  startupAddress: string;
+};
 
 /**
  * The `test` of every end-to-end test. The network is blocked: a request to
  * anything but the application under test is aborted and fails the test.
+ * All tests share one instance; one that changes data uses `testOnFreshData`.
  */
-export const test = base.extend<{ outsideRequests: string[]; startupAddress: string }>({
+export const test = base.extend<Fixtures>({
+  application: async ({}, use) => {
+    await use(sharedApplication());
+  },
+  baseURL: async ({ application }, use) => {
+    await use(application.origin);
+  },
+  allowedOrigins: async ({ application }, use) => {
+    await use(new Set([application.origin]));
+  },
   outsideRequests: [
-    async ({ context }, use) => {
+    async ({ context, allowedOrigins }, use) => {
       const outside: string[] = [];
       await context.route(
-        (address) => address.origin !== ORIGIN,
+        (address) => !allowedOrigins.has(address.origin),
         async (route) => {
           outside.push(new URL(route.request().url()).host);
           await route.abort();
@@ -25,8 +44,17 @@ export const test = base.extend<{ outsideRequests: string[]; startupAddress: str
     },
     { auto: true },
   ],
-  startupAddress: async ({}, use) => {
-    await use(`${ORIGIN}/#token=${readToken()}`);
+  startupAddress: async ({ application }, use) => {
+    await use(`${application.origin}/#token=${readToken(application.folder)}`);
+  },
+});
+
+/** Each test has an instance of its own, on a new and empty data folder. */
+export const testOnFreshData = test.extend({
+  application: async ({}, use) => {
+    const { stop, ...application } = await startApplication({ dataDir: null });
+    await use(application);
+    await stop();
   },
 });
 

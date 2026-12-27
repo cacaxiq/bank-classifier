@@ -4,7 +4,7 @@ title: Harness on a free port, planted-worker test and lint gaps
 spec: SP-002
 story: 
 owner: dev-frontend
-status: pending         # pending | in-progress | in-review | in-qa | done | blocked
+status: done
 depends_on: [T-038]
 date: 2026-12-27
 ---
@@ -36,3 +36,18 @@ SP-002/TC-9 (browser part).
 
 ## Delivery notes
 <!-- filled in by the dev: what was done, files, how to run the tests, open items -->
+
+**Done (2026-12-27).**
+- `web/e2e/harness.mjs`: no port number; port and address settings are not passed on; both session files are read again at each attempt until `/api/session` answers `204`; it fails at once when the process ends; 10 s before the forced kill. `startApplication` returns `origin`, `folder`, `stop`, and takes `dataDir` (`null` = new temporary folder).
+- `web/e2e/test.ts`: `application`, `baseURL`, `startupAddress` and `allowedOrigins` are fixtures; `testOnFreshData` gives a test an instance of its own.
+- `web/e2e/planted-worker.spec.ts` with `planted-worker.mjs`: TC-9. The test first proves that the worker controls a page of the old address and reads a token there.
+- `web/eslint.config.js`: the gaps listed in the task closed, each exception limited to its file. `web/eslint.config.test.mjs`: 42 forbidden snippets (the three of the review included), 4 accepted ones, and the exceptions.
+- `web/e2e/start.spec.ts`: same checks; the address comes from the fixture. With T-008 the heading expected after opening is the first-run one.
+
+**Tests.** `pnpm --dir web test`: 234 passed, T-008 included. `BANK_CLASSIFIER_E2E_ENGINES=chromium pnpm --dir web e2e`: 12 passed (8 of this task and SP-001), with `BANK_CLASSIFIER_PORT=8765` set in one earlier run and ignored; repeated four times, 48 passed. Lint and type check clean. The release executable was built and run in a copy of the tree in a temporary folder, so `backend/target/release/bank-classifier` (the published one, running on port 8765) was not replaced. Before running `pnpm --dir web e2e` in this tree, build both parts (`verify.build`).
+
+**Not verified** — TC-9 and all end-to-end tests in Firefox and WebKit (not installed). Windows and macOS.
+
+**Skipped or deviated** — `harness.test.ts` is now `harness.test.mjs`, and the lint test is `.mjs` too: they use Node modules, and `@types/node` is not an approved dependency. Their content is therefore not type checked.
+
+**Only the user can do** — none.

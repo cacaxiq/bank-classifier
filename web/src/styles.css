@@ -1,23 +1,4 @@
-/* The design system arrives with the first screens that have data (SP-002). */
-:root {
-  --color-background: #ffffff;
-  --color-text: #1f2933;
-  --space: 1rem;
-  --text-width: 40rem;
-
-  color-scheme: light;
-  font-family: system-ui, sans-serif;
-  line-height: 1.5;
-}
-
-body {
-  margin: 0;
-  background: var(--color-background);
-  color: var(--color-text);
-}
-
-.screen {
-  max-width: var(--text-width);
-  margin: 0 auto;
-  padding: calc(3 * var(--space)) var(--space);
-}
+@import './styles/fonts.css';
+@import './styles/tokens.css';
+@import './styles/base.css';
+@import './styles/components.css';

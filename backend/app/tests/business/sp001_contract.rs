@@ -35,7 +35,15 @@ fn write_the_contract_file() {
 async fn sp001_tc10_every_documented_path_is_served() {
     let app = Running::start();
     let paths = contract::documented_paths();
-    assert_eq!(paths, ["/api/health", "/api/session"]);
+    assert_eq!(
+        paths,
+        [
+            "/api/accounts",
+            "/api/categories",
+            "/api/health",
+            "/api/session"
+        ]
+    );
     for path in paths {
         let response = app.get(&path).await;
         assert!(response.status_code().is_success(), "{path}");

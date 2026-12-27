@@ -1,0 +1,225 @@
+// Every base component in every state. Invented data only.
+import { useState } from 'react';
+import { Amount } from '../src/components/Amount';
+import { Azulejo } from '../src/components/Azulejo';
+import { Button, ButtonLink, IconButton } from '../src/components/Button';
+import { Category } from '../src/components/Category';
+import { ConfirmDialog, Dialog } from '../src/components/Dialog';
+import { SelectField, TextField } from '../src/components/Field';
+import { Figures } from '../src/components/Figures';
+import { Message } from '../src/components/Message';
+import { EmptyState, Panel } from '../src/components/Panel';
+import { Table } from '../src/components/Table';
+import { messages } from '../src/messages';
+import { NBSP, TransactionsTable } from './samples';
+
+const VARIANTS = ['primary', 'secondary', 'quiet', 'danger'] as const;
+const COLOURS = [
+  'background', 'surface', 'surface-sunken', 'surface-hover', 'border', 'border-control', 'text',
+  'text-muted', 'primary', 'primary-soft', 'money-in', 'warning', 'danger', 'focus', 'hero',
+  'tile-sun', 'chart-1', 'chart-2', 'chart-3',
+];
+
+const RAW_FILE = [
+  ['05-03-2026', '05-03-2026', 'COMPRA 4821 GINASIO INVENTADO', '-29.90', 'Débito', '1204.33'],
+  ['04-03-2026', '04-03-2026', 'TRF ORDENADO EMPRESA X', '1500.00', 'Crédito', '1234.23'],
+];
+
+export function Components() {
+  const [dialog, setDialog] = useState<'confirm' | 'busy' | 'failed' | 'form' | null>(null);
+  const close = () => setDialog(null);
+  return (
+    <main className="gallery">
+      <h1>Sistema visual</h1>
+      <nav className="gallery__views" aria-label="Composições">
+        <a href="?view=first-run">Primeira utilização</a>
+        <a href="?view=accounts">Contas</a>
+        <a href="?view=transactions">Movimentos</a>
+        <a href="?theme=light">Tema claro</a>
+        <a href="?theme=dark">Tema escuro</a>
+      </nav>
+
+      <Panel heading="Cores">
+        <div className="gallery__swatches">
+          {COLOURS.map((name) => (
+            <div key={name}>
+              <span className="gallery__swatch" style={{ background: `var(--color-${name})` }} />
+              {name}
+            </div>
+          ))}
+        </div>
+      </Panel>
+
+      <Panel heading="Azulejos">
+        <div className="gallery__wall">
+          <Azulejo columns={18} rows={4} />
+        </div>
+      </Panel>
+
+      <Panel heading="Botões">
+        {VARIANTS.map((variant) => (
+          <div className="gallery__row" key={variant}>
+            <Button variant={variant}>Guardar alterações</Button>
+            <Button variant={variant} icon="plus">
+              Criar regra
+            </Button>
+            <Button variant={variant} busy busyLabel="A guardar…">
+              Guardar alterações
+            </Button>
+            <Button variant={variant} disabled>
+              Indisponível
+            </Button>
+          </div>
+        ))}
+        <div className="gallery__row">
+          <ButtonLink to="/importar" icon="upload">
+            Importar ficheiro
+          </ButtonLink>
+          <ButtonLink to="/regras" variant="secondary">
+            Ver regras
+          </ButtonLink>
+          <IconButton icon="close" label="Fechar" onClick={() => {}} />
+        </div>
+      </Panel>
+
+      <Panel heading="Campos">
+        <div className="gallery__grid">
+          <TextField label="Nome da conta" hint={messages.firstRun.nameHint} />
+          <TextField label="Nome preenchido" defaultValue="Conta à ordem CGD" />
+          <TextField label="Nome com erro" error={messages.firstRun.nameMissing} />
+          <TextField label="Nome bloqueado" defaultValue="Conta à ordem" disabled />
+          <SelectField label="Coluna da data" hint="Escolha a coluna do ficheiro.">
+            <option>Data lançamento</option>
+            <option>Data valor</option>
+          </SelectField>
+          <SelectField label="Coluna do montante" error="Escolha três colunas diferentes.">
+            <option>Montante</option>
+          </SelectField>
+          <SelectField label="Conta bloqueada" disabled>
+            <option>Conta à ordem CGD</option>
+          </SelectField>
+        </div>
+      </Panel>
+
+      <Panel heading="Mensagens">
+        <Message kind="info">Reconhecemos as colunas deste ficheiro. Confirme ou altere antes de importar.</Message>
+        <Message kind="success" title="Regra criada." onClose={() => {}}>
+          <p>12 movimentos foram alterados.</p>
+        </Message>
+        <Message kind="warning" title="3 linhas não foram importadas.">
+          <p>Veja o motivo de cada uma na tabela.</p>
+        </Message>
+        <Message kind="danger">{messages.errors.unexpected}</Message>
+      </Panel>
+
+      <Panel heading="Montantes e categorias">
+        <div className="gallery__row">
+          <Amount text={NBSP('1 500,00 €')} direction="in" />
+          <Amount text={NBSP('-45,10 €')} direction="out" />
+        </div>
+        <div className="gallery__row">
+          <Category name="Supermercado" kind="spending" />
+          <Category name="Salário" kind="income" />
+          <Category name="Transferência entre contas próprias" kind="internal_transfer" />
+          <Category name="Por categorizar" kind="uncategorized" />
+        </div>
+      </Panel>
+
+      <Figures
+        figures={[
+          { label: 'Saldo', value: NBSP('-1 234 567,89 €'), note: 'março de 2026', featured: true },
+          { label: 'Receitas', value: NBSP('1 500,00 €'), direction: 'in' },
+          { label: 'Despesas', value: NBSP('1 236 067,89 €'), direction: 'out' },
+        ]}
+      />
+
+      <Panel>
+        <TransactionsTable caption="Tabela de movimentos" />
+      </Panel>
+      <Panel>
+        <TransactionsTable caption="Tabela a carregar" loading />
+      </Panel>
+      <Panel>
+        <Table
+          caption="Linhas do ficheiro"
+          narrow="scroll"
+          rows={RAW_FILE}
+          rowKey={(row) => row.join()}
+          columns={['Data lançamento', 'Data valor', 'Descrição', 'Montante', 'Tipo', 'Saldo'].map(
+            (header, index) => ({ key: header, header, cell: (row: string[]) => row[index] }),
+          )}
+        />
+      </Panel>
+      <Panel>
+        <Table
+          caption="Tabela sem linhas"
+          rows={[]}
+          rowKey={() => ''}
+          columns={[
+            { key: 'group', header: 'Grupo', cell: () => null },
+            { key: 'total', header: 'Total', align: 'end', cell: () => null },
+          ]}
+        />
+      </Panel>
+
+      <Panel heading="Estado vazio">
+        <EmptyState
+          action={
+            <ButtonLink to="/importar" icon="upload">
+              Importar ficheiro
+            </ButtonLink>
+          }
+        >
+          Ainda não há movimentos. Importe um ficheiro de extrato.
+        </EmptyState>
+      </Panel>
+
+      <Panel heading="Diálogos">
+        <div className="gallery__row">
+          <Button onClick={() => setDialog('confirm')}>Abrir confirmação</Button>
+          <Button onClick={() => setDialog('busy')}>Abrir confirmação ocupada</Button>
+          <Button onClick={() => setDialog('failed')}>Abrir confirmação com erro</Button>
+          <Button onClick={() => setDialog('form')}>Abrir formulário</Button>
+        </div>
+      </Panel>
+
+      {(dialog === 'confirm' || dialog === 'busy' || dialog === 'failed') && (
+        <ConfirmDialog
+          title="Eliminar esta importação?"
+          confirmLabel="Eliminar importação"
+          busyLabel="A eliminar…"
+          busy={dialog === 'busy'}
+          error={dialog === 'failed' ? messages.errors.unexpected : undefined}
+          onConfirm={close}
+          // The busy sample has nothing running that could end by itself.
+          onCancel={close}
+        >
+          <p>
+            Vão ser eliminados os 42 movimentos do ficheiro «março.csv» na conta «Conta à ordem CGD». Não é
+            possível anular.
+          </p>
+        </ConfirmDialog>
+      )}
+      {dialog === 'form' && (
+        <Dialog
+          title="Criar uma regra?"
+          onClose={close}
+          actions={
+            <>
+              <Button onClick={close}>Não criar regra</Button>
+              <Button variant="primary" onClick={close}>
+                Criar regra
+              </Button>
+            </>
+          }
+        >
+          <TextField
+            label="Aplicar esta categoria a todos os movimentos cuja descrição contém"
+            defaultValue="GINASIO INVENTADO"
+          />
+          <Message kind="info">Esta regra corresponde a 11 outros movimentos existentes.</Message>
+        </Dialog>
+      )}
+    </main>
+  );
+}

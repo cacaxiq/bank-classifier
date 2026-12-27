@@ -1,0 +1,97 @@
+use std::collections::HashMap;
+
+use thiserror::Error;
+
+use super::category::{Category, CategorySummary};
+use super::rule::{Rule, RuleOrigin};
+use super::starting_data::{StartingDataFlaw, StartingDataSource};
+use crate::ports::{Clock, CurrentOwner, IdGenerator, StoreFailure};
+use crate::shared::OwnerId;
+
+/// The categories kept in the store. Every method sees one owner only.
+pub trait CategoryRepository {
+    fn has_any(&self, owner: &OwnerId) -> Result<bool, StoreFailure>;
+    fn insert(&self, category: &Category) -> Result<(), StoreFailure>;
+    /// By name.
+    fn list(&self, owner: &OwnerId) -> Result<Vec<CategorySummary>, StoreFailure>;
+}
+
+/// The rules kept in the store. Every rule carries its owner.
+pub trait RuleRepository {
+    fn insert(&self, rule: &Rule) -> Result<(), StoreFailure>;
+}
+
+/// The categories of the current owner.
+pub struct ListCategories<'a> {
+    pub categories: &'a dyn CategoryRepository,
+    pub current_owner: &'a dyn CurrentOwner,
+}
+
+impl ListCategories<'_> {
+    pub fn run(&self) -> Result<Vec<CategorySummary>, StoreFailure> {
+        self.categories.list(&self.current_owner.current_owner())
+    }
+}
+
+/// Copies the starting data to an owner who has no category at all. Runs in
+/// one unit of work; an owner who has categories is never touched.
+pub struct LoadStartingData<'a> {
+    pub categories: &'a dyn CategoryRepository,
+    pub rules: &'a dyn RuleRepository,
+    pub source: &'a dyn StartingDataSource,
+    pub current_owner: &'a dyn CurrentOwner,
+    pub clock: &'a dyn Clock,
+    pub ids: &'a dyn IdGenerator,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum LoadStartingDataError {
+    #[error(transparent)]
+    Data(#[from] StartingDataFlaw),
+    #[error(transparent)]
+    Store(#[from] StoreFailure),
+}
+
+impl LoadStartingData<'_> {
+    pub fn run(&self) -> Result<(), LoadStartingDataError> {
+        let owner = self.current_owner.current_owner();
+        if self.categories.has_any(&owner)? {
+            return Ok(());
+        }
+        let data = self.source.read()?;
+        data.check()?;
+
+        let mut ids_by_key = HashMap::new();
+        for starting in data.categories {
+            let category = Category {
+                id: self.ids.new_id(),
+                owner: owner.clone(),
+                name: starting.name,
+                kind: starting.kind,
+                fixed_commitment: starting.fixed_commitment,
+            };
+            self.categories.insert(&category)?;
+            ids_by_key.insert(starting.key, category.id);
+        }
+        let created_at = self.clock.now();
+        for (sequence, starting) in (1..).zip(data.rules) {
+            let category_id = ids_by_key.get(&starting.category_key).cloned().ok_or(
+                StartingDataFlaw::CategoryUnknown {
+                    text: starting.text.clone(),
+                    category_key: starting.category_key,
+                },
+            )?;
+            self.rules.insert(&Rule {
+                id: self.ids.new_id(),
+                owner: owner.clone(),
+                text: starting.text,
+                direction: starting.direction,
+                category_id,
+                origin: RuleOrigin::Starting,
+                sequence,
+                created_at,
+            })?;
+        }
+        Ok(())
+    }
+}

@@ -4,9 +4,11 @@
 use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, HOST, ORIGIN};
 use axum::http::{Method, StatusCode};
 use axum_test::{TestRequest, TestResponse, TestServer};
-use bank_classifier::testing::{free_port, start_in, TestApp};
+use bank_classifier::testing::{start_in, TestApp};
 use serde_json::Value;
 use tempfile::TempDir;
+
+use crate::process::data_folder;
 
 /// The application on a temporary folder, reached through the HTTP adapter.
 pub struct Running {
@@ -17,8 +19,8 @@ pub struct Running {
 
 impl Running {
     pub fn start() -> Self {
-        let folder = tempfile::tempdir().unwrap();
-        let app = start_in(folder.path(), free_port());
+        let folder = data_folder();
+        let app = start_in(folder.path());
         let server = TestServer::new(app.router.clone());
         Running {
             app,
@@ -46,9 +48,17 @@ impl Running {
     pub async fn get(&self, path: &str) -> TestResponse {
         self.with_token(Method::GET, path).await
     }
+
+    /// Sends JSON as the interface does.
+    pub async fn post(&self, path: &str, body: &Value) -> TestResponse {
+        self.with_token(Method::POST, path)
+            .add_header(ORIGIN, self.origin())
+            .json(body)
+            .await
+    }
 }
 
-fn assert_problem(response: &TestResponse, status: StatusCode, code: &str) {
+pub fn assert_problem(response: &TestResponse, status: StatusCode, code: &str) {
     assert_eq!(response.status_code(), status);
     assert_eq!(response.header(CONTENT_TYPE), "application/problem+json");
     let body: Value = serde_json::from_str(&response.text()).unwrap();
@@ -247,7 +257,7 @@ async fn sp001_tc5_every_response_carries_the_protection_headers() {
             (
                 "content-security-policy",
                 "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; \
-                 connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
+                 font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'",
             ),
         ];
         for (key, value) in expected {

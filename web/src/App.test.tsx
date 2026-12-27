@@ -11,9 +11,12 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/');
   fetchMock.mockReset();
   // The application accepts exactly one token.
-  fetchMock.mockImplementation(async (_address, options) => {
+  fetchMock.mockImplementation(async (address, options) => {
     const { Authorization } = (options?.headers ?? {}) as Record<string, string>;
-    return new Response(null, { status: Authorization === `Bearer ${TOKEN}` ? 204 : 401 });
+    if (Authorization !== `Bearer ${TOKEN}`) {
+      return new Response(null, { status: 401 });
+    }
+    return address === '/api/session' ? new Response(null, { status: 204 }) : new Response('[]');
   });
   vi.stubGlobal('fetch', fetchMock);
 });
@@ -28,8 +31,7 @@ const heading = (name: string) => screen.findByRole('heading', { level: 1, name 
 test('SP-001/TC-7: opened from the start-up address, shows the home screen', async () => {
   window.history.replaceState(null, '', `/#token=${TOKEN}`);
   render(<App />);
-  await heading(messages.product.name);
-  expect(screen.getByText(messages.home.ready)).toBeDefined();
+  await heading(messages.firstRun.title);
   expect(window.location.hash).toBe('');
   await waitFor(() => expect(document.title).toBe(messages.product.name));
 });
@@ -38,7 +40,7 @@ test('SP-001/TC-7: opened without a token, shows only how to open the applicatio
   render(<App />);
   await heading(messages.openFromStart.title);
   expect(screen.getByText(messages.openFromStart.hint)).toBeDefined();
-  expect(screen.queryByText(messages.home.ready)).toBeNull();
+  expect(screen.queryByRole('textbox')).toBeNull();
 });
 
 test('a token of an earlier start is refused', async () => {
@@ -57,7 +59,7 @@ test('the start-up address opened in the same tab is enough to continue', async 
   render(<App />);
   await heading(messages.openFromStart.title);
   window.location.hash = `token=${TOKEN}`;
-  await heading(messages.product.name);
+  await heading(messages.firstRun.title);
   expect(window.location.hash).toBe('');
 });
 

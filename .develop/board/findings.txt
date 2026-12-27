@@ -7,3 +7,9 @@
 7|closed|security|architect|medium|design|F7 No control for the user's real sample files
 8|closed|security|architect|medium|SP-001|Fixed port lets another account impersonate the product while it is stopped
 9|closed|security|infra|medium|SP-001|Secret scan must also read UTF-16 and statement files
+10|closed|qa|infra|medium|SP-002|A statement with no account number passes the scan when renamed to .txt
+11|open|security|infra|low|SP-002|Nothing forces the secret scan before a commit
+12|open|security|dev-backend|low|SP-002|Account names may hold invisible or direction-changing characters; store file mode is not tightened
+13|open|security|architect|low|SP-002|font-src missing from the architecture and ADR 0007
+14|open|qa|po|medium|SP-002|After the program stops, the page repeats an error that restarting does not solve
+15|open|qa|architect|medium|SP-002|A damaged data file shows a code instead of an explanation
