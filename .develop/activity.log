@@ -89,3 +89,4 @@
 2026-12-27T02:50:42Z|qa|team|SP-003|QA approved: 16/16 criteria, 5 real files match
 2026-12-27T02:50:43Z|qa|architect|medium|Finding 21 (SP-003): Importing the same file twice doubles everything without a warning
 2026-12-27T02:50:43Z|qa|architect|medium|Finding 22 (SP-003): Without a header the first row is lost; a Débito column alone reads as money in
+2026-12-27T02:58:15Z|deploy|user|SP-003|Published: import a CSV statement

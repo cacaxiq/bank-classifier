@@ -1,11 +1,11 @@
 po|done|
-deploy|done|
-infra|idle|
 dev-ux|idle|
 dev-database|idle|
-architect|done|
-dev-backend|done|
-dev-frontend|done|
-reviewer|done|
-security|done|
-qa|done|
+reviewer|idle|
+security|idle|
+qa|idle|
+infra|idle|
+dev-backend|idle|
+dev-frontend|idle|
+deploy|done|
+architect|working|SP-004 and safe import

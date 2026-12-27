@@ -2,7 +2,7 @@
 id: SP-003
 title: Import a CSV statement — preview, column mapping and import
 type: feature
-status: in progress
+status: accepted
 order: 3
 wave: 3
 depends_on: [SP-002]

@@ -1,8 +1,8 @@
 # State
 
 - **Current phase:** implementation
-- **Cycle:** 3
-- **Spec:** SP-003
+- **Cycle:** 4
+- **Spec:** SP-004
 - **Foundation closed:** yes
 - **Updated at:** 2026-12-26
 
@@ -21,6 +21,7 @@
 | Account names are cleaned of invisible characters without a message | nobody typed them on purpose | refuse with a message |
 | When the program stops, the whole page says so and that it can be closed | the address changes at each start, so the page cannot recover | a message beside the step |
 | SP-015 (data safety and clearer start-up errors) comes after SP-004 | the import is what the owner is waiting for; no migration exists before it | do it first |
+| Protect against a card export with reversed signs and the same file imported twice before anything else | neither can be undone yet, and the owner is about to load real statements | only tell the owner to be careful |
 | No catch-all rule for transfers | it would be the oldest rule and block every transfer rule the person creates | categorize 66% of the account instead of 49%, with that cost |
 
 ## Queued requests
