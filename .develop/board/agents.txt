@@ -1,11 +1,11 @@
 po|done|
 dev-ux|idle|
-dev-database|idle|
 infra|idle|
+reviewer|idle|
+security|idle|
+qa|idle|
 deploy|idle|
 architect|done|
-dev-backend|done|
-reviewer|done|
-qa|done|
-security|done|
-dev-frontend|done|
+dev-backend|working|T-052 and T-018 correct and teach
+dev-database|working|T-044 safe updates
+dev-frontend|working|T-046, T-019, T-053 screens

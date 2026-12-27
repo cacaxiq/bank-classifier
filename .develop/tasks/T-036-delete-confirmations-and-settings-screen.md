@@ -19,6 +19,8 @@ As SP-014 Behavior 5: "Eliminar" with its confirmation in "Histórico de importa
 
 Remove "Uma importação não pode ser anulada." from the import screen (Behavior 5).
 
+A list that changed between two pages starts again from the first (Behavior 5).
+
 ## Contracts and boundaries
 
 - Consumes: the four operations of T-035.
@@ -26,11 +28,11 @@ Remove "Uma importação não pode ser anulada." from the import screen (Behavio
 
 ## Acceptance criteria covered
 
-S-008/AC-3, AC-4, AC-5, AC-7, AC-8 (as seen).
+S-008/AC-3, AC-4, AC-5, AC-7, AC-8 (as seen); SP-014/TC-2.
 
 ## Required tests
 
-- UI: dialog content and cancel; disabled button until the word is typed; first-run afterwards — three engines.
+- UI: TC-2; dialog content and cancel; disabled button until the word is typed; first-run afterwards — three engines.
 - Accessibility: axe on "Definições" and each dialog; focus returned; button state announced.
 
 ## Delivery notes

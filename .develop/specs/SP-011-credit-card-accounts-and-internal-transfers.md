@@ -3,15 +3,15 @@ id: SP-011
 title: Credit card accounts and internal transfers without double counting
 type: feature
 status: pending          # pending | in progress | accepted
-order: 12
+order: 8
 wave: 7
-depends_on: [SP-004, SP-007]
+depends_on: [SP-004, SP-006, SP-007]
 story: S-005
 owners: [dev-backend, dev-frontend]
-priority: 2
+priority: 1
 estimate: M
 change:
-version: 4
+version: 5
 external:
 date: 2026-12-26
 ---
@@ -34,9 +34,9 @@ Read [[architecture]] sections 1.1 (Amount: negative is money out in every accou
 
 **1. Accounts.** The account form now has "Tipo de conta": "Conta à ordem" or "Cartão de crédito" (the API has accepted both since SP-002). New screen "Contas" (navigation entry): table Nome, Tipo, N.º de movimentos, whether a mapping is remembered ("Mapeamento guardado": Sim/Não), and "Nova conta". Any number of accounts of each type; names unique. Each account has its own imports and its own remembered mapping (SP-007).
 
-**2. Positive amounts are spending.** With `amount_mode: signed`, the mapping option `positive_is_spending: true` inverts the sign of every amount as it is read, so that a purchase written `45,10` is stored as -4510 (money out) and a payment written `-300,00` is stored as 30000 (money in). It is not offered with debit and credit columns. In the *Colunas* step it is the checkbox "Neste ficheiro, os valores positivos são despesas"; "Como vai ser lido" shows for each row "Saída" or "Entrada" beside the amount, and changes as the checkbox is toggled. The choice is stored with the mapping and shown in the remembered-mapping summary.
+**2. Positive amounts are spending.** With `amount_mode: signed`, the mapping option `positive_is_spending: true` inverts the sign of every amount as it is read, so that a purchase written `45,10` is stored as -4510 (money out) and a payment written `-300,00` is stored as 30000 (money in). It takes the place of today's refusal of any value but `false`. In the *Colunas* step it is the checkbox "Neste ficheiro, os valores positivos são despesas"; "Como vai ser lido" shows for each row "Saída" or "Entrada" beside the amount, and changes as the checkbox is toggled. The choice is stored with the mapping and shown in the remembered-mapping summary.
 
-**2a. The sign is proposed, never applied in silence.** The two real exports of the same bank have opposite signs: in the checking account a purchase is negative, in the card it is positive. So, for an account of type `credit_card` and `amount_mode: signed`, `proposed_mapping.positive_is_spending` is true when more than half of the readable, non-zero amounts of the **whole file** (not of the sample) are positive, and false otherwise. For an account of type `checking` it is always false. In a card file most rows are purchases, so the majority says how purchases are written (more than nine rows in ten in the real export). When the proposal is true the checkbox is already checked, under the sentence "Neste ficheiro a maioria dos valores é positiva: vão ser lidos como despesas. Confirme na pré-visualização." With a remembered mapping the remembered choice is used and nothing is proposed. The interface always shows "Saída" or "Entrada" on the first rows before "Importar", including a row of each sign when the file has both (the preview adds, after the 10 sample rows, the first readable row of a sign that is missing among them). A file sent to the wrong account is caught by SP-004 Behavior 9, which is judged on the amounts **after** this choice of sign: a card file read with the proposal accepted is mostly money out and nothing is asked; in a checking account, or with the checkbox cleared, the confirmation is asked. Its second sentence changes, because card files can now be read: "Num extrato de cartão de crédito, as compras costumam ter valores positivos e seriam contadas como receitas. Se é um extrato de cartão, importe-o numa conta do tipo «Cartão de crédito» com «Neste ficheiro, os valores positivos são despesas» escolhido."
+**2a. The sign is proposed, never applied in silence.** The two real exports of the same bank have opposite signs: in the checking account a purchase is negative, in the card it is positive. So, for an account of type `credit_card` and `amount_mode: signed`, `proposed_mapping.positive_is_spending` is true when more than half of the readable, non-zero amounts of the **whole file** (not of the sample) are positive, and false otherwise. For an account of type `checking` it is always false. In a card file most rows are purchases, so the majority says how purchases are written (more than nine rows in ten in the real export). When the proposal is true the checkbox is already checked, under the sentence "Neste ficheiro a maioria dos valores é positiva: vão ser lidos como despesas. Confirme na pré-visualização." With a remembered mapping the remembered choice is used and nothing is proposed. The interface always shows "Saída" or "Entrada" on the first rows before "Importar", including a row of each sign when the file has both (the preview adds, after the 10 sample rows, the first readable row of a sign that is missing among them). A file sent to the wrong account is caught by SP-004 Behavior 9, which is judged on the amounts **after** this choice of sign: a card file read with the proposal accepted is mostly money out and nothing is asked; in a checking account, or with the checkbox cleared, the confirmation is asked. Its sentence about cards changes, because card files can now be read: "Se for um extrato de cartão de crédito, importe-o numa conta do tipo «Cartão de crédito» com «Neste ficheiro, os valores positivos são despesas» escolhido: sem isso, as compras seriam contadas como receitas." The other sentences stay.
 
 **3. Starting rules.** The starting data of SP-002 holds `PAGAMENTO CARTAO CREDITO`, `PAGAMENTO CARTAO DE CREDITO` and `NO CARTAO DE CREDITO` → "Pagamento do cartão de crédito" (kind internal transfer, direction both), so they catch both sides: the line on the checking account ("VIS PAGAMENTO CARTAO DE CREDITO", money out) and the payment received on the card ("PAGAMENTO CARTAO DE CREDITO", negative in the file, money in once the sign is inverted). A checking-account line "PAGAMENTO CARTAO CREDITO" for `-300,00` arrives in that category.
 
@@ -45,8 +45,9 @@ Read [[architecture]] sections 1.1 (Amount: negative is money out in every accou
 **5. Interface — "Movimentos".**
 - Filter "Conta": "Todas as contas" (default) or one account; it applies to the list and to the summary. The list gains the column "Conta".
 - A row in an internal-transfer category carries the text label "Não contabilizado".
-- The summary gains, apart from income and spending, the block "Transferências internas (não contabilizadas)": number of movements, total of entradas and total of saídas. It is shown only when there are any.
-- The account filter is in the screen address as the account id.
+- The summary gains, apart from income and spending, the block "Transferências internas (não contabilizadas)": number of movements, total of entradas and total of saídas. It is shown only when there are any, and takes the place of the note "N movimentos não contam nos totais…" of SP-004.
+- While there are internal transfers and no account of type "Cartão de crédito" has a movement, the block ends with "As compras com o cartão só aparecem aqui depois de importar o extrato do cartão." As soon as one has, the sentence goes away.
+- The account filter is in the screen address as `account_id`, beside the `category_id` of SP-006; both apply to the list, and the summary follows the account only.
 
 ## Acceptance criteria
 
@@ -63,6 +64,7 @@ Read [[architecture]] sections 1.1 (Amount: negative is money out in every accou
 - **SP-011/TC-1** — Given a synthetic card file with the structure of the real export (positive purchases, one negative payment) and the checking-account file with the same payment booked 13 days later, in the next month, When both are imported with the proposals accepted, Then both payment lines are in "Pagamento do cartão de crédito", and in neither month does the payment count as income or spending.
 - **SP-011/TC-2** — Given a card account, When a file with mostly positive amounts is previewed, Then `positive_is_spending` is proposed true and a purchase is shown as money out; with mostly negative amounts it is proposed false; and for the same files in a checking account it is false.
 - **SP-011/TC-3** — Given a synthetic card file with mostly positive amounts, When it is imported into a card account with the proposal accepted, Then no confirmation is asked; When it is sent to a checking account, or to the card account with the checkbox cleared, without the confirmation, Then the answer is `409 money_in_unconfirmed` and nothing is stored.
+- **SP-011/TC-4** — Given a bill payment in the checking account and no card movements, When "Movimentos" is shown, Then the block says that card purchases appear after importing the card statement; given an imported card file, Then it does not.
 
 S-005/AC-4 and AC-8 speak of a month: they are proved on `GET /reports/summary` with `from` = `to` (available since SP-004) and seen in the monthly report screen when SP-012 lands.
 
@@ -73,20 +75,23 @@ S-005/AC-4 and AC-8 speak of a month: they are proved on `GET /reports/summary` 
 
 ## Tasks
 
-- [[T-028-positive-is-spending-and-counting-once-tests]] — dev-backend
-- [[T-029-account-types-accounts-screen-and-account-filter]] — dev-frontend
+1. At the same time: [[T-028-positive-is-spending-and-counting-once-tests]] — dev-backend · [[T-029-account-types-accounts-screen-and-account-filter]] — dev-frontend
+2. [[T-057-sign-of-a-card-file-on-the-import-screen]] — dev-frontend
+
+No contract task: every operation and field exists. T-029 works in "Contas" and "Movimentos", T-057 in the import screen.
 
 ## Tests
 
 - Unit: sign inversion; sign proposal (majority, tie, zeros, all of one sign); summary with internal transfers and refunds.
 - Business: AC-2 (preview and remembered choice), AC-3, AC-4 (the story's figures exactly: 300,00 + 700,00 + 300,00 → 1 000,00), AC-5, AC-6, AC-8, AC-9 at the API, TC-1, TC-2, TC-3 — all with synthetic files for two accounts.
 - Optional, real files: `real_samples` (SP-003) tells the two kinds of file apart by the presence of the column `Saldo`, imports each into an account of its type with the proposals accepted, and asserts that the sign is proposed true for the card files and false for the others, and that every "Pagamento do cartão de crédito" line of the checking account inside the period of the card file has a line of the opposite amount on the card at most 15 days before it. Counts only, no content.
-- UI: AC-1 (two accounts of each type), AC-2 (checkbox and preview), AC-7 (label and separate block), AC-9 (filter and column) — three engines.
+- UI: AC-1 (two accounts of each type), AC-2 (checkbox and preview), AC-7 (label and separate block), AC-9 (filter and column), TC-4 — three engines.
 - Accessibility: axe on "Contas" and on the changed screens; the label is text, not colour.
 
 ## Depends on
 
 - SP-004: the summary calculations and the list this spec filters and labels.
+- SP-006: the list with its category control and its first filter in the address, which this spec extends.
 - SP-007: the remembered mapping per account, which now also remembers the sign choice.
 
 **Real files (assumption A1) — checked on 2026-12-27.** The user's bank does export the card as CSV, with the same encoding and separator as the checking account, the header on line 11, no balance column and the opposite sign. All the bill payments of both exports fall in "Pagamento do cartão de crédito" with the starting rules, and each one on the checking account within the card's period has its pair on the card. Not seen: the card of another bank, a card file with negative purchases, a refund. Fixtures are synthetic.
@@ -99,3 +104,5 @@ S-005/AC-4 and AC-8 speak of a month: they are proved on `GET /reports/summary` 
 - **Version 3 — 2026-12-27.** What changed: only the place in the sequence, from 11 to 12, because [[SP-015-safe-updates-explained-refusals-and-home-screen]] comes after SP-004. Wave, dependencies and content are the same.
 
 - **Version 4 — 2026-12-27.** What changed: the confirmation of a file that is mostly money in, built by SP-004, is judged after the choice of sign and its text now says how to import a card; TC-3 added. Why: QA finding 1 of cycle 03 ([[0016-a-file-that-is-mostly-money-in-is-confirmed]]). Tasks updated: T-028, T-029. Change record: to be opened by the orchestrator. The spec had not started.
+
+- **Version 5 — 2026-12-27.** What changed: comes right after SP-007 (order 8, was 12) and before the Excel work of SP-005; depends on SP-006 too, whose list it extends. The refusal of the sign option with debit and credit columns moves to SP-005, which creates those columns. The texts follow what SP-004 shows since its version 6; the sentence about card purchases goes away once there is a card file (TC-4). No story criterion changed. Why: the owner has a card export and the screen says that card purchases do not appear; the owner's bank exports CSV. QA finding 6 of cycle 04 (accounts not named) is Behavior 5 and S-005/AC-9, as before. Tasks: T-057 new; T-028, T-029 updated. Change record: to be opened by the orchestrator. The spec had not started.

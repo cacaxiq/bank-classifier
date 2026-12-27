@@ -3,15 +3,15 @@ id: SP-005
 title: Excel files, header row, debit and credit columns, more CSV formats
 type: feature
 status: pending          # pending | in progress | accepted
-order: 6
-wave: 5
-depends_on: [SP-003, SP-004]
+order: 15
+wave: 9
+depends_on: [SP-003, SP-004, SP-007, SP-011]
 story: S-002
 owners: [dev-backend, dev-frontend]
-priority: 2
+priority: 3
 estimate: L
 change:
-version: 5
+version: 6
 external:
 date: 2026-12-26
 ---
@@ -28,7 +28,7 @@ Included: the spreadsheet adapter of `StatementReader` with the measured limits 
 
 Already delivered by SP-003 and reused here: finding the header row and the lines outside the table, the proposed mapping, UTF-16, the decimal convention per file.
 
-Not included: remembering the mapping, duplicates, history (SP-007); positive amounts as spending (SP-011); worksheets other than the first; PDF, OFX and other formats ([[prd]] §5).
+Not included: remembering a mapping, history (SP-007) and positive amounts as spending (SP-011), built before and extended here to the new columns; worksheets other than the first; PDF, OFX and other formats ([[prd]] §5).
 
 Open requirement point 6 is **resolved** (PO, 2026-12-27 — see "Revisions" and [[plan]]): a formula cell gives its stored value, or is empty. This spec is no longer blocked.
 
@@ -56,7 +56,9 @@ Read [[architecture]] sections 5.1, 7.4 (SR-5, SR-7), 9.3 (R6, R7, R19), 10.1 an
 
 **4c. Rows whose columns moved.** Refines SP-003 Behavior 6. The *usual width* of a table is the larger of the number of fields of its header and the most common number of fields of its data rows (the smaller one in a tie). A row with more fields than that, **empty ones included**, is rejected with `amount_unreadable`, before any other check, and its value takes no part in the decimal convention; so is, as today, a row with text beyond the last column of the header. Files in which most rows end with extra separators stay accepted. Not caught, and accepted: a moved row in a file whose rows leave out their empty last cells. A spreadsheet cannot have moved rows; its reader gives each line without the empty cells at its end.
 
-**5. Debit and credit columns.** `amount_mode: debit_credit` with `debit_column` and `credit_column` (different from each other and from the other two; otherwise `mapping_invalid`). A value only in the debit column is money out — its absolute value, negated; a value only in the credit column is money in. A zero counts as empty. Both filled: rejected with `debit_and_credit_both_filled`. Both empty or unreadable: `amount_unreadable`. The mapping is proposed in this mode when the header has a date and a description name, no amount name, and both a debit name (`debito`, `debitos`, `valor a debito`) and a credit name (`credito`, `creditos`, `valor a credito`). In such a header, a mapping in mode `signed` whose amount column is one of those two is refused with `422 debit_credit_columns`: it would read spending as money in and leave out the other half. The confirmation of SP-004 Behavior 9 applies to both modes.
+**5. Debit and credit columns.** `amount_mode: debit_credit` with `debit_column` and `credit_column` (different from each other and from the other two; otherwise `mapping_invalid`). A value only in the debit column is money out — its absolute value, negated; a value only in the credit column is money in. A zero counts as empty. Both filled: rejected with `debit_and_credit_both_filled`. Both empty or unreadable: `amount_unreadable`. The mapping is proposed in this mode when the header has a date and a description name, no amount name, and both a debit name (`debito`, `debitos`, `valor a debito`) and a credit name (`credito`, `creditos`, `valor a credito`). In such a header, a mapping in mode `signed` whose amount column is one of those two is refused with `422 debit_credit_columns`: it would read spending as money in and leave out the other half. The confirmation of SP-004 Behavior 9 applies to both modes. `positive_is_spending: true` with `debit_credit` is `mapping_invalid`, and the interface does not offer that option in this mode.
+
+**5a. Remembered.** A mapping with debit and credit columns, or with a header row chosen by the person, is remembered as any other (SP-007 Behavior 1 to 3): the header is found again by its names, and `layout_changed` is true when "Débito" or "Crédito" is missing. The mapping in words shows "Débito" and "Crédito" in the place of "Montante".
 
 **6. More CSV formats.**
 - Separator: the text is split with `;`, with tab and with `,`, in that order, outside quotes, and the table is looked for in each. The first one whose header has names for all the roles (SP-003 Behavior 4, debit and credit included) is used; when none has, the one whose header line splits into the most fields and gives the same count on most of the next 20 lines, ties in that order.
@@ -83,6 +85,7 @@ Read [[architecture]] sections 5.1, 7.4 (SR-5, SR-7), 9.3 (R6, R7, R19), 10.1 an
 - **SP-005/TC-6** — Given the header `Data (valor);Data (lançamento);Descrição;Montante`, Then the second column is proposed as the date; given `Data;Descrição;Montante (USD);Montante (EUR)`, Then the header is found and no mapping is proposed.
 - **SP-005/TC-7** — Given the header `Data;Descrição;Débito;Crédito`, When "Débito" or "Crédito" is sent as the one amount column, Then the answer is `debit_credit_columns` and nothing is imported.
 - **SP-005/TC-8** — Given a file with known column names in which no date can be read, When it is previewed, Then `readable_row_count` is 0, "Importar" is disabled and the message names the date formats, not the columns.
+- **SP-005/TC-9** — Given an account whose last import used debit and credit columns below a header row she chose, When another file with the same columns is uploaded, with the header on another line, Then no mapping is asked and the signs are right; given a file without the column "Crédito", Then `layout_changed` is true and nothing is imported; given debit and credit columns with `positive_is_spending: true`, Then the answer is `mapping_invalid`.
 
 ## Contracts and data
 
@@ -99,13 +102,14 @@ Read [[architecture]] sections 5.1, 7.4 (SR-5, SR-7), 9.3 (R6, R7, R19), 10.1 an
 ## Tests
 
 - Unit: separator detection; number cell to cents; debit/credit rules; header candidates (at least three non-empty cells, digits masked, an invented account number above the header never present in the answer).
-- Business: AC-1 (`.xlsx` built with rust_xlsxwriter; `.xls` from `tests/fixtures`), AC-2, AC-3, AC-8 (four synthetic files), AC-9 (workbook with a macro part, a formula cell and an external link; the test asserts no outbound connection is attempted and the `=` text arrives as text; formula cells with a stored value in the amount column are imported with that value; a formula cell without one in the date column and another in the amount column give rejected rows with their reasons; the formula text appears in no answer), TC-1 to TC-8.
+- Business: AC-1 (`.xlsx` built with rust_xlsxwriter; `.xls` from `tests/fixtures`), AC-2, AC-3, AC-8 (four synthetic files), AC-9 (workbook with a macro part, a formula cell and an external link; the test asserts no outbound connection is attempted and the `=` text arrives as text; formula cells with a stored value in the amount column are imported with that value; a formula cell without one in the date column and another in the amount column give rejected rows with their reasons; the formula text appears in no answer), TC-1 to TC-9.
 - UI: Excel upload, header-row choice, debit/credit mapping, the messages of TC-4, TC-7 and TC-8, in three engines.
 - Accessibility: axe on the changed step; the new controls by keyboard, with labels.
 
 ## Depends on
 
 - SP-004: the confirmation of a file that is mostly money in, and the import screen as it leaves it.
+- SP-007 and SP-011: the remembered mapping and the choice of sign, which must hold with the new columns.
 - SP-003: the import routes, the CSV reader, row parsing and the import screen this spec extends.
 
 **Depends on real files (assumption A1).** The real exports that arrived on 2026-12-27 are CSV and are read by SP-003; this spec adds nothing they need. **Not seen in any real file:** an `.xls` or `.xlsx` export; whether amounts are number cells or text; whether debits are written as positive or negative; whether dates are date cells or text; whether the first worksheet is the right one; separate debit and credit columns; `,` or tab as separator. All fixtures are **synthetic** (`synthetic-*`), built in code where a library can write the format and hand-made otherwise (document properties removed), modelled on the layout features the stories describe.
@@ -120,3 +124,5 @@ Read [[architecture]] sections 5.1, 7.4 (SR-5, SR-7), 9.3 (R6, R7, R19), 10.1 an
 - **Version 4 — 2026-12-27.** What changed: only the place in the sequence, from 5 to 6, because [[SP-015-safe-updates-explained-refusals-and-home-screen]] comes after SP-004. Wave, dependencies and content are the same.
 
 - **Version 5 — 2026-12-27.** What changed: four readings that gave wrong or lost data are corrected before the new formats are built on them — moved columns with an empty last cell (4c, TC-3), a file without a header (4a, TC-4), a line of account data taken for the header (4a, TC-5), `Data (valor)` and columns per currency (4b, TC-6); a "Débito" or "Crédito" column alone is refused when both exist (5, TC-7); a file with no readable row says why (7, TC-8). A CSV with `,` or tab, refused today with a message that asks for a CSV, is read by Behavior 6. Now depends on SP-004. Why: review suggestions 1 to 4, security C10 and its observation on memory, QA findings 3, 4, 7 and 8 of cycle 03. None happens with the exports of the owner's bank. Design: [[0014-text-encoding-and-table-found-by-content]], "Amendments". Tasks: T-051 new; T-015, T-016, T-017 updated. Change record: to be opened by the orchestrator. The spec had not started.
+
+- **Version 6 — 2026-12-27.** What changed: comes last (order 15, wave 9), after the card and the reports; depends on SP-007 and SP-011, and proves with its own columns what they built (5a, TC-9). Content otherwise the same; no story criterion changed. Why: nothing here is needed by the files of the owner, whose bank exports CSV; the readings it corrects do not happen with them. Tasks updated: T-016, T-017. Change record: to be opened by the orchestrator. The spec had not started.

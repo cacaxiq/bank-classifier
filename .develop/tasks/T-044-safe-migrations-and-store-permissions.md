@@ -21,6 +21,7 @@ SP-015 Behavior 1 and 2, test-first, in `platform/migrations.rs` and `platform/s
 
 - Creates the causes `store_newer_than_program`, `migration_copy_failed`, `store_readable_by_others` and the log field `failure` (a value of the closed set, not text).
 - Adds no migration to the product.
+- In a cycle with SP-006: start after T-052 has finished `platform/logging.rs` and `platform/http.rs`.
 
 ## Acceptance criteria covered
 

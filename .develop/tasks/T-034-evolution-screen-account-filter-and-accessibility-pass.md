@@ -15,7 +15,7 @@ Spec: [[SP-013-evolution-over-time]] · Story: [[S-007-monthly-report-and-evolut
 
 ## What to do
 
-Screen "Evolução" as SP-013 Behavior 2; the control "Conta" on "Relatório" (Behavior 3); and the keyboard and screen-reader pass of both report screens (Behavior 4), fixing whatever it finds.
+Screen "Evolução" as SP-013 Behavior 2, with "Receitas menos despesas" by that name; the control "Conta" on "Relatório" (Behavior 3); and the keyboard and screen-reader pass of both report screens (Behavior 4), fixing whatever it finds.
 
 ## Contracts and boundaries
 

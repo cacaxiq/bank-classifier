@@ -30,3 +30,5 @@ Duplicates are recognised **by count** only (S-002/AC-11): of *m* equal rows in 
 ## Amendments
 
 **2026-12-27.** Built by SP-004 instead of SP-007, because real files that overlap are loaded as soon as SP-004 is accepted. The rule is the same.
+
+**2026-12-27, after the review of cycle 04.** The date is part of what makes two rows equal, so the same file read by its other date column ("Data valor" in place of "Data lançamento") enters again wherever the two dates differ. The rule stays; SP-007, which remembers the column, warns when another one is chosen. *Alternatives:* store both dates and compare either — two equal purchases on near days could then be taken for one, and a movement lost is worse than a warning; refuse another column — the first choice may have been the wrong one.

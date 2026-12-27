@@ -18,26 +18,28 @@ The sequence the team executes, from [[architecture]] (revision 8, variant `rust
 | 2 | 2 | [[SP-002-store-starting-data-shell-and-first-account]] | S-001 | SP-001 | dev-backend, dev-database, dev-ux, dev-frontend, infra | L | S-001/AC-1, 13 technical |
 | 3 | 3 | [[SP-003-import-a-csv-statement]] | S-001 | SP-002 | dev-backend, dev-frontend | L | S-001/AC-2, 3, 7, 8, 9, 11, 12, 13, 14, 7 technical |
 | 4 | 4 | [[SP-004-categorize-on-import-and-totals-by-category]] | S-001 | SP-003 | dev-backend, dev-frontend | L | S-001/AC-4, 5, 6, 10; S-002/AC-6, 7, 11, 12; 9 technical |
-| 4 | 5 | [[SP-015-safe-updates-explained-refusals-and-home-screen]] | — (reports of cycle 02) | SP-003 | dev-database, dev-backend, dev-ux | M | 11 technical |
-| 5 | 6 | [[SP-005-excel-files-header-row-and-more-formats]] | S-002 | SP-003, SP-004 | dev-backend, dev-frontend | L | S-002/AC-1, 2, 3, 8, 9; 8 technical |
-| 5 | 7 | [[SP-006-correct-a-category-and-teach-a-rule]] | S-003 | SP-004 | dev-backend, dev-frontend | M | S-003/AC-1 to 11 |
-| 6 | 8 | [[SP-007-remembered-mapping-duplicates-and-import-history]] | S-002 | SP-004, SP-005 | dev-backend, dev-frontend | M | S-002/AC-4, 5, 10 |
-| 6 | 9 | [[SP-008-manage-categories]] | S-004 | SP-006 | dev-backend, dev-frontend | M | S-004/AC-1 to 6, 11 |
-| 6 | 10 | [[SP-009-group-transactions-by-merchant]] | S-006 | SP-006 | dev-backend, dev-frontend | M | S-006/AC-1 to 7 |
-| 7 | 11 | [[SP-010-manage-rules]] | S-004 | SP-006, SP-008 | dev-backend, dev-frontend | S | S-004/AC-7 to 10 |
-| 7 | 12 | [[SP-011-credit-card-accounts-and-internal-transfers]] | S-005 | SP-004, SP-007 | dev-backend, dev-frontend | M | S-005/AC-1 to 9 |
-| 8 | 13 | [[SP-012-monthly-report]] | S-007 | SP-008, SP-009, SP-011 | dev-backend, dev-ux, dev-frontend | L | S-007/AC-1 to 8 |
-| 9 | 14 | [[SP-013-evolution-over-time]] | S-007 | SP-012 | dev-backend, dev-frontend | M | S-007/AC-9 to 13 |
-| 9 | 15 | [[SP-014-delete-an-import-an-account-or-all-data]] | S-008 | SP-007, SP-011, SP-012 | dev-backend, dev-frontend | M | S-008/AC-1 to 8 |
+| 5 | 5 | [[SP-006-correct-a-category-and-teach-a-rule]] | S-003 | SP-004 | dev-backend, dev-frontend | L | S-003/AC-1 to 11; 5 technical |
+| 5 | 6 | [[SP-015-safe-updates-explained-refusals-and-home-screen]] | — (reports of cycles 02 and 04) | SP-003 | dev-database, dev-backend, dev-ux | M | 12 technical |
+| 6 | 7 | [[SP-007-remembered-mapping-duplicates-and-import-history]] | S-002 | SP-004 | dev-backend, dev-frontend | M | S-002/AC-4, 5, 10; 4 technical |
+| 7 | 8 | [[SP-011-credit-card-accounts-and-internal-transfers]] | S-005 | SP-004, SP-006, SP-007 | dev-backend, dev-frontend | M | S-005/AC-1 to 9; 4 technical |
+| 7 | 9 | [[SP-008-manage-categories]] | S-004 | SP-006 | dev-backend, dev-frontend | M | S-004/AC-1 to 6, 11 |
+| 7 | 10 | [[SP-009-group-transactions-by-merchant]] | S-006 | SP-006 | dev-backend, dev-frontend | M | S-006/AC-1 to 7; 1 technical |
+| 8 | 11 | [[SP-010-manage-rules]] | S-004 | SP-006, SP-008 | dev-backend, dev-frontend | S | S-004/AC-7 to 10; 2 technical |
+| 8 | 12 | [[SP-012-monthly-report]] | S-007 | SP-008, SP-009, SP-011 | dev-backend, dev-ux, dev-frontend | L | S-007/AC-1 to 8; 2 technical |
+| 9 | 13 | [[SP-013-evolution-over-time]] | S-007 | SP-012 | dev-backend, dev-frontend | M | S-007/AC-9 to 13 |
+| 9 | 14 | [[SP-014-delete-an-import-an-account-or-all-data]] | S-008 | SP-007, SP-011, SP-012 | dev-backend, dev-frontend | M | S-008/AC-1 to 8; 2 technical |
+| 9 | 15 | [[SP-005-excel-files-header-row-and-more-formats]] | S-002 | SP-003, SP-004, SP-007, SP-011 | dev-backend, dev-frontend | L | S-002/AC-1, 2, 3, 8, 9; 9 technical |
 
-15 specs, 51 tasks (dev-backend 24, dev-frontend 19, infra 3, dev-ux 3, dev-database 2), 85 story criteria (77 at first; the requirement points added S-002/AC-11, S-003/AC-10, S-003/AC-11 and S-004/AC-11; the real files added S-001/AC-12, AC-13, AC-14 and S-002/AC-12). The request was for roughly 9 to 13 specs; 14, plus SP-015 for the reports of cycle 02, is what keeps every spec small enough to build and accept alone — the two candidates for merging (SP-008 with SP-010, SP-012 with SP-013) would each give a spec of 11 to 13 criteria.
+**Why this order (2026-12-27).** Half of the owner's movements and two thirds of the spending arrive uncategorized, so correcting and teaching (SP-006) comes next; it needs no migration, so SP-015 does not stand before it and is built beside it. Then the card, whose purchases are in no total: SP-011 needs the remembered mapping of SP-007 and nothing of SP-005. The files of the owner's bank are CSV and are already read, so Excel and the other formats come last. SP-008 and SP-010 stand before the report because, until then, a rule made by mistake cannot be changed.
+
+15 specs, 57 tasks (dev-backend 26, dev-frontend 23, infra 3, dev-ux 3, dev-database 2), 85 story criteria (77 at first; the requirement points added S-002/AC-11, S-003/AC-10, S-003/AC-11 and S-004/AC-11; the real files added S-001/AC-12, AC-13, AC-14 and S-002/AC-12). The request was for roughly 9 to 13 specs; 14, plus SP-015 for the reports of cycle 02, is what keeps every spec small enough to build and accept alone — the two candidates for merging (SP-008 with SP-010, SP-012 with SP-013) would each give a spec of 11 to 13 criteria.
 
 ## Stories and their specs
 
 | Story | Specs | A story is accepted when |
 |---|---|---|
 | S-001 Import a CSV statement and see totals by category | SP-002, SP-003, SP-004 | SP-004 is accepted |
-| S-002 Excel import, remembered mapping, duplicates | SP-004, SP-005, SP-007 | SP-007 is accepted |
+| S-002 Excel import, remembered mapping, duplicates | SP-004, SP-007, SP-005 | SP-005 is accepted |
 | S-003 Correct a category and teach a rule | SP-006 | SP-006 is accepted |
 | S-004 Manage categories and rules | SP-008, SP-010 | SP-010 is accepted |
 | S-005 Checking and card without double counting | SP-011 | SP-011 is accepted |
@@ -47,22 +49,30 @@ The sequence the team executes, from [[architecture]] (revision 8, variant `rust
 
 ## Critical path
 
-`SP-001 → SP-002 → SP-003 → SP-004 → SP-005 → SP-007 → SP-011 → SP-012 → SP-013` (nine specs, six of them L). The other chain, `SP-001 → SP-002 → SP-003 → SP-004 → SP-006 → SP-009 → SP-012 → SP-013`, has eight. Anything that delays the import chain (SP-003, SP-004, SP-005, SP-007) delays the report.
+`SP-001 → SP-002 → SP-003 → SP-004 → SP-007 → SP-011 → SP-012 → SP-013` (eight specs, five of them L). As long: `… SP-004 → SP-006 → SP-008 or SP-009 → SP-012 → SP-013`, and SP-006 is before SP-011 too. Anything that delays SP-006, SP-007 or SP-011 delays the report.
 
-**What the owner can do, and when.** **Before SP-004 is accepted, no real statement goes into the lasting data folder:** a file imported twice counts twice, a card file enters as money in, nothing can be undone, and what is already there keeps "Por categorizar". After SP-004: load all the exports of the checking account, which overlap, without mapping them by hand, and see them categorized with totals. The card is refused unless confirmed; it should wait. After SP-006: correct and teach rules. After SP-007: the mapping is remembered. After SP-011: load the card, whose sign is the opposite. After SP-013: every report.
+**What the owner can do, and when.** Since SP-004: load all the exports of the checking account, which overlap, and see them categorized with totals. The card is refused unless confirmed; it should wait. After SP-006: reach what has no category, correct it and teach rules. After SP-007: import without choosing columns. After SP-011: load the card, whose sign is the opposite. After SP-013: every report, which is the point the owner named as finished. After SP-014: undo an import. After SP-005: Excel and the exports of other banks.
 
-Not on the critical path: SP-015 (delays nothing: no spec depends on it today), SP-010 (ends its own branch) and SP-014 (ends in the last wave).
+Not on the critical path: SP-015 (no spec depends on it today), SP-010, SP-014 and SP-005 (each ends its own branch).
 
 ## What may run in parallel
 
-Only if the user turns on `cycle.worktrees`; otherwise in `order`.
+With `cycle.worktrees: false` specs run one at a time, in `order`. Two specs of one wave may share a cycle when they do not touch the same files.
 
-- Wave 4: SP-004 (rules, list, summary) with SP-015 (store, start-up, home screen): expect a small merge in the home screen.
-- Wave 5: SP-005 (file readers, import screen) with SP-006 (categorization, transaction list).
-- Wave 6: SP-007 (import flow), SP-008 (categories screen), SP-009 (groups) — three different contexts. SP-008 and SP-009 both use the rule work of SP-006, not each other. All three add a navigation entry: expect a small merge in the shell.
-- Wave 7: SP-010 (rules screen) with SP-011 (accounts, mapping option, list filter).
-- Wave 9: SP-013 (evolution) with SP-014 (deletion, settings).
-- Waves 1 to 3 and 8 hold one spec each. Inside SP-001, T-002 (back end) and T-003 (front end) can run side by side after T-001; inside SP-002, T-038 (start-up) comes first; then T-039 (scripts and scan), T-040 (harness) and the line T-005 → T-006 can run side by side, T-007 (design system) at any time, and T-008 (screens) closes; inside SP-003, T-041 (contract) beside T-042 (page that outlived the program), then T-009, T-037 and T-011 at the same time, then T-010, then T-043; inside SP-004, T-047 (contract), then T-012, T-013, T-048, T-014 and T-049 at the same time, then T-050; inside SP-005, T-051 beside T-015, then T-016, then T-017; inside SP-015, T-044 beside T-046, then T-045.
+**Cycle 05: SP-006 and SP-015 together.**
+
+| Step | Tasks at the same time | Files |
+|---|---|---|
+| 1 | T-052 contract (dev-backend) · T-046 home screen (dev-ux) | contract, routes, `reporting`, `platform/http.rs` and `logging.rs` · `HomeScreen`, `Azulejo`, `Page` |
+| 2 | T-018 rules (dev-backend) · T-019 list (dev-frontend) · T-053 dialog (dev-frontend) · T-044 migrations (dev-database) | `categorization`, `importing/store.rs` · `TransactionsScreen`, `screens/transactions` · `screens/rules` · `platform/migrations.rs`, `store.rs`, `logging.rs` |
+| 3 | T-054 journey (dev-frontend), after T-018, T-019 and T-053 · T-045 refusals (dev-backend), after T-044 | `e2e`, `TransactionsScreen` · `platform/startup.rs`, `core/shared`, `importing/account.rs`, `row.rs` |
+
+Shared files, each task only in its own block: `messages/pt-PT.ts`, `styles/components.css`, the gallery, [[design-system]], `tests/business/main.rs`. Each agent builds in its own target folder: in cycle 04 a shared one gave two false failures. Each spec keeps its own change record. If SP-015 is sent back, SP-006 is committed without it.
+
+- Wave 6: SP-007 alone. T-055 (contract and history), then T-020 beside T-056, then T-021.
+- Wave 7: SP-011 (accounts, sign, list filter), SP-008 (categories screen), SP-009 (groups). SP-011 comes first; SP-008 and SP-009 work in other files and could share a cycle. All add a navigation entry. Inside SP-011, T-028 beside T-029, then T-057.
+- Wave 8: SP-010 (rules screen) with SP-012 (report).
+- Wave 9: SP-013 (evolution), SP-014 (deletion, settings) and SP-005 (file readers). SP-014 and SP-005 both change a text of the import screen. Inside SP-005, T-051 beside T-015, then T-016, then T-017.
 
 ## Requirement points — resolved
 
@@ -157,7 +167,30 @@ SP-004 (version 5), SP-005 (5), SP-007 (5), SP-011 (4), SP-014 (4), SP-015 (2); 
 | Security C6, C7 | SP-015, as planned |
 | Tests proposed by QA | Double click and leaving: T-050. Killed and interrupted import: SP-015/TC-11, T-045. No header: T-051. Card into a checking account: T-048 |
 
-**Security C5: still open, in no spec (infra).** The guard that runs the project's scan before a commit exists in the team's plugin (its commit `b857dd4`), but the copy that `AGENTS.md` tells every session to run, `.develop/team/scripts/guard-commit.sh`, is the earlier one. Checked on 2026-12-27 with invented data in a throw-away repository: an IBAN and a file with the shape of a statement pass the copy (exit 0) and are refused by `scripts/secret-scan`. It closes when the copy is updated and the same check gives a refusal. Until then, run `sh scripts/secret-scan` by hand before every commit. The other half of C5, proof that a fixture is invented, is first needed by SP-005, which commits `.xls` fixtures: its TC-2 covers the document properties, and the fixtures are invented by the task that adds them.
+**Security C5: closed** by the audit of cycle 04, which saw the guard refuse the invented cases. What it was: the guard that runs the project's scan before a commit exists in the team's plugin (its commit `b857dd4`), but the copy that `AGENTS.md` tells every session to run, `.develop/team/scripts/guard-commit.sh`, is the earlier one. Checked on 2026-12-27 with invented data in a throw-away repository: an IBAN and a file with the shape of a statement pass the copy (exit 0) and are refused by `scripts/secret-scan`. The other half of C5, proof that a fixture is invented, is first needed by SP-005, which commits `.xls` fixtures: its TC-2 covers the document properties, and the fixtures are invented by the task that adds them.
+
+## Reports of cycle 04 — what they changed
+
+SP-006 (version 5), SP-015 (3), SP-007 (6), SP-011 (5), SP-005 (6), SP-012 (3), SP-013 (4), SP-014 (5); SP-008, SP-009 and SP-010 only change place; story S-007 (2); architecture revision 9. This section replaces what the earlier ones say about the order.
+
+| Finding | Where it is closed |
+|---|---|
+| QA 1 "Saldo" read as the bank balance | SP-004 version 6, built. Same name in SP-012, SP-013 and S-007/AC-2 |
+| QA 2 card spending in no total | The sentence: SP-004 version 6, built. The purchases: SP-011, which removes the sentence, TC-4 |
+| QA 3, QA 7, review 2, review 3 | Closed in cycle 04 |
+| QA 4 the uncategorized note without an action | SP-006 Behavior 7, TC-1; T-019 |
+| QA 5 an import that fails after leaving the screen | SP-007 Behavior 5b, TC-4; T-021. Nothing is stored and trying again is safe, so it can wait |
+| QA 6 accounts not named when there are two | SP-011 Behavior 5, S-005/AC-9; T-029. Until then the interface cannot create a second account |
+| QA 8 percentages that add up to 101% | SP-012 Behavior 3; T-032 |
+| Security C11 amounts that overflow the sums | SP-015 Behavior 7, TC-12; T-045: at most 9 digits before the decimals |
+| Review 1 the same file read by another date column | SP-007 Behavior 5a, TC-3; T-021: a warning. [[0012-duplicates-by-count-without-the-row-balance]], "Amendments" |
+| Review 4 a row repeated between pages during another import | SP-014 Behavior 5, TC-2; T-036. Until deletion exists a row is seen twice, never missed, and only with two windows |
+| T-013 the row number outside the read model | [[architecture]] §4.3: with the next migration, not a reason for one |
+| T-014 `category_kind` in the totals | SP-006 Behavior 8, TC-2; T-052 |
+| Security, the list slow with 210 000 movements | **No work now:** ten times the target; 0.14 s at the target. [[architecture]] §7.5, before publication. The three readings of the list per visit become one: SP-006 Behavior 8 |
+| Security C6, C7 | SP-015, as planned, now next |
+| Security C10; cycle 03 review 1, 2, 4 and QA 3, 4, 8 | SP-005 (T-051, T-016), now last. The files of the owner's bank do not have these forms, and a debit column alone is stopped by the confirmation |
+| Tests proposed by QA | Failure after leaving: T-021. Negative total: T-019. Text and dates of the summary: built, and T-052. **Dropped:** four overlapping files and the list summed over its pages in the interface, already proved through the API (S-002/AC-12, SP-004/TC-1) |
 
 ## Before the first spec starts
 

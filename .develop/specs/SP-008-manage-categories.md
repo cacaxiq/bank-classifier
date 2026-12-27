@@ -4,14 +4,14 @@ title: Manage categories
 type: feature
 status: pending          # pending | in progress | accepted
 order: 9
-wave: 6
+wave: 7
 depends_on: [SP-006]
 story: S-004
 owners: [dev-backend, dev-frontend]
 priority: 2
 estimate: M
 change:
-version: 3
+version: 4
 external:
 date: 2026-12-26
 ---
@@ -101,3 +101,5 @@ S-004/AC-4 and AC-11 are checked here on the summary's `fixed_commitments_cents`
 - **Version 2 — 2026-12-27.** What changed: criterion S-004/AC-11 added (change of kind, with a confirmation that states how many transactions count differently) and S-004/AC-1 and AC-5 copied again as clarified — the spec now carries S-004/AC-1 to AC-6 and AC-11; the delete confirmation states what will be moved and deleted, and moved transactions are explicitly not re-evaluated at that moment; the change-of-kind dialog added to the screen; "Por categorizar" stated as the only system category; `GET /rules` moves here from SP-010, because the confirmation lists the rules and SP-010 comes later (a gap in version 1); the "Blocked by open requirement points 2, 3 and 4" note is withdrawn — the PO confirmed the three working assumptions. No schema change. Design: [[architecture]] revision 4 (section 1.3, Category). Tasks updated: T-022, T-023. Record: [[discovery]] "Requirement points resolved (2026-12-27)" and [[prd]] change history, version 2. Change record: to be opened by the orchestrator (type `change-request`). No spec other than SP-001 had started, so nothing built is affected.
 
 - **Version 3 — 2026-12-27.** What changed: only the place in the sequence, from 8 to 9, because [[SP-015-safe-updates-explained-refusals-and-home-screen]] comes after SP-004. Wave, dependencies and content are the same.
+
+- **Version 4 — 2026-12-27.** What changed: only the place in the sequence (order 9, wave 7): the card comes first, and Excel last ([[plan]]). Dependencies and content are the same.

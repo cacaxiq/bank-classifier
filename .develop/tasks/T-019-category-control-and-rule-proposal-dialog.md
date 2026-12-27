@@ -1,35 +1,39 @@
 ---
 id: T-019
-title: Category control and rule proposal dialog
+title: Category control and list of what is uncategorized
 spec: SP-006
 story: S-003
 owner: dev-frontend
 status: pending         # pending | in-progress | in-review | in-qa | done | blocked
-depends_on: [T-018]
+depends_on: [T-052]
 date: 2026-12-26
 ---
 
-# T-019 Category control and rule proposal dialog
+# T-019 Category control and list of what is uncategorized
 
 Spec: [[SP-006-correct-a-category-and-teach-a-rule]] · Story: [[S-003-correct-a-category-and-teach-a-rule]]
 
 ## What to do
 
-In "Movimentos", as SP-006 Behavior 6: the category select per row saving at once and refreshing the summary; the "Definida manualmente" mark; the dialog "Criar uma regra?" with editable text, direction choice, the live **preview block** (how many match, how many take the category, and the older rules that keep the others), both outcomes, validation message and focus handling; and the **held-back message** after creation, in the exact pt-PT sentences of Behavior 6, staying until closed and absent when nothing is held back. Build the dialog, the preview block and the message as reusable components — SP-009 and SP-010 use them too.
+In "Movimentos":
+- the category select of each row, saving at once, busy while saving, back to the earlier category with a message when it fails; the "Definida manualmente" mark (SP-006 Behavior 6). When a change was saved, it hands the answer (`Correction`) to one callback, where T-054 opens the dialog;
+- the link of the note, the filter `category_id` in the address, its line above the table and its empty states (Behavior 7);
+- the kinds and the dates taken from the summary, and the extra readings of the list removed (Behavior 8).
 
 ## Contracts and boundaries
 
-- Consumes: `correctCategory`, `previewRule`, `createRule`, `GET /api/categories`.
+- Consumes: `correctCategory`, `GET /api/categories`, `GET /api/transactions?category_id=`, the summary of T-052.
+- Works in `TransactionsScreen`, `screens/transactions` and `api/client.ts`. The dialog, the preview block and the held-back message are T-053. Built with answers made by the tests.
+- In `messages/pt-PT.ts`: only the block `transactions`.
 
 ## Acceptance criteria covered
 
-S-003/AC-1, AC-2, AC-3, AC-5, AC-6, AC-8, AC-9, AC-10, AC-11 (as seen).
+S-003/AC-1, AC-6 (as seen); SP-006/TC-1, TC-2, TC-3 (the correction), proved on the real program by T-054.
 
 ## Required tests
 
-- Unit: dialog state; preview refresh; validation; message with one, several and no held-back rules, singular and plural.
-- UI: correction, both dialog outcomes, shortened text changing the preview, the held-back message present and absent, the manual mark — three engines.
-- Accessibility: axe with the dialog open and with the message shown; message closed by keyboard; keyboard only; focus in and back; messages announced.
+- Unit: change, failure, mark; the filter with one page, several, a last page that disappears, none; one request for the list on opening; a category line with a negative total.
+- Accessibility: axe in the gallery; every select named by its movement; focus after the filter goes on and off.
 
 ## Delivery notes
 <!-- filled in by the dev: what was done, files, how to run the tests, open items -->

@@ -15,11 +15,11 @@ Spec: [[SP-012-monthly-report]] · Story: [[S-007-monthly-report-and-evolution]]
 
 ## What to do
 
-`ListMonthsWithData`; whatever the monthly summary still lacks for SP-012 Behavior 2; the drill-down filters of `ListTransactions` (`counted_as`, `fixed_commitment`, combined with month, category, group and direction). Property test: for every figure of a generated month the drill-down's `sum_cents` equals it. Report-time measurement with 20 000 transactions. Extend the contract file.
+`ListMonthsWithData`; whatever the monthly summary still lacks for SP-012 Behavior 2; the drill-down filters of `ListTransactions` in every combination the report uses (each exists since SP-004, the group since SP-009). Property test: for every figure of a generated month the drill-down's `sum_cents` equals it. Report-time measurement with 20 000 transactions. Extend the contract file.
 
 ## Contracts and boundaries
 
-- Creates: `GET /api/reports/months`; parameter `counted_as` on `listTransactions`.
+- Creates: `GET /api/reports/months`.
 
 ## Acceptance criteria covered
 

@@ -2,16 +2,16 @@
 id: SP-006
 title: Correct a category and teach a rule
 type: feature
-status: pending          # pending | in progress | accepted
-order: 7
+status: in progress
+order: 5
 wave: 5
 depends_on: [SP-004]
 story: S-003
 owners: [dev-backend, dev-frontend]
-priority: 2
-estimate: M
-change:
-version: 4
+priority: 1
+estimate: L
+change: C-007
+version: 5
 external:
 date: 2026-12-26
 ---
@@ -20,13 +20,13 @@ date: 2026-12-26
 
 ## Goal
 
-Marta changes the category of a transaction in the list, the totals follow at once, and the product offers a rule built from the description; confirmed, the rule recategorizes the other matching transactions that no older rule decides, and applies to future imports. An older rule always wins: when it holds the new rule back, Marta is told so before and after confirming, and what to do about it. A category chosen by hand is never changed by a rule.
+Marta changes the category of a transaction in the list, the totals follow at once, and the product offers a rule built from the description; confirmed, the rule recategorizes the other matching transactions that no older rule decides, and applies to future imports. An older rule always wins: when it holds the new rule back, Marta is told so before and after confirming, and what to do about it. A category chosen by hand is never changed by a rule. From the summary she reaches the movements still without a category, which today are half of them and two thirds of the spending.
 
 ## Scope
 
-Included: `PUT /transactions/{id}/category`, `POST /rules/preview`, `POST /rules`; the re-evaluation policy; the preview breakdown and the held-back message; the category control in "Movimentos", the rule proposal dialog and the "set by hand" mark.
+Included: `PUT /transactions/{id}/category`, `POST /rules/preview`, `POST /rules`; the re-evaluation policy; the preview breakdown and the held-back message; the category control in "Movimentos", the rule proposal dialog and the "set by hand" mark; the list of what is still uncategorized, reached from the summary; the kind of each category line and the dates covered, in the summary itself.
 
-Not included: listing, editing and deleting rules (SP-010); managing categories (SP-008); rules on amount, date or account; splitting a transaction.
+Not included: listing, editing and deleting rules (SP-010); managing categories (SP-008); rules on amount, date or account; splitting a transaction; other filters of the list (SP-011 account, SP-012 the rest).
 
 Open requirement point 1 is **resolved** (user decision, 2026-12-27 — see "Revisions" and [[plan]]): the older rule wins. This spec is no longer blocked.
 
@@ -42,6 +42,8 @@ Read [[architecture]] sections 1.3 (Categorization: rule, rule matching, re-eval
 1. if the description begins with one or two words without digits followed by a word of exactly four digits, drop that beginning (`COMPRA 4821 `, `LEV ATM 0000 `);
 2. split what remains at every sequence of digits and remove punctuation and spaces at both ends of each piece;
 3. the result is the longest piece with at least three letters (the first, when equal); when there is none, the whole description.
+
+A result of more than 100 characters, the limit of a rule, is cut at 100 and trimmed. When the normalized result has fewer than 3 characters it is proposed all the same, `preview` is then all zeros with `held_back` empty, and the dialog asks for a longer text (Behavior 6).
 
 The result is always found, unbroken, in the description, so the rule always matches the transaction it came from. Examples: "COMPRA 4821 GINASIO FITUP PORTO" → "GINASIO FITUP PORTO"; "PAG BXVAL- 0000 VIAVERDE" → "VIAVERDE"; "CAFE CENTRAL" → "CAFE CENTRAL"; "12345" → "12345". It is a proposal: the person edits it before confirming. Checked on real rows whose description repeats with other numbers: the whole description matches all the others of its set for 55% of the rows, the rule text for 100%.
 
@@ -64,7 +66,7 @@ In the ordinary case a held-back transaction was already in the older rule's cat
 **5. Set by hand.** An assignment with source `manual` is never touched by creating, changing or re-applying any rule. This includes the transaction Marta has just corrected when the rule she then confirms is held back by an older rule that matches that transaction: it keeps the category she chose and stays `manual` (S-003/AC-11).
 
 **6. Interface — "Movimentos".**
-- Each row's category is a select listing all categories, grouped under "Despesas", "Receitas", "Transferências internas" and "Por categorizar", with an accessible name that includes the transaction's description. Changing it saves at once; the row shows the new category and the summary is fetched again.
+- Each row's category is a select listing all categories, grouped under "Despesas", "Receitas", "Transferências internas" and "Por categorizar", with an accessible name that includes the transaction's description. Changing it saves at once; the row shows the new category, and the list and the summary are fetched again. While it is saved the select is busy. When it cannot be saved, the row goes back to the category it had and a message of kind *danger* appears above the list; no dialog opens.
 - A row whose source is `manual` shows the text mark "Definida manualmente" (text or an icon with that accessible name — never colour alone).
 - After a successful change the dialog "Criar uma regra?" opens: the sentence "Aplicar esta categoria a todos os movimentos cuja descrição contém:", a text field pre-filled with the proposal and editable, the choice "Aplica-se a" — "Entradas", "Saídas", "Ambas" — pre-set to the transaction's direction, the **preview block**, and the buttons "Criar regra" and "Não criar regra".
 - Preview block, refreshed (preview request, shortly after typing stops) whenever text or direction changes, in a region that announces its changes:
@@ -76,8 +78,18 @@ In the ordinary case a held-back transaction was already in the older rule's cat
   - something held back: "Regra criada. N movimentos foram alterados." followed, for each entry of `held_back`, by "K movimentos que correspondem não foram alterados, porque a regra mais antiga «texto» → Categoria já os decide." and then, once, "Uma regra mais antiga tem sempre prioridade. Para que a nova regra se aplique a esses movimentos, altere ou elimine a regra mais antiga na lista de regras." Until SP-010 delivers the screen "Regras" the last sentence is text only; SP-010 makes "lista de regras" a link to it.
 - With fewer than 3 characters the rule is not created and the field shows "O texto da regra tem de ter pelo menos 3 caracteres."
 - "Não criar regra" (or closing the dialog): nothing else changes — only that one transaction was changed.
-- Focus moves into the dialog when it opens and back to the row's select when it closes.
+- When the rule cannot be created, the dialog stays open with what she typed and a message of kind *danger*.
+- Focus moves into the dialog when it opens and back to the row's select when it closes; when that row is no longer in the list, to the heading of the list.
 - Singular and plural forms ("1 movimento", "2 movimentos") come from the text catalogue; rule texts and category names are always rendered as text.
+
+**7. What is still uncategorized.** The note of the summary "N movimentos ainda não têm categoria. Já contam nos totais." gains the link "Categorizar estes movimentos" ("Categorizar este movimento" for one), to `/movimentos?category_id=<id of the uncategorized category>`.
+- With `category_id` in the address the list is asked with it (the parameter exists since SP-004), starting at its first page; the summary still covers everything. Above the table: "Só a categoria «nome»" and the link "Mostrar todos os movimentos", which removes the parameter. The number beside the heading is that of the filtered list. The focus goes to the heading of the list. It works for the id of any category; an unknown one gives an empty list.
+- A movement that gets another category, by hand or by the rule just created, leaves the filtered list, because the same page is read again. When that page no longer exists, the last one is shown. So nothing is skipped by going on to the next page.
+- Empty, for the uncategorized category: "Todos os movimentos têm categoria."; for another: "Não há movimentos nesta categoria." Both with "Mostrar todos os movimentos".
+
+**8. The summary says what the screen needs.** `GET /reports/summary` gains:
+- `category_kind` in each line of `income_by_category` and `spending_by_category`. The screen takes the kind and the id of the uncategorized line from there, and never compares names;
+- `first_movement_date` and `last_movement_date`: the dates of the oldest and of the newest transaction in the scope of the summary, internal transfers included; both absent when there is none. They take the place of the extra readings of the list that the screen makes today to write "De … a …": a visit asks once for the list, once for the summary and once for the categories.
 
 ## Acceptance criteria
 
@@ -95,23 +107,35 @@ Copied from [[S-003-correct-a-category-and-teach-a-rule]] as revised on 2026-12-
 - **S-003/AC-10** — Given the rule "CONTINENTE" → Supermercado exists and decides 12 transactions that contain "CONTINENTE COMBUSTIVEL", When Marta confirms a new rule "CONTINENTE COMBUSTIVEL" → Transportes e combustível, Then the rule is created, those 12 transactions stay in Supermercado, and a message in pt-PT tells her so: that 12 matching transactions were not changed because the older rule "CONTINENTE" → Supermercado already decides them, that an older rule always wins, and that to make the new rule apply she must change or delete the older rule in the rules list. When no matching transaction is held back by an older rule, no such message is shown. *(Added 2026-12-27.)*
 - **S-003/AC-11** — Given Marta changed by hand the category of a transaction that an older rule matches, When the rule she then confirms is held back by that older rule (AC-10), Then the transaction she corrected keeps the category she chose and stays marked as set by hand. *(Added 2026-12-27.)*
 
+- **SP-006/TC-1** — Given movements in "Por categorizar", When she presses "Categorizar estes movimentos", Then the list shows only those, as many as the note says; When one of them gets a category and a rule that takes two others is confirmed, Then the three leave the list and both numbers go down by three; When she presses "Mostrar todos os movimentos", Then every movement is there. No address holds text of a movement.
+- **SP-006/TC-2** — Given any set of transactions, Then each line of the summary has the kind of its category, also after "Por categorizar" has another name in the store, and the two dates are those of the oldest and the newest transaction in scope; without transactions they are absent. Opening "Movimentos" sends one request for the list.
+- **SP-006/TC-3** — Given an answer that fails, When a category is changed, Then the row shows the category it had, a message says that it was not saved, and no dialog opens; When creating the rule fails, Then the dialog keeps what she typed.
+- **SP-006/TC-4** — Given a description of 300 letters and one that is "12", When each gets a category, Then the first proposal has 100 characters or fewer and matches its own description, and the second is refused by the dialog until the text has 3 characters.
+- **SP-006/TC-5** — Given 20 000 transactions and 200 rules, When a category is corrected and a rule that matches 2 000 of them is created, Then each answer takes under 2 seconds (measured and reported, not a gate).
+
 S-003/AC-6 is proved here for rule creation; SP-010 repeats the proof for changing and deleting a rule as its own technical criterion. The second half of S-003/AC-7 ("created in the opposite order") is proved here with two rules of the person; the first half also holds with a starting rule as the older one.
 
 ## Contracts and data
 
+- `CategoryTotal.category_kind`; `Summary.first_movement_date` and `last_movement_date`.
 - Adds `correctCategory`, `previewRule`, `createRule` and the schemas `Correction`, `RulePreview`, `HeldBack`, `RuleInput`, `Rule` (with `sequence` and `decided_count`), `RuleOutcome` (with `held_back`), `RuleDirection`; error code `rule_text_too_short`.
 - Writes `category_assignments` (source `manual`, `rule`) and `rules` (origin `own`, `sequence` = highest of the owner + 1). The column `rules.sequence` exists since migration 0001 (SP-002); no migration here.
 
 ## Tasks
 
-- [[T-018-correct-category-rule-preview-and-rule-creation]] — dev-backend
-- [[T-019-category-control-and-rule-proposal-dialog]] — dev-frontend
+1. [[T-052-contract-of-corrections-and-rules]] — dev-backend
+2. At the same time: [[T-018-correct-category-rule-preview-and-rule-creation]] — dev-backend · [[T-019-category-control-and-rule-proposal-dialog]] — dev-frontend · [[T-053-rule-proposal-dialog-and-held-back-message]] — dev-frontend
+3. [[T-054-correction-and-rule-journey-end-to-end]] — dev-frontend
+
+After T-052 the three tasks touch different files: `categorization` and its port in `importing/store.rs`; `TransactionsScreen` and `screens/transactions`; `screens/rules`. In `messages/pt-PT.ts`, the styles, the gallery and [[design-system]] each writes only its own block.
+
+**Same cycle as [[SP-015-safe-updates-explained-refusals-and-home-screen]]**, which works in `platform`, in `core/importing` and in the home screen. Only `platform/logging.rs` and `platform/http.rs` could meet: T-052 finishes its lines there before T-044 starts.
 
 ## Tests
 
 - Unit: precedence in the re-evaluation policy — manual untouched; an older matching rule keeps its transaction whatever the text lengths; the same two rules in the opposite order give the opposite result; preview breakdown (`match_count` = `applies_count` + held back; grouping by the oldest matching rule; ordered oldest first); sequence of a new rule; rule text (the examples of Behavior 1a; property: always contained in the normalized description) and direction.
-- Business: one per criterion AC-1 to AC-11 through the API, with synthetic descriptions. AC-4 and AC-7 by importing a synthetic file after creating the rules, AC-7 in both creation orders and also for a transaction that already exists. AC-2: the preview for "CONTINENTE COMBUSTIVEL" with the older rule "CONTINENTE" present returns the older rule's text, category and count. AC-10: 12 synthetic transactions stay in the older rule's category, `changed_count` does not include them, `held_back` names the older rule with 12; and a second case with nothing held back returns an empty `held_back`. AC-11: the corrected transaction stays `manual` in the chosen category after the held-back rule is created.
-- UI: the correction, the dialog in both outcomes, the preview block updating as the text is shortened (with and without an older rule), the persistent held-back message with its exact pt-PT sentences and its absence when nothing is held back, the validation message, the manual mark — three engines.
+- Business: one per criterion AC-1 to AC-11 through the API, with synthetic descriptions. AC-4 and AC-7 by importing a synthetic file after creating the rules, AC-7 in both creation orders and also for a transaction that already exists. AC-2: the preview for "CONTINENTE COMBUSTIVEL" with the older rule "CONTINENTE" present returns the older rule's text, category and count. AC-10: 12 synthetic transactions stay in the older rule's category, `changed_count` does not include them, `held_back` names the older rule with 12; and a second case with nothing held back returns an empty `held_back`. TC-1 (the filter and its count), TC-2, TC-4, TC-5. AC-11: the corrected transaction stays `manual` in the chosen category after the held-back rule is created.
+- UI: the correction, the dialog in both outcomes, the preview block updating as the text is shortened (with and without an older rule), the persistent held-back message with its exact pt-PT sentences and its absence when nothing is held back, the validation message, the manual mark, TC-1, TC-3 — three engines.
 - Accessibility: axe on the list with the dialog open and with the held-back message shown; dialog operated by keyboard; focus handling; preview changes and messages announced; the message can be closed by keyboard.
 
 ## Depends on
@@ -126,3 +150,5 @@ S-003/AC-6 is proved here for rule creation; SP-010 repeats the proof for changi
 - **Version 3 — 2026-12-27.** What changed: the proposed rule text is the part of the description that names the place, without card or reference numbers (Behavior 1a), instead of the whole description. S-003/AC-2 is met as written ("pre-filled from the transaction's description"); no criterion changed. Why: in real exports almost every purchase carries a number, and accepting the proposal as it came would create a rule that never applies again. Task updated: T-018. Record: [[bank-export-formats]] and [[prd]] change history, version 3. Change record: to be opened by the orchestrator (type `change-request`). The spec had not started, so nothing built is affected.
 
 - **Version 4 — 2026-12-27.** What changed: only the place in the sequence, from 6 to 7, because [[SP-015-safe-updates-explained-refusals-and-home-screen]] comes after SP-004. Wave, dependencies and content are the same.
+
+- **Version 5 — 2026-12-27.** What changed: comes right after SP-004 (order 5, was 7), in the same cycle as SP-015; it needs no migration, so it does not depend on it. Added: the way from the note of the summary to what is uncategorized (Behavior 7, TC-1); the kind of each line and the dates covered in the summary (Behavior 8, TC-2); what happens when saving fails (TC-3); the limits of the proposed text (1a, TC-4); a measure (TC-5). No story criterion changed. Contract first, then three tasks side by side; estimate from M to L. Why: with the owner's files 51% of the movements and 67% of the spending arrive uncategorized; QA finding 4 and the observation of security on repeated readings of the list, cycle 04; the note of T-014 on `category_kind`. Tasks: T-052, T-053, T-054 new; T-018, T-019 updated. Change record: to be opened by the orchestrator. The spec had not started.

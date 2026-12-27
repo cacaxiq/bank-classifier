@@ -15,7 +15,7 @@ Spec: [[SP-011-credit-card-accounts-and-internal-transfers]] · Story: [[S-005-c
 
 ## What to do
 
-- `positive_is_spending` in preview and import: sign inverted when reading, refused with debit/credit columns, stored with the mapping (SP-011 Behavior 2).
+- `positive_is_spending` in preview and import: sign inverted when reading, stored with the mapping (SP-011 Behavior 2).
 - The sign proposal for card accounts from the whole file, and the extra sample row of a missing sign (Behavior 2a). The check of SP-004 Behavior 9 is made on the amounts after the choice of sign.
 - Business tests proving Behavior 3 and 4 with the story's figures; fix the summary or list only if a test shows a gap against [[architecture]] §5.2.
 

@@ -20,16 +20,17 @@ Look and components: [[design-system]]. Journeys: [[prd]] section 3. This file d
 | 4 | Above the button: a message of kind *danger* with the generic failure | Tries again | 2 |
 | 5 | Heading "Contas" and the table with her account: Nome, Tipo, Movimentos | — | From SP-003, "Importar ficheiro" is the main action, in the heading. From SP-015, while there are no movements, it is in the block under the table instead: "Ainda não há movimentos." "Importe o extrato que descarregou do seu banco para ver para onde vai o dinheiro." |
 
-**Rules.** No navigation while no screen has an entry: only the name of the product above the content. Validate on submit; an error disappears at the next submit that no longer has it, not while typing. On an error of the field the focus goes to the field. After creating, the focus goes to the main region, as in every change of screen. Nothing is kept by the browser: a reload during step 1 empties the field, which is acceptable for one field.
+**Rules.** The navigation shows the screens that exist, also in the first run ("Movimentos" and "Importar" since SP-004). Validate on submit; an error disappears at the next submit that no longer has it, not while typing. On an error of the field the focus goes to the field. After creating, the focus goes to the main region, as in every change of screen. Nothing is kept by the browser: a reload during step 1 empties the field, which is acceptable for one field.
 
 ### Keyboard order
 
 1. "Saltar para o conteúdo" (visible only with focus)
 2. "Classificador Bancário" (link to the start)
-3. "Nome da conta"
-4. "Criar conta"
+3. The entries of the navigation: "Movimentos", "Importar"; below 1024 px, the button "Menu" in their place
+4. "Nome da conta"
+5. "Criar conta"
 
-The type is text, so it has no stop. Enter in the field sends the form. After an error: back to 3, which is read as "Nome da conta, inválido, por exemplo…, Indique um nome para a conta." Proven on the gallery composition by `web/gallery/gallery.spec.ts`; T-008 repeats it on the real screen.
+The type is text, so it has no stop. Enter in the field sends the form. After an error: back to 4, which is read as "Nome da conta, inválido, por exemplo…, Indique um nome para a conta." Proven on the gallery composition by `web/gallery/gallery.spec.ts`; T-008 repeats it on the real screen.
 
 ### Copy
 
@@ -84,9 +85,30 @@ SP-003 Behavior 9. One screen, heading "Importar", three numbered steps one unde
 
 The other sentences and the messages by code are in the spec.
 
+**From SP-007.** With a remembered mapping, step 2 is "A usar o mapeamento guardado para esta conta", with the mapping in words and "Mapear de novo". Another date column than the last time: a message *warning* under the select, which does not stop her. An import that fails after she left: a message *danger* above whatever screen is shown, until she closes it.
+
 ## Movimentos
 
-SP-004 Behavior 5, at `/movimentos`; `/` shows it once an account has a movement. In this order: heading "Movimentos" with "Importar ficheiro" as its action; `Panel` "Resumo" with `Figures` (*Receitas menos despesas* featured, "Total de receitas", "Total de despesas") and the two tables "Despesas por categoria" and "Receitas por categoria", side by side when there is room; `Panel` "Movimentos" with "N movimentos", the table, "Anterior" and "Seguinte". The category is text until SP-006. After a change of page the focus goes to the heading of the list. With no movement: only the empty state. No filters in this spec.
+SP-004 Behavior 5, at `/movimentos`; `/` shows it once an account has a movement. In this order: heading "Movimentos" with "Importar ficheiro" as its action; `Panel` "Resumo" with `Figures` (*Receitas menos despesas* featured, "Total de receitas", "Total de despesas") and the two tables "Despesas por categoria" and "Receitas por categoria", side by side when there is room; `Panel` "Movimentos" with "N movimentos", the table, "Anterior" and "Seguinte". After a change of page the focus goes to the heading of the list. With no movement: only the empty state.
+
+**From SP-006.**
+- The category of a row is a select. A small mark under it says "Definida manualmente" when she chose it. A change that is not saved: the earlier category comes back and a message *danger* appears above the list, "Não foi possível guardar a categoria. Tente de novo."
+- The note about what has no category ends in a link, "Categorizar estes movimentos". The list then shows only those, under the line "Só a categoria «Por categorizar»" with "Mostrar todos os movimentos"; the summary does not change. The last one done: "Todos os movimentos têm categoria."
+
+**From SP-011.** The select "Conta" above the summary, the column "Conta", the label "Não contabilizado", and the block "Transferências internas (não contabilizadas)" in place of the note about them.
+
+## Rule proposal
+
+SP-006 Behavior 6. After a change of category that was saved, the dialog "Criar uma regra?".
+
+| Step | Marta sees | She does | Then |
+|---|---|---|---|
+| 1 | The text of the place, ready to edit; "Aplica-se a" already chosen; how many movements match, how many change, and which older rules keep the others | Shortens the text, or not; the numbers follow | 2 or 3 |
+| 2 | — | "Criar regra" | The dialog closes; "Regra criada. N movimentos foram alterados.", and what an older rule kept, until she closes it |
+| 3 | — | "Não criar regra", or Escape | Only that movement has changed |
+| 4 | In the dialog, *danger*: "Não foi possível criar a regra. Tente de novo." What she typed is there | Tries again | 2 or 3 |
+
+The focus starts in the text and goes back to the row, or to the heading of the list when the row is no longer there.
 
 ## The pattern of every later screen
 

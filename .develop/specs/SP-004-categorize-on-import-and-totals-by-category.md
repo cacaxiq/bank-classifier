@@ -2,7 +2,7 @@
 id: SP-004
 title: Categorize on import and show transactions with totals by category
 type: feature
-status: in progress
+status: accepted
 order: 4
 wave: 4
 depends_on: [SP-003]

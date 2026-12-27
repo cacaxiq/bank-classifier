@@ -3,7 +3,7 @@ id: SP-012
 title: Monthly report
 type: feature
 status: pending          # pending | in progress | accepted
-order: 13
+order: 12
 wave: 8
 depends_on: [SP-008, SP-009, SP-011]
 story: S-007
@@ -11,7 +11,7 @@ owners: [dev-backend, dev-ux, dev-frontend]
 priority: 2
 estimate: L
 change:
-version: 2
+version: 3
 external:
 date: 2026-12-26
 ---
@@ -38,21 +38,22 @@ Read [[architecture]] sections 3.2 (`Summary`, `CategoryTotal`, `listMonthsWithD
 
 **3. Screen "Relatório"** (navigation entry; address carries the month as `YYYY-MM`).
 - Month: opens on the most recent month with data. "Mês anterior" and "Mês seguinte" move between months **that have data** (disabled at the ends), and a select lists all of them by name ("março de 2026"). No data at all: "Ainda não há movimentos. Importe um ficheiro de extrato."
-- Headline figures: "Receitas 1 500,00 €", "Despesas 1 000,00 €", "Saldo 500,00 €"; a negative balance is written with a minus sign ("Saldo -200,00 €") and never signalled by colour alone.
-- "Despesas por categoria": a horizontal bar chart and, beside or below it, a table with the same figures — Categoria, Total, Percentagem (one decimal, `45,5 %`) — largest first. Only categories with transactions in the month. Percentages are the basis points of the API, so they add up to 100 %.
+- Headline figures: "Receitas 1 500,00 €", "Despesas 1 000,00 €", "Receitas menos despesas 500,00 €"; a negative one is written with a minus sign ("Receitas menos despesas -200,00 €") and never signalled by colour alone.
+- "Despesas por categoria": a horizontal bar chart and, beside or below it, a table with the same figures — Categoria, Total, Percentagem (one decimal, `45,5 %`) — largest first. Only categories with transactions in the month. The percentages shown add up to exactly 100 %: they are rounded from the basis points by largest remainder, in one function of the interface, which "Movimentos" uses too for its whole percentages.
 - "Receitas por categoria": the same for income.
 - "Compromissos fixos": "Compromissos fixos X €", "Outras despesas Y €", "Compromissos fixos em percentagem das receitas Z %" ("—" when the month has no income), and the list of fixed-commitment categories with their totals.
 - "Onde gastou mais": the 10 groups with the highest spending in the month — Grupo, N.º de movimentos, Total.
 - "Por categorizar": when the month has uncategorized transactions, "N movimentos por categorizar, no total de X € de saídas e Y € de entradas." with the link "Ver estes movimentos".
-- Every figure is a link to "Movimentos" filtered to the transactions behind it, for that month: a category line → `category_id`; Receitas → `counted_as=income`; Despesas → `counted_as=spending`; Saldo → `counted_as=counted`; Compromissos fixos → `fixed_commitment=true`; Outras despesas → `counted_as=spending` with `fixed_commitment=false`; a group → `group_id` with `direction=out`; Por categorizar → the system category's id. Addresses carry only ids, months and enumerated values.
-- "Movimentos" shows the active filters as text ("março de 2026 · Supermercado"), a way to clear them, and "Total destes movimentos" from the API's `sum_cents` — written in the sense of the figure it came from (spending as a positive amount) — which equals the figure to the cent.
+- Every figure is a link to "Movimentos" filtered to the transactions behind it, for that month: a category line → `category_id`; Receitas → `counted_as=income`; Despesas → `counted_as=spending`; Receitas menos despesas → `counted_as=counted`; Compromissos fixos → `fixed_commitment=true`; Outras despesas → `counted_as=spending` with `fixed_commitment=false`; a group → `group_id` with `direction=out`; Por categorizar → the system category's id. Addresses carry only ids, months and enumerated values.
+- The figure is never called "Saldo": that word is the balance of the bank, in the person's own file.
+- "Movimentos" already filters by `category_id` and `account_id` in the address (SP-006, SP-011); it gains the other filters and shows the active ones as text ("março de 2026 · Supermercado"), a way to clear them, and "Total destes movimentos" from the API's `sum_cents` — written in the sense of the figure it came from (spending as a positive amount) — which equals the figure to the cent.
 
 **4. Charts** (designed by dev-ux, drawn as SVG from the same data as the table; no chart library). Each chart has a text alternative naming what it shows and is followed by its table; bars are labelled with category and value in text; categories are never told apart by colour alone; contrast meets AA.
 
 ## Acceptance criteria
 
 - **S-007/AC-1** — Given transactions imported for several months, When Marta opens the report, Then the most recent month with data is shown and she can move to any other month that has data.
-- **S-007/AC-2** — Given March has income of 1 500,00 € and spending of 1 000,00 € (internal transfers aside), When the March report is shown, Then it displays "Receitas 1 500,00 €", "Despesas 1 000,00 €" and "Saldo 500,00 €"; with spending above income, the balance is shown as negative.
+- **S-007/AC-2** — Given March has income of 1 500,00 € and spending of 1 000,00 € (internal transfers aside), When the March report is shown, Then it displays "Receitas 1 500,00 €", "Despesas 1 000,00 €" and "Receitas menos despesas 500,00 €"; with spending above income, that figure is shown as negative. *(Revised 2026-12-27.)*
 - **S-007/AC-3** — Given the month's report, When Marta looks at spending, Then she sees every spending category that has transactions with its total and its share of the month's spending, ordered from largest to smallest, as a chart and as a table with the same figures; the shares add up to 100%.
 - **S-007/AC-4** — Given the month's report, When Marta looks at income, Then she sees the same breakdown for income categories.
 - **S-007/AC-5** — Given categories marked as fixed commitment, When the month's report is shown, Then it displays the total of fixed commitments, the total of other spending, and the fixed commitments as a percentage of the month's income, with the fixed-commitment categories listed.
@@ -75,7 +76,7 @@ Read [[architecture]] sections 3.2 (`Summary`, `CategoryTotal`, `listMonthsWithD
 
 ## Tests
 
-- Unit: percentage formatting from basis points; month names; chart geometry from data.
+- Unit: percentages from basis points, adding up to 100 with one decimal and with none; month names; chart geometry from data.
 - Business: AC-2 and AC-5 with the story's figures; AC-3/AC-4 shares; AC-6 against the groups endpoint; AC-8 as a property — for every figure of a generated month, the `sum_cents` of its drill-down equals it; TC-2.
 - UI: AC-1 (navigation between months with data), AC-2 to AC-8 on synthetic data spanning three months — three engines.
 - Accessibility: TC-1.
@@ -90,3 +91,5 @@ Read [[architecture]] sections 3.2 (`Summary`, `CategoryTotal`, `listMonthsWithD
 <!-- append-only: version, date, what changed, why, change record -->
 
 - **Version 2 — 2026-12-27.** What changed: only the place in the sequence, from 12 to 13, because [[SP-015-safe-updates-explained-refusals-and-home-screen]] comes after SP-004. Wave, dependencies and content are the same.
+
+- **Version 3 — 2026-12-27.** What changed: "Saldo" becomes "Receitas menos despesas", the name the figure has in "Movimentos" since SP-004; S-007/AC-2 copied again as revised. The percentages shown add up to 100 here and in "Movimentos" (QA finding 8 of cycle 04). Order 12, wave the same. Why: QA finding 1 of cycle 04: the word is taken for the bank balance. The code keeps `balance_cents`. Tasks updated: T-030, T-032. Change record: to be opened by the orchestrator. The spec had not started.

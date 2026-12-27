@@ -2,16 +2,16 @@
 id: SP-015
 title: Safe updates of the store, explained refusals and a finished home screen
 type: feature
-status: pending          # pending | in progress | accepted
-order: 5
-wave: 4
+status: in progress
+order: 6
+wave: 5
 depends_on: [SP-003]
 story:
 owners: [dev-database, dev-backend, dev-ux]
 priority: 2
 estimate: M
-change:
-version: 2
+change: C-008
+version: 3
 external:
 date: 2026-12-27
 ---
@@ -20,11 +20,11 @@ date: 2026-12-27
 
 ## Goal
 
-An update of the product can never lose or half-change the person's data; when the product does not start, the terminal tells her why and what to do; account names can be told apart; and the screen after the first account looks like the rest of the product. All of it comes from the reports of cycle 02.
+An update of the product can never lose or half-change the person's data; when the product does not start, the terminal tells her why and what to do; account names can be told apart; and the screen after the first account looks like the rest of the product. All of it comes from the reports of cycles 02 and 04.
 
 ## Scope
 
-Included: the migrations runner (one transaction, foreign keys, copy, newer store, causes in the log); owner-only permissions at every opening; the terminal text of every refused start; cleaning of account names; the home screen while there are no movements; the strip of tiles between 640 and 831 px.
+Included: the migrations runner (one transaction, foreign keys, copy, newer store, causes in the log); owner-only permissions at every opening; the terminal text of every refused start; cleaning of account names; the home screen while there are no movements; the strip of tiles between 640 and 831 px; a lower limit for the size of an amount.
 
 Not included: any migration of the product (the tests bring their own); automatic repair or restore of a damaged store; names of categories (SP-008); a screen for choosing among copies.
 
@@ -65,9 +65,11 @@ Read [[architecture]] sections 4.2, 5 (Errors, Observability), 7.2 to 7.4 and AD
 
 What is left follows the rules that exist: empty after `normalize` is `422 validation_failed`, which the interface already shows as "Indique um nome para a conta."; 1 to 80 characters; unique by normalized text. So U+200B alone is refused and "cartão millennium" followed by U+200B is taken. The answer and the store hold the cleaned name. Names stored before this spec stay as they are; SP-003 already isolates their direction on the screen. An emoji joined by U+200D is split into its parts, which is accepted.
 
-**5. Home screen without movements.** While no account has a movement, the screen "Contas" shows, under the table of accounts, the `EmptyState` of the design system with its tiles: "Ainda não há movimentos." and "Importe o extrato que descarregou do seu banco para ver para onde vai o dinheiro.", with "Importar ficheiro" as its action. The same action leaves the heading in this state, so that there is one main action. Once an account has a movement the block goes away: the screen "Contas" has the action in its heading again (SP-003), or the home screen is "Movimentos", when SP-004 is already built. Nothing else is added: no figure and no chart.
+**5. Home screen without movements.** While no account has a movement, the screen "Contas" shows, under the table of accounts, the `EmptyState` of the design system with its tiles: "Ainda não há movimentos." and "Importe o extrato que descarregou do seu banco para ver para onde vai o dinheiro.", with "Importar ficheiro" as its action. The same action leaves the heading in this state, so that there is one main action. Once an account has a movement the start is "Movimentos" (SP-004), so the block is not seen again. Nothing else is added: no figure and no chart.
 
 **6. The strip of tiles of `Welcome`**, from 640 to 831 px wide: tiles at most 56 px wide, whole in height and never cut in half; and a visible edge between the strip and the white panel in both themes, so that no white tile melts into it. Below 640 and from 832 px on nothing changes. The composition stays fixed and decorative.
+
+**7. Size of an amount.** An amount has at most **9** digits before the decimals, thousands separators not counted; with more, the row is left out with `amount_unreadable`. It replaces the 12 of SP-003 Behavior 6. With 12, two crafted files overflow the 64-bit sums and every reading of the list and of the summary fails, with no way to undo it (security C11). With 9, more than 90 million rows would be needed. Amounts already stored stay as they are.
 
 ## Acceptance criteria
 
@@ -82,6 +84,7 @@ What is left follows the rules that exist: empty after `normalize` is `422 valid
 - **SP-015/TC-9** — Given accounts without movements, When the home screen opens, Then it says that there are none and offers "Importar ficheiro" once; given an import, Then the block is no longer shown on the home screen.
 - **SP-015/TC-10** — Given widths of 640, 768 and 831 px in both themes, When the first run is shown, Then the tiles follow Behavior 6, and at 639 and 832 px the screen is as before.
 - **SP-015/TC-11** — Given an import of 49 000 rows running in the real process, When the process is killed, Then after the next start nothing of that import is stored and the store passes `PRAGMA integrity_check`; When it is interrupted with Ctrl-C instead, Then it ends with code 0 and the import is there whole or not at all.
+- **SP-015/TC-12** — Given a file with `-999.999.999,99`, `-1000000000,00` and `-1.000.000.000,00`, When it is imported, Then the first is stored and the others are left out with `amount_unreadable`; given two files of 49 990 rows of `-999.999.999,99`, imported into two accounts, Then the list and the summary answer with the exact sum.
 
 ## Contracts and data
 
@@ -93,10 +96,12 @@ What is left follows the rules that exist: empty after `normalize` is `422 valid
 1. [[T-044-safe-migrations-and-store-permissions]] — dev-database · beside it, [[T-046-home-screen-and-strip-of-tiles]] — dev-ux
 2. [[T-045-explained-refusals-and-clean-names]] — dev-backend
 
+In the same cycle as [[SP-006-correct-a-category-and-teach-a-rule]]: T-046 can start with T-052; T-044 starts after T-052, because both add lines to `platform/logging.rs`. If this spec is sent back, SP-006 does not wait: the files are separate and it is committed alone.
+
 ## Tests
 
 - Unit: runner (TC-1 to TC-5) with migrations of the test; `clean_name`; every cause has a text.
-- Business: TC-4, TC-6, TC-7 (real process in a pseudo-terminal and with captured output), TC-8, TC-11 (the test waits until the store is being written, not for a fixed time).
+- Business: TC-4, TC-6, TC-7 (real process in a pseudo-terminal and with captured output), TC-8, TC-12, TC-11 (the test waits until the store is being written, not for a fixed time).
 - UI: TC-9; TC-10, by measuring the tiles; accessibility of the home screen in both states.
 
 ## Depends on
@@ -109,3 +114,5 @@ What is left follows the rules that exist: empty after `normalize` is `422 valid
 - **Version 1 — 2026-12-27.** New, from cycle 02: QA findings 2, 3, 4 (the look) and 5; security C6 and C7; review suggestions 1 to 5. Kept apart from SP-003 so that the import does not wait for it. Change record: to be opened by the orchestrator (type `change-request`).
 
 - **Version 2 — 2026-12-27.** What changed: TC-11 added, a test for behavior that exists and that QA proved by hand in cycle 03. Task updated: T-045. Change record: to be opened by the orchestrator. The spec had not started.
+
+- **Version 3 — 2026-12-27.** What changed: built in the same cycle as SP-006, after it in the order (6, wave 5); Behavior 7 and TC-12 added, the lower limit of an amount (security C11, cycle 04); Behavior 5 no longer describes the case without SP-004, which is built. Not split: SP-006 needs nothing of it, and everything in it is small. Tasks updated: T-044, T-045. Change record: to be opened by the orchestrator. The spec had not started.

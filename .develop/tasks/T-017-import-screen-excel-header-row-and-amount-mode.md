@@ -15,7 +15,7 @@ Spec: [[SP-005-excel-files-header-row-and-more-formats]] · Story: [[S-002-excel
 
 ## What to do
 
-Changes to "Importar" as SP-005 Behavior 7: accepted file types and label; "O cabeçalho não está certo?" with the list of candidate rows and the control "Linha de cabeçalho"; the choice between one amount column and debit/credit columns; the new rejection reason and the updated file-error message; the messages of `header_missing`, `debit_credit_columns` and of a file with no readable row.
+Changes to "Importar" as SP-005 Behavior 7: accepted file types and label; "O cabeçalho não está certo?" with the list of candidate rows and the control "Linha de cabeçalho"; the choice between one amount column and debit/credit columns; the new rejection reason and the updated file-error message; the messages of `header_missing`, `debit_credit_columns` and of a file with no readable row; "Débito" and "Crédito" in the mapping in words, and the sign option hidden with them (Behavior 5a).
 
 ## Contracts and boundaries
 

@@ -15,7 +15,7 @@ Spec: [[SP-012-monthly-report]] · Story: [[S-007-monthly-report-and-evolution]]
 
 ## What to do
 
-Screen "Relatório" as SP-012 Behavior 3 and 4: month navigation over months with data, headline figures, spending and income by category (SVG chart plus table), fixed commitments, top ten groups, uncategorized notice, and every figure linking to "Movimentos" with the filters in the address; "Movimentos" shows the active filters and "Total destes movimentos".
+Screen "Relatório" as SP-012 Behavior 3 and 4: month navigation over months with data, headline figures, spending and income by category (SVG chart plus table), fixed commitments, top ten groups, uncategorized notice, "Receitas menos despesas" by that name, never "Saldo"; the shown percentages adding up to 100, here and in "Movimentos" (Behavior 3); and every figure linking to "Movimentos" with the filters in the address; "Movimentos" shows the active filters and "Total destes movimentos".
 
 ## Contracts and boundaries
 
@@ -28,7 +28,7 @@ S-007/AC-1 to AC-8 (as seen); SP-012/TC-1.
 
 ## Required tests
 
-- Unit: percentage formatting; chart geometry.
+- Unit: percentages adding up to 100; chart geometry.
 - UI: AC-1 to AC-8 on synthetic data over three months — three engines; each drill-down total equals its figure.
 - Accessibility: axe; each chart followed by its table.
 

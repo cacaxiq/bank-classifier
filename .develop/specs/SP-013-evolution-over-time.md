@@ -3,7 +3,7 @@ id: SP-013
 title: Evolution over time and account filter on the reports
 type: feature
 status: pending          # pending | in progress | accepted
-order: 14
+order: 13
 wave: 9
 depends_on: [SP-012]
 story: S-007
@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 3
 estimate: M
 change:
-version: 3
+version: 4
 external:
 date: 2026-12-26
 ---
@@ -39,7 +39,7 @@ Read [[architecture]] sections 3.2 (`Evolution`), 5.2.
 
 **2. Screen "Evolução"** (navigation entry; address carries months, account id, category id).
 - Controls: "De" and "Até" (months; default as above), "Conta" ("Todas as contas" or one), "Categoria" ("Nenhuma" or one category).
-- Chart: per month, Receitas and Despesas as paired bars and Saldo as a labelled value; then the table Mês, Receitas, Despesas, Saldo. Months with zero are shown.
+- Chart: per month, Receitas and Despesas as paired bars and "Receitas menos despesas" as a labelled value; then the table Mês, Receitas, Despesas, Receitas menos despesas. Months with zero are shown.
 - With a category chosen: a second chart and table — Mês, Total da categoria, Diferença para o mês anterior (`+12,00 €` / `-5,50 €`), Variação (`+10,0 %`; "—" when the previous month is zero or for the first month).
 - Fewer than two months with data: the screen says "São precisos pelo menos dois meses com movimentos para comparar." and still shows the table for what exists.
 - A month in the table links to its monthly report.
@@ -83,3 +83,5 @@ Read [[architecture]] sections 3.2 (`Evolution`), 5.2.
 - **Version 2 — 2026-12-27.** What changed: S-007/AC-9 copied again as clarified; the default range spelled out for a history shorter than twelve months — it starts at the earliest month with data — with examples and tests, and what "month with data" means when an account or a category is chosen. The calculation is the one of version 1; no contract or schema change. Why: the PO confirmed reading R2 and added the short-history case. Tasks updated: T-033, T-034. Record: [[discovery]] "Requirement points resolved (2026-12-27)" and [[prd]] change history, version 2. Change record: to be opened by the orchestrator (type `change-request`). No spec other than SP-001 had started, so nothing built is affected.
 
 - **Version 3 — 2026-12-27.** What changed: only the place in the sequence, from 13 to 14, because [[SP-015-safe-updates-explained-refusals-and-home-screen]] comes after SP-004. Wave, dependencies and content are the same.
+
+- **Version 4 — 2026-12-27.** What changed: "Saldo" becomes "Receitas menos despesas", one name for one figure ([[SP-012-monthly-report]] version 3); order 13. No criterion changed: S-007/AC-9 names no label. Task updated: T-034. Change record: to be opened by the orchestrator. The spec had not started.

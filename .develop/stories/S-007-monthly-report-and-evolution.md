@@ -15,7 +15,7 @@ As Marta, I want a report for each month and a view of how the months compare, c
 ## Acceptance criteria
 
 - **AC-1** — Given transactions imported for several months, When Marta opens the report, Then the most recent month with data is shown and she can move to any other month that has data.
-- **AC-2** — Given March has income of 1 500,00 € and spending of 1 000,00 € (internal transfers aside), When the March report is shown, Then it displays "Receitas 1 500,00 €", "Despesas 1 000,00 €" and "Saldo 500,00 €"; with spending above income, the balance is shown as negative.
+- **AC-2** — Given March has income of 1 500,00 € and spending of 1 000,00 € (internal transfers aside), When the March report is shown, Then it displays "Receitas 1 500,00 €", "Despesas 1 000,00 €" and "Receitas menos despesas 500,00 €"; with spending above income, that figure is shown as negative. *(Revised 2026-12-27.)*
 - **AC-3** — Given the month's report, When Marta looks at spending, Then she sees every spending category that has transactions with its total and its share of the month's spending, ordered from largest to smallest, as a chart and as a table with the same figures; the shares add up to 100%.
 - **AC-4** — Given the month's report, When Marta looks at income, Then she sees the same breakdown for income categories.
 - **AC-5** — Given categories marked as fixed commitment, When the month's report is shown, Then it displays the total of fixed commitments, the total of other spending, and the fixed commitments as a percentage of the month's income, with the fixed-commitment categories listed.
@@ -37,3 +37,7 @@ As Marta, I want a report for each month and a view of how the months compare, c
 - The month of a transaction is that of its movement date (assumption A6 in the PRD).
 - A refund in a spending category reduces that category ([[S-005-checking-and-card-without-double-counting]] AC-8).
 - Depends on [[S-004-manage-categories-and-rules]], [[S-005-checking-and-card-without-double-counting]] and [[S-006-group-transactions-by-merchant]].
+
+## Revisions
+
+- **Version 2 — 2026-12-27.** AC-2: "Saldo 500,00 €" becomes "Receitas menos despesas 500,00 €". The figure and its calculation are the same. Reason: QA finding 1 of cycle 04 — "Saldo" is taken for the balance of the bank, which the person sees under that name in her own file, and the two never match; SP-004 already shows the new name, and one figure has one name. Decided by the team under the owner's autonomy grant; alternative: keep "Saldo" with an explanation beside it. Version 1 is the text approved with the backlog.

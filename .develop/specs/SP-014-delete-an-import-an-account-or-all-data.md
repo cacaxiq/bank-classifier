@@ -3,7 +3,7 @@ id: SP-014
 title: Delete an import, an account or all data
 type: feature
 status: pending          # pending | in progress | accepted
-order: 15
+order: 14
 wave: 9
 depends_on: [SP-007, SP-011, SP-012]
 story: S-008
@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 3
 estimate: M
 change:
-version: 4
+version: 5
 external:
 date: 2026-12-26
 ---
@@ -47,6 +47,7 @@ Read [[architecture]] sections 1.2 (data control), 4.2, 7.4 (SR-3, SR-10, F8) an
   - "Onde estão os seus dados": the path, with "Os seus dados ficam apenas neste computador, nesta pasta. Para fazer uma cópia de segurança, copie esta pasta com a aplicação fechada." and "Não guarde esta pasta num serviço de sincronização (por exemplo, uma pasta partilhada na nuvem)." When `folder_readable_by_others` is true, a warning: "Esta pasta pode ser lida por outras contas deste computador."
   - "Eliminar todos os dados": the list of what is removed — contas, movimentos, histórico de importações, mapeamentos guardados, e as categorias e regras que criou ou alterou — and what remains (as categorias e regras iniciais). A text field "Para confirmar, escreva ELIMINAR"; the button "Eliminar todos os dados" is enabled only when the field holds exactly `ELIMINAR`. Afterwards the first-run screen of SP-002 is shown with the message "Todos os dados foram eliminados."
 - The confirmation of a file that is mostly money in (SP-004 Behavior 9) loses its sentence "Uma importação não pode ser anulada."
+- When a page of a list answers with a `total_count` different from the one of the page shown, because something was imported or deleted in another window, the list is read again from its first page: with deletions a row could otherwise be missed.
 - After any deletion the lists, groups and reports are fetched again; nothing is cached in the interface.
 
 ## Acceptance criteria
@@ -60,6 +61,7 @@ Read [[architecture]] sections 1.2 (data control), 4.2, 7.4 (SR-3, SR-10, F8) an
 - **S-008/AC-7** — Given the settings screen, When Marta opens it, Then she is shown where on her computer the data is stored.
 - **S-008/AC-8** — Given an account, When Marta deletes it and confirms, Then its transactions, imports and mapping are removed, and the confirmation states how many transactions that is.
 - **SP-014/TC-1** — Given one import or one account was deleted (not everything), When the raw bytes of the store file are searched, Then the deleted descriptions and account name are not found (`secure_delete`, F8).
+- **SP-014/TC-2** — Given a list of three pages, the first one shown, When an import is deleted in another window and she presses "Seguinte", Then the first page of the new list is shown, and going through the pages shows every movement once.
 
 ## Contracts and data
 
@@ -75,7 +77,7 @@ Read [[architecture]] sections 1.2 (data control), 4.2, 7.4 (SR-3, SR-10, F8) an
 
 - Unit: purge order; confirmation flag.
 - Business: AC-1 (summary, groups, list and import history before and after), AC-2, AC-5 (also: a store with data started with a different starting data file keeps its categories, rules and assignments untouched, and receives the new list only after the deletion of all data), AC-6 (after importing a synthetic file with recognisable marker texts and creating a rule and a category with marker names: every file in the data folder and the captured standard output and standard error are searched for the markers — none found), AC-7, AC-8, TC-1. All on a temporary data folder — the harness guard of SP-001 makes a run against the real store impossible.
-- UI: AC-3 (dialog content; cancel), AC-4 (button disabled until the word is typed), AC-5 (first-run screen afterwards), AC-7, AC-8 — three engines.
+- UI: TC-2; AC-3 (dialog content; cancel), AC-4 (button disabled until the word is typed), AC-5 (first-run screen afterwards), AC-7, AC-8 — three engines.
 - Accessibility: axe on "Definições" and on each dialog; dialogs by keyboard with focus returned; the destructive button's state announced.
 
 ## Depends on
@@ -92,3 +94,5 @@ Read [[architecture]] sections 1.2 (data control), 4.2, 7.4 (SR-3, SR-10, F8) an
 - **Version 3 — 2026-12-27.** What changed: only the place in the sequence, from 14 to 15, because [[SP-015-safe-updates-explained-refusals-and-home-screen]] comes after SP-004. Wave, dependencies and content are the same.
 
 - **Version 4 — 2026-12-27.** What changed: references only — duplicates are now in SP-004 — and one sentence of the import screen that stops being true. Task updated: T-036.
+
+- **Version 5 — 2026-12-27.** What changed: order 14; a list that changed between two pages starts again (Behavior 5, TC-2; review suggestion 4 of cycle 04). Until here imports only add, so a row can be seen twice and never missed, and only with two windows. Task updated: T-036. Change record: to be opened by the orchestrator. The spec had not started.

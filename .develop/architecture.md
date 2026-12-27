@@ -4,7 +4,7 @@ title: Architecture — Bank Classifier
 status: approved
 date: 2026-12-26
 author: architect
-version: 8
+version: 9
 backend_variant: rust   # decided by the user on 2026-12-26 (OQ-1); section 10.1
 ---
 
@@ -25,6 +25,8 @@ Design for the MVP in [[prd]] (stories S-001 to S-008). Sections 1–7 name no t
 **Revision 7 (2026-12-27).** Answers the reports of cycle 02 and prepares SP-003. What changed: rules for migrations and for the permissions of the store (section 4.2, [[0003-embedded-relational-store-money-in-cents]]); a page that outlived its program and the explained refusals (section 5); `font-src 'self'` in the policy (section 7.4); `404` on the two upload routes (3.2); `chrono` stays in the lock file through a test library only ([[0013-date-library-time-instead-of-chrono]]). Contexts, stack and delivery did not change. Built by SP-003 and SP-015.
 
 **Revision 8 (2026-12-27).** Answers the reports of cycle 03 and prepares SP-004. What changed: a file that is mostly money in is confirmed before it is imported ([[0016-a-file-that-is-mostly-money-in-is-confirmed]] — sections 1.1, 1.3, 3.2, 5.1, 12); duplicates are skipped from SP-004 on instead of SP-007; the header without known names, ambiguous names and rows whose columns moved ([[0014-text-encoding-and-table-found-by-content]], "Amendments" — sections 3.2, 5.1). Contexts, data model, stack and delivery did not change; no migration. Built by SP-004 and SP-005.
+
+**Revision 9 (2026-12-27).** Answers the reports of cycle 04. What changed: the summary gives the kind of each category line and the dates it covers (3.2); the difference between income and spending is called "Receitas menos despesas" everywhere (1.1); an amount has at most 9 digits before the decimals (5.1); the row number joins the read model with the next migration (4.3); a store far above the target is left for publication (7.5); the choice of another date column ([[0012-duplicates-by-count-without-the-row-balance]]). The order of the specs changed ([[plan]]). Contexts, data model, stack and delivery did not change; no migration. Built by SP-006, SP-007 and SP-015.
 
 **The three questions this document answers**
 
@@ -71,6 +73,7 @@ One concept, one name. The English name is used in code, contracts and tables; t
 | Group | Grupo | Transactions whose descriptions are equal after normalizing and removing sequences of digits. |
 | Month | Mês | The calendar month of a transaction's movement date. |
 | Summary | Resumo / Relatório mensal | Income, spending and balance for a period, by category, with fixed commitments, internal transfers and the uncategorized remainder. |
+| Balance | Receitas menos despesas | Income minus spending of a period, internal transfers left out. Never shown as "Saldo": that is the balance of the bank, which the product does not know. |
 | Evolution | Evolução | The same figures month by month. |
 
 ### 1.2 Bounded contexts
@@ -452,8 +455,8 @@ components:
     RuleOutcome: { type: object, required: [rule, changed_count, held_back], properties: { rule: { $ref: '#/components/schemas/Rule' }, changed_count: { type: integer, description: Transactions whose category changed }, held_back: { type: array, description: Oldest rule first; empty when nothing is held back, items: { $ref: '#/components/schemas/HeldBack' } } } }
     CategoryTotal:
       type: object
-      required: [category_id, category_name, total_cents, share_basis_points, transaction_count, fixed_commitment]
-      properties: { category_id: { type: string }, category_name: { type: string }, total_cents: { type: integer }, share_basis_points: { type: integer, description: 'Share of the side total; the shares of one side add up to exactly 10000' }, transaction_count: { type: integer }, fixed_commitment: { type: boolean } }
+      required: [category_id, category_name, category_kind, total_cents, share_basis_points, transaction_count, fixed_commitment]
+      properties: { category_id: { type: string }, category_name: { type: string }, category_kind: { $ref: '#/components/schemas/CategoryKind' }, total_cents: { type: integer }, share_basis_points: { type: integer, description: 'Share of the side total; the shares of one side add up to exactly 10000' }, transaction_count: { type: integer }, fixed_commitment: { type: boolean } }
     Group:
       type: object
       required: [group_id, name, rule_text, transaction_count, total_cents, average_cents]
@@ -465,6 +468,8 @@ components:
       properties:
         from: { $ref: '#/components/schemas/Month' }
         to: { $ref: '#/components/schemas/Month' }
+        first_movement_date: { type: string, format: date, description: 'Of the oldest transaction in scope, internal transfers included; absent when there is none' }
+        last_movement_date: { type: string, format: date, description: 'Of the newest; absent when there is none' }
         income_cents: { type: integer }
         spending_cents: { type: integer }
         balance_cents: { type: integer }
@@ -568,7 +573,7 @@ Transaction 1─1 CategoryAssignment *─1 Category   ├ owned by Categorizatio
 
 ### 4.3 Read model published to Reporting
 
-`categorized_transaction` — one row per transaction: transaction id, owner, account id and name, account type, import id, movement date, month, description, normalized description, amount in cents, direction, category id, name, kind and fixed-commitment mark, assignment source. It is the only thing Reporting reads. It is a contract between the three contexts: a change to it is a change to all of them.
+`categorized_transaction` — one row per transaction: transaction id, owner, account id and name, account type, import id, movement date, month, description, normalized description, amount in cents, direction, category id, name, kind and fixed-commitment mark, assignment source. It is the only thing Reporting reads. It is a contract between the three contexts: a change to it is a change to all of them. The row number, which orders the movements of a day, is still taken from `transactions`: it joins this read model with the next migration, whenever one is needed for another reason (SP-004, T-013).
 
 ---
 
@@ -596,7 +601,7 @@ Transaction 1─1 CategoryAssignment *─1 Category   ├ owned by Categorizatio
 - Rows: one with more fields than is usual in its table, empty ones included, had its columns moved by an unquoted separator and is rejected.
 - Sign: a file that is mostly money in needs a confirmation, checked by the server.
 - Dates: `dd-mm-aaaa`, `dd/mm/aaaa`, `aaaa-mm-dd`, or a date cell in a spreadsheet.
-- Amounts: the decimal convention is decided **per file** from the whole amount column — if any value has a comma the file uses a decimal comma and points are thousands separators; otherwise the point is the decimal separator. The preview shows how the first rows will be read, so a wrong reading is visible before importing. Confirmed on real files with a decimal point.
+- Amounts: at most 9 digits before the decimals, so that no sum can overflow (C11, SP-015). The decimal convention is decided **per file** from the whole amount column — if any value has a comma the file uses a decimal comma and points are thousands separators; otherwise the point is the decimal separator. The preview shows how the first rows will be read, so a wrong reading is visible before importing. Confirmed on real files with a decimal point.
 - Limits (settings, not code): file size 10 MB; 50 000 rows; 100 columns; 2 000 characters in one cell; for a spreadsheet also 100 MB uncompressed, 1 000 archive entries and 20 seconds per parse. Only the first worksheet is read. A file over any limit is refused with `file_too_large` (`file_not_readable` for the time limit) and nothing is imported.
 - **The limits are measured, not believed (F2).** The uncompressed size is counted by the reader adapter while it decompresses each archive entry itself, stopping at the limit; the sizes and the sheet range a file declares are never trusted. Rows, columns and cell length are checked as cells are read, before any table of the declared size is allocated. How calamine is driven to respect this (its cell-by-cell reader rather than a whole-range load) is verified against the installed source in the Excel spec.
 - **What is and is not contained (F2).** A parser that panics is contained: the request fails with `file_not_readable` and the process keeps answering — the release profile keeps `panic = "unwind"`, and a test fails if that changes. A parse that exceeds the time limit fails the request the same way; its thread cannot be stopped and ends when the parser returns or the process is restarted. Memory exhaustion and stack overflow are **not** contained in the MVP: the operating system ends the process, the interface says that the application stopped and that the new address must be opened, and nothing is lost because an import is all-or-nothing. Business tests: an archive that lies about its size, an oversized declared range, deeply nested XML and a file that makes the parser panic each end in `file_too_large` or `file_not_readable` with `/api/health` still answering.
@@ -720,7 +725,7 @@ In the `rust` variant unit tests live beside the code they test (the language's 
 
 ### 7.5 Before publication (F12)
 
-Conditions, not MVP work — one list so that nobody reads a shorter one elsewhere. Before the product is reachable from another machine: sign-in with strong authentication and a session lifetime; `CurrentOwner` taken from the session, with the two-owner test extended to every endpoint; the start-up refusal lifted only after that; transport security; the start-up token and the cross-site protection replaced by session protections; rate limits and per-user quotas on uploads and changing endpoints; spreadsheet parsing in a separate process limited in memory and time (which also contains the aborts of section 5.1); a server database with encryption at rest and a tested restore; real erasure in a multi-user store and export for portability; an audit trail with who and when; logs still free of personal data when shipped; the operator duties of [[prd]] §7 (privacy notice, records, breach notice, hosting in the EU); a fresh security audit and a penetration test.
+Conditions, not MVP work — one list so that nobody reads a shorter one elsewhere. Before the product is reachable from another machine: sign-in with strong authentication and a session lifetime; `CurrentOwner` taken from the session, with the two-owner test extended to every endpoint; the start-up refusal lifted only after that; transport security; the start-up token and the cross-site protection replaced by session protections; rate limits and per-user quotas on uploads and changing endpoints; a list and a summary that do not read every row at each request, with more than one connection to the store (cycle 04: 2 to 3 s for a page with 210 000 transactions, ten times the target, and 0.14 s with 20 000); spreadsheet parsing in a separate process limited in memory and time (which also contains the aborts of section 5.1); a server database with encryption at rest and a tested restore; real erasure in a multi-user store and export for portability; an audit trail with who and when; logs still free of personal data when shipped; the operator duties of [[prd]] §7 (privacy notice, records, breach notice, hosting in the EU); a fresh security audit and a penetration test.
 
 ---
 
