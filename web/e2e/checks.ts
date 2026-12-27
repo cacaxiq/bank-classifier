@@ -7,6 +7,19 @@ export async function expectAccessible(page: Page) {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   // While something is read again the old rows are faded, for a moment.
   await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
+  // What is drawn to measure still has the size of the window before, for a moment,
+  // and scrolls in the new one. If it goes on scrolling, the check below tells.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(() =>
+          [...document.querySelectorAll<HTMLElement>('.months__scroll:not([tabindex])')].some(
+            ({ scrollWidth, clientWidth }) => scrollWidth > clientWidth,
+          ),
+        ),
+      { message: 'a chart that scrolls and that the keyboard does not reach' },
+    )
+    .toBe(false);
   const { violations } = await new AxeBuilder({ page })
     // The same rules on the whole page, which has no frames: run at once in it, and
     // without listing every element that passed. That took most of the time.
