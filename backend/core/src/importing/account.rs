@@ -1,5 +1,5 @@
 use thiserror::Error;
-use time::OffsetDateTime;
+use time::{Date, OffsetDateTime};
 
 use crate::shared::{clean_name, normalize, OwnerId};
 
@@ -62,6 +62,8 @@ pub struct AccountSummary {
     pub account_type: AccountType,
     pub has_mapping: bool,
     pub transaction_count: u32,
+    /// Of the first and of the last movement; nothing without movements.
+    pub movement_dates: Option<(Date, Date)>,
 }
 
 #[cfg(test)]

@@ -6,13 +6,14 @@ use axum::extract::{Query, State};
 use axum::routing::get;
 use axum::{Json, Router};
 use bank_classifier_core::reporting::{
-    self, GetSummary, ListTransactions, SummaryFilter, TransactionFilter,
+    self, EvolutionError, GetEvolution, GetSummary, ListMonthsWithData, ListTransactions,
+    SummaryFilter, TransactionFilter,
 };
 use bank_classifier_core::shared::{self, MonthUnreadable};
 use serde::{Deserialize, Serialize};
 
 use crate::categorization::http::CategoryKind;
-use crate::categorization::starting_data::card_payment_category;
+use crate::categorization::starting_data;
 use crate::importing::imports_http::Direction;
 use crate::platform::application::{date_text, Application};
 use crate::platform::http::{default_limit, page, read_query, ApiError, Id};
@@ -20,7 +21,9 @@ use crate::platform::http::{default_limit, page, read_query, ApiError, Id};
 pub fn routes() -> Router<Application> {
     Router::new()
         .route("/api/transactions", get(list_transactions))
+        .route("/api/reports/months", get(list_months_with_data))
         .route("/api/reports/summary", get(get_summary))
+        .route("/api/reports/evolution", get(get_evolution))
 }
 
 /// A calendar month, `YYYY-MM`.
@@ -97,6 +100,11 @@ pub struct TransactionQuery {
     fixed_commitment: Option<bool>,
     #[cfg_attr(feature = "test-support", param(nullable = false))]
     counted_as: Option<CountedAs>,
+    /// The id of any transaction, such as `group_id` of a `Group`: only the
+    /// transactions of the same place, whatever numbers their descriptions
+    /// have. Unknown: `404`.
+    #[cfg_attr(feature = "test-support", param(value_type = Option<String>, format = "uuid", nullable = false))]
+    group_id: Option<Id>,
     /// `newest` when absent.
     #[cfg_attr(feature = "test-support", param(value_type = Option<TransactionOrder>, nullable = false))]
     #[serde(default)]
@@ -128,6 +136,42 @@ pub struct SummaryQuery {
     to: Option<Month>,
     #[cfg_attr(feature = "test-support", param(value_type = Option<String>, format = "uuid", nullable = false))]
     account_id: Option<Id>,
+}
+
+#[derive(Debug, Deserialize)]
+#[cfg_attr(
+    feature = "test-support",
+    derive(utoipa::IntoParams),
+    into_params(parameter_in = Query)
+)]
+#[serde(deny_unknown_fields)]
+pub struct MonthsQuery {
+    #[cfg_attr(feature = "test-support", param(value_type = Option<String>, format = "uuid", nullable = false))]
+    account_id: Option<Id>,
+}
+
+#[derive(Debug, Deserialize)]
+#[cfg_attr(
+    feature = "test-support",
+    derive(utoipa::IntoParams),
+    into_params(parameter_in = Query)
+)]
+#[serde(deny_unknown_fields)]
+pub struct EvolutionQuery {
+    /// The first month, included. When absent, eleven months before the last
+    /// one or, when it is later, the earliest month with data.
+    #[cfg_attr(feature = "test-support", param(nullable = false))]
+    from: Option<Month>,
+    /// The last month, included: 60 months at most. When absent, the most
+    /// recent month with data.
+    #[cfg_attr(feature = "test-support", param(nullable = false))]
+    to: Option<Month>,
+    #[cfg_attr(feature = "test-support", param(value_type = Option<String>, format = "uuid", nullable = false))]
+    account_id: Option<Id>,
+    /// Of kind income or spending; another one is refused. It does not change
+    /// the range.
+    #[cfg_attr(feature = "test-support", param(value_type = Option<String>, format = "uuid", nullable = false))]
+    category_id: Option<Id>,
 }
 
 /// What gave a transaction its category: the person, a rule or nothing.
@@ -196,19 +240,42 @@ pub struct MovementTotals {
     out_cents: i64,
 }
 
-/// Payments of the card, made from checking accounts, that are older than the
-/// first movement of the card and have no other side on it: the purchases they
-/// paid were never imported.
+/// Payments of a card, made from checking accounts, that have no other side on
+/// any credit card account: the purchases they paid may not be here. Those of
+/// the last days of the cards are left out, because their other side can still
+/// come. The three fields of the card come together, and only when there is no
+/// doubt that the payments are of it: it is the only credit card account and
+/// all of them are older than its first movement.
 #[derive(Debug, Serialize)]
 #[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
 pub struct OlderCardPayments {
-    card_account_id: String,
-    card_account_name: String,
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    card_account_id: Option<String>,
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    card_account_name: Option<String>,
     /// Of the first movement of the card, whatever the period asked.
-    #[cfg_attr(feature = "test-support", schema(format = Date))]
-    card_first_movement_date: String,
-    /// Of the period and the account asked; of the card, when that is the
-    /// account.
+    #[cfg_attr(feature = "test-support", schema(format = Date, nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    card_first_movement_date: Option<String>,
+    /// Of the period and the account asked. With a credit card account asked,
+    /// of every checking account.
+    transaction_count: u32,
+    /// As a positive amount.
+    total_cents: i64,
+}
+
+/// The transactions of one place: those whose descriptions differ only in case,
+/// accents, spaces and numbers.
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+pub struct Group {
+    /// Opaque: the id of its most recent transaction. `listTransactions`
+    /// takes it as `group_id`.
+    group_id: String,
+    /// The description of that transaction without its numbers.
+    name: String,
     transaction_count: u32,
     /// As a positive amount.
     total_cents: i64,
@@ -253,14 +320,75 @@ pub struct Summary {
     #[serde(skip_serializing_if = "Option::is_none")]
     fixed_commitments_share_of_income_basis_points: Option<i64>,
     internal_transfers: MovementTotals,
-    /// Only when there are any, and there is exactly one credit card account.
+    /// Only when there are any.
     #[cfg_attr(feature = "test-support", schema(nullable = false))]
     #[serde(skip_serializing_if = "Option::is_none")]
     older_card_payments: Option<OlderCardPayments>,
     uncategorized: MovementTotals,
-    /// Always empty until the groups exist (SP-009).
-    #[cfg_attr(feature = "test-support", schema(value_type = Vec<Object>, max_items = 0))]
-    top_spending_groups: [(); 0],
+    /// The groups with the highest total of money out, internal transfers
+    /// apart, the largest first, then by name. The list behind one has its
+    /// `group_id`, `direction=out` and `counted_as=counted`.
+    #[cfg_attr(feature = "test-support", schema(max_items = 10))]
+    top_spending_groups: Vec<Group>,
+}
+
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+pub struct MonthsWithData {
+    /// Those with at least one transaction of any kind, the newest first.
+    months: Vec<Month>,
+}
+
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+pub struct Evolution {
+    /// As it was asked.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    category_id: Option<String>,
+    /// Of the oldest transaction in the range and account, internal transfers
+    /// included; absent when there is none.
+    #[cfg_attr(feature = "test-support", schema(format = Date, nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    first_movement_date: Option<String>,
+    /// Of the newest transaction in the range and account, internal transfers
+    /// included; absent when there is none.
+    #[cfg_attr(feature = "test-support", schema(format = Date, nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_movement_date: Option<String>,
+    /// As in `Summary`, for the range.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    older_card_payments: Option<OlderCardPayments>,
+    /// Every month of the range, the oldest first, those without transactions
+    /// at zero. Empty when there is no data and no range was asked.
+    #[cfg_attr(feature = "test-support", schema(max_items = 60))]
+    points: Vec<EvolutionPoint>,
+}
+
+/// The first three figures are those of the summary of the month.
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+pub struct EvolutionPoint {
+    month: Month,
+    income_cents: i64,
+    /// As a positive amount.
+    spending_cents: i64,
+    /// Income minus spending.
+    balance_cents: i64,
+    /// Of the category asked, positive in the sense of its kind; absent when
+    /// none was asked.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    category_total_cents: Option<i64>,
+    /// Against the point before; absent in the first one.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    category_change_cents: Option<i64>,
+    /// The change in the size of the total before; absent when that is zero.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    category_change_basis_points: Option<i64>,
 }
 
 #[cfg_attr(feature = "test-support", utoipa::path(
@@ -273,6 +401,7 @@ pub struct Summary {
     responses(
         (status = 200, description = "A page of the transactions", body = TransactionPage),
         (status = 401, response = crate::platform::contract::ProblemResponse),
+        (status = 404, response = crate::platform::contract::ProblemResponse),
         (status = 422, response = crate::platform::contract::ProblemResponse)
     )
 ))]
@@ -292,7 +421,8 @@ pub async fn list_transactions(
             }
             .run(&filter, order, page)
         })
-        .await?;
+        .await?
+        .ok_or_else(ApiError::not_found)?;
     Ok(Json(found.into()))
 }
 
@@ -321,12 +451,94 @@ pub async fn get_summary(
             GetSummary {
                 transactions: unit,
                 current_owner: &application.current_owner,
-                card_payment_category: &card_payment_category(),
+                card_payment_categories: &starting_data::card_payment_categories(unit),
             }
             .run(&filter)
         })
         .await?;
     Ok(Json(Summary::of(summary, from, to)))
+}
+
+#[cfg_attr(feature = "test-support", utoipa::path(
+    get,
+    path = "/reports/months",
+    operation_id = "listMonthsWithData",
+    tag = "reporting",
+    summary = "The months that have transactions, the newest first",
+    params(MonthsQuery),
+    responses(
+        (status = 200, description = "The months", body = MonthsWithData),
+        (status = 401, response = crate::platform::contract::ProblemResponse),
+        (status = 422, response = crate::platform::contract::ProblemResponse)
+    )
+))]
+pub async fn list_months_with_data(
+    State(application): State<Application>,
+    query: Result<Query<MonthsQuery>, QueryRejection>,
+) -> Result<Json<MonthsWithData>, ApiError> {
+    let account_id = read_query(query)?.account_id.map(|id| id.0);
+    let months = application
+        .run(move |application, unit| {
+            ListMonthsWithData {
+                transactions: unit,
+                current_owner: &application.current_owner,
+            }
+            .run(account_id.as_deref())
+        })
+        .await?;
+    Ok(Json(MonthsWithData {
+        months: months.into_iter().map(Month).collect(),
+    }))
+}
+
+#[cfg_attr(feature = "test-support", utoipa::path(
+    get,
+    path = "/reports/evolution",
+    operation_id = "getEvolution",
+    tag = "reporting",
+    summary = "The figures of each month of a range, and of one category; without a range, of the last twelve months with data",
+    params(EvolutionQuery),
+    responses(
+        (status = 200, description = "One point for each month", body = Evolution),
+        (status = 401, response = crate::platform::contract::ProblemResponse),
+        (status = 422, response = crate::platform::contract::ProblemResponse)
+    )
+))]
+pub async fn get_evolution(
+    State(application): State<Application>,
+    query: Result<Query<EvolutionQuery>, QueryRejection>,
+) -> Result<Json<Evolution>, ApiError> {
+    let query = read_query(query)?;
+    let category_id = query.category_id.map(|id| id.0);
+    let asked = category_id.clone();
+    let filter = SummaryFilter {
+        account_id: query.account_id.map(|id| id.0),
+        from: query.from.map(|month| month.0),
+        to: query.to.map(|month| month.0),
+    };
+    let evolution = application
+        .run(move |application, unit| {
+            GetEvolution {
+                transactions: unit,
+                current_owner: &application.current_owner,
+                card_payment_categories: &starting_data::card_payment_categories(unit),
+            }
+            .run(&filter, asked.as_deref())
+            .map_err(ApiError::from)
+        })
+        .await?;
+    Ok(Json(Evolution::of(evolution, category_id)))
+}
+
+impl From<EvolutionError> for ApiError {
+    fn from(error: EvolutionError) -> Self {
+        match error {
+            EvolutionError::RangeInvalid | EvolutionError::CategoryNotFollowed => {
+                ApiError::validation_failed()
+            }
+            EvolutionError::Store(failure) => failure.into(),
+        }
+    }
 }
 
 impl From<TransactionOrder> for reporting::TransactionOrder {
@@ -353,6 +565,7 @@ impl From<TransactionQuery> for TransactionFilter {
                 CountedAs::Counted => reporting::CountedAs::Counted,
                 CountedAs::InternalTransfer => reporting::CountedAs::InternalTransfer,
             }),
+            group_id: query.group_id.map(|id| id.0),
         }
     }
 }
@@ -426,12 +639,21 @@ impl From<reporting::MovementTotals> for MovementTotals {
 
 impl From<reporting::OlderCardPayments> for OlderCardPayments {
     fn from(older: reporting::OlderCardPayments) -> Self {
-        OlderCardPayments {
-            card_account_id: older.card_account_id,
-            card_account_name: older.card_account_name,
-            card_first_movement_date: date_text(older.card_first_movement_date),
+        let payments = OlderCardPayments {
+            card_account_id: None,
+            card_account_name: None,
+            card_first_movement_date: None,
             transaction_count: older.transaction_count,
             total_cents: older.total.cents(),
+        };
+        match older.card {
+            Some(card) => OlderCardPayments {
+                card_account_id: Some(card.account_id),
+                card_account_name: Some(card.account_name),
+                card_first_movement_date: Some(date_text(card.first_movement_date)),
+                ..payments
+            },
+            None => payments,
         }
     }
 }
@@ -458,7 +680,52 @@ impl Summary {
             internal_transfers: summary.internal_transfers.into(),
             older_card_payments: summary.older_card_payments.map(OlderCardPayments::from),
             uncategorized: summary.uncategorized.into(),
-            top_spending_groups: [],
+            top_spending_groups: summary
+                .top_spending_groups
+                .into_iter()
+                .map(Group::from)
+                .collect(),
+        }
+    }
+}
+
+impl From<reporting::Group> for Group {
+    fn from(group: reporting::Group) -> Self {
+        Group {
+            group_id: group.id,
+            name: group.name,
+            transaction_count: group.transaction_count,
+            total_cents: group.total.cents(),
+        }
+    }
+}
+
+impl Evolution {
+    fn of(evolution: reporting::Evolution, category_id: Option<String>) -> Self {
+        Evolution {
+            category_id,
+            first_movement_date: evolution.first_movement_date.map(date_text),
+            last_movement_date: evolution.last_movement_date.map(date_text),
+            older_card_payments: evolution.older_card_payments.map(OlderCardPayments::from),
+            points: evolution
+                .points
+                .into_iter()
+                .map(EvolutionPoint::from)
+                .collect(),
+        }
+    }
+}
+
+impl From<reporting::EvolutionPoint> for EvolutionPoint {
+    fn from(point: reporting::EvolutionPoint) -> Self {
+        EvolutionPoint {
+            month: Month(point.month),
+            income_cents: point.income.cents(),
+            spending_cents: point.spending.cents(),
+            balance_cents: point.balance.cents(),
+            category_total_cents: point.category_total.map(shared::Money::cents),
+            category_change_cents: point.category_change.map(shared::Money::cents),
+            category_change_basis_points: point.category_change_basis_points,
         }
     }
 }

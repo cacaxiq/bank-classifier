@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router';
 import {
   ApiFailure,
@@ -25,9 +25,17 @@ import { RuleCreatedMessage } from './rules/RuleCreatedMessage';
 import { RuleDialog } from './rules/RuleDialog';
 import type { RuleDraft } from './rules/RuleFormDialog';
 import { AccountFilter } from './transactions/AccountFilter';
-import { ACCOUNT_PARAMETER, CATEGORY_PARAMETER, movementsOf } from './transactions/address';
+import {
+  dependsOnCategory,
+  isBehindFigure,
+  isSameButAccount,
+  isSameList,
+  limitsOf,
+  movementsOf,
+  type Limits,
+} from './transactions/address';
 import { SummaryPanel } from './transactions/SummaryPanel';
-import { TransactionsPanel, type PanelHandle } from './transactions/TransactionsPanel';
+import { TransactionsPanel, type ListedPage, type PanelHandle } from './transactions/TransactionsPanel';
 import {
   goBack,
   goOn,
@@ -38,7 +46,6 @@ import {
   type ListKey,
   type Read,
   type Reason,
-  type ShownPage,
   type WalkedPage,
 } from './transactions/walk';
 
@@ -51,8 +58,7 @@ type Offer = { transaction: Transaction; proposal: RuleDraft };
 const FIRST_ORDER: TransactionOrder = 'most_repeated';
 
 type Wanted = {
-  categoryId: string | undefined;
-  accountId: string | undefined;
+  limits: Limits;
   order: TransactionOrder;
   /** Where she goes from the page shown; without it, the same page is read again. */
   turn?: Turn;
@@ -60,9 +66,11 @@ type Wanted = {
 const TURNS = { next: goOn, previous: goBack };
 type Turn = keyof typeof TURNS;
 
-/** Whether the page is of this list, and not of another category, account or order. */
-const isOf = (page: ShownPage, { categoryId, accountId, order }: ListKey) =>
-  page.categoryId === categoryId && page.accountId === accountId && page.order === order;
+/** Whether the page is of this list, and not of other limits or in another order. */
+const isOf = (page: ListKey, list: ListKey) => isSameList(page, list) && page.order === list.order;
+
+/** What the list of a group that is no longer there has. */
+const NOTHING = { items: [], total_count: 0, sum_cents: 0 };
 
 /** Whether a card has movements: until then its purchases are not here. */
 const cardPurchasesOf = (accounts: readonly Account[]) =>
@@ -84,55 +92,71 @@ export function TransactionsScreen() {
   const [address] = useSearchParams();
   const navigate = useNavigate();
   const { key: visit } = useLocation();
-  const categoryId = address.get(CATEGORY_PARAMETER) ?? undefined;
-  const accountId = address.get(ACCOUNT_PARAMETER) ?? undefined;
+  const limits = useMemo(() => limitsOf(address), [address]);
+  const { categoryId, accountId } = limits;
+  /** The totals speak of everything: beside a month they would be taken for those of the month. */
+  const behindFigure = isBehindFigure(limits);
   const accounts = useAnswer(listAccounts);
   const summary = useAnswer(
-    useCallback(async () => ({ ...(await getSummary({ account_id: accountId })), accountId }), [accountId]),
+    useCallback(
+      async () => (behindFigure ? undefined : { ...(await getSummary({ account_id: accountId })), accountId }),
+      [accountId, behindFigure],
+    ),
   );
   /** The last question about them, for the list, which has to know what is uncategorized. */
   const categoriesAsked = useRef<Promise<readonly Category[]>>(undefined);
   const categories = useAnswer(useCallback(() => (categoriesAsked.current = listCategories()), []));
   /** The list asked for, and where in it. */
-  const wanted = useRef<Wanted>({ categoryId, accountId, order: FIRST_ORDER });
+  const wanted = useRef<Wanted>({ limits, order: FIRST_ORDER });
   const [order, setOrder] = useState(FIRST_ORDER);
   /** Everything she changed, in order: each page knows how much of it came before. */
   const changes = useRef<Change[]>([]);
-  const shown = useRef<ShownPage>(undefined);
+  const shown = useRef<ListedPage>(undefined);
   const [takenBack, setTakenBack] = useState<Reason>();
   const { again: readTotals } = summary;
   const page = useAnswer(
-    useCallback(async () => {
-      if (wanted.current.categoryId !== categoryId) {
-        wanted.current = { categoryId, accountId, order: FIRST_ORDER };
+    useCallback(async (): Promise<ListedPage> => {
+      if (!isSameButAccount(wanted.current.limits, limits)) {
+        wanted.current = { limits, order: FIRST_ORDER };
         setOrder(FIRST_ORDER);
         setTakenBack(undefined);
-      } else if (wanted.current.accountId !== accountId) {
-        wanted.current = { ...wanted.current, accountId, turn: undefined };
+      } else if (wanted.current.limits.accountId !== limits.accountId) {
+        wanted.current = { ...wanted.current, limits, turn: undefined };
         setTakenBack(undefined);
       }
       const asked = wanted.current;
       // Without the categories the list is still shown, the newest first.
       const known = categoryId === undefined ? [] : await categoriesAsked.current!.catch(() => []);
       const uncategorized = known.some(({ id, kind }) => id === categoryId && kind === 'uncategorized');
-      const list: ListKey = { categoryId, accountId, order: uncategorized ? asked.order : undefined };
+      const list: ListKey = { ...limits, order: uncategorized ? asked.order : undefined };
       const read: Read = (offset, limit) =>
         listTransactions({
           limit,
           offset,
-          category_id: list.categoryId,
-          account_id: list.accountId,
+          category_id: limits.categoryId,
+          account_id: limits.accountId,
+          from: limits.from,
+          to: limits.to,
+          direction: limits.direction,
+          counted_as: limits.countedAs,
+          fixed_commitment: limits.fixedCommitment,
+          group_id: limits.groupId,
           order: list.order,
         });
       const before = shown.current;
       const asOf = changes.current.length;
-      let page: WalkedPage;
-      if (!before || !isOf(before, list)) {
-        page = await startList(read);
-      } else {
-        const go = asked.turn ? TURNS[asked.turn] : readPageAgain;
-        page = await go(read, before, changes.current.slice(before.asOf));
-      }
+      const same = before && !before.groupGone && isOf(before, list) ? before : undefined;
+      const go = asked.turn ? TURNS[asked.turn] : readPageAgain;
+      let groupGone = false;
+      const page: WalkedPage = await (
+        same ? go(read, same, changes.current.slice(same.asOf)) : startList(read)
+      ).catch((failure: unknown) => {
+        if (limits.groupId === undefined || !(failure instanceof ApiFailure) || failure.code !== 'not_found') {
+          throw failure;
+        }
+        groupGone = true;
+        return startList(async () => NOTHING);
+      });
       if (asked === wanted.current) {
         wanted.current = { ...asked, turn: undefined };
         if (page.takenBack) {
@@ -140,8 +164,11 @@ export function TransactionsScreen() {
           readTotals();
         }
       }
-      return { ...page, ...list, asOf };
-    }, [categoryId, accountId, readTotals]),
+      // The name stays while she works on the list, whatever leaves it.
+      const groupName =
+        limits.groupId === undefined ? undefined : (same?.groupName ?? page.items[0]?.description);
+      return { ...page, ...list, asOf, groupName, groupGone };
+    }, [categoryId, limits, readTotals]),
   );
   useEffect(() => {
     shown.current = page.value;
@@ -174,8 +201,15 @@ export function TransactionsScreen() {
     // The row changes at once, and stays if the new reading fails.
     page.update((last) => ({ ...last, items: last.items.map((item) => (item.id === id ? transaction : item)) }));
     setCreated((last) => last && (last.corrected.id === id ? { ...last, corrected: transaction } : last));
-    const moved = categoryId !== undefined && shown.current?.items.find((item) => item.id === id)?.category_id !== chosen;
-    changes.current.push(!moved ? 'other' : categoryId === chosen ? 'returned' : { left: id });
+    const row = shown.current?.items.find((item) => item.id === id);
+    if (categoryId !== undefined) {
+      changes.current.push(
+        row?.category_id === chosen ? 'other' : categoryId === chosen ? 'returned' : { left: id },
+      );
+    } else {
+      // One that is not in sight can come back to what a total counts.
+      changes.current.push(!row && dependsOnCategory(limits) ? 'returned' : 'other');
+    }
     readAgain();
     return correction;
   }
@@ -213,7 +247,7 @@ export function TransactionsScreen() {
     );
     if (outcome) {
       setCreated({ outcome, corrected: transaction, earlier: false });
-      changes.current.push(isUncategorizedList ? 'taken' : categoryId === undefined ? 'other' : 'returned');
+      changes.current.push(isUncategorizedList ? 'taken' : dependsOnCategory(limits) ? 'returned' : 'other');
       readAgain();
     } else {
       endWithoutRule(transaction.id);
@@ -226,7 +260,7 @@ export function TransactionsScreen() {
       {copy.import}
     </ButtonLink>
   );
-  const all = categoryId === undefined && accountId === undefined;
+  const all = isSameList(limits, {});
   if (all && page.value?.total_count === 0 && isOf(page.value, {})) {
     return (
       <Page heading={copy.title}>
@@ -256,11 +290,11 @@ export function TransactionsScreen() {
         <AccountFilter
           accounts={accounts.value}
           accountId={accountId}
-          onChoose={(chosen) => void navigate(movementsOf({ categoryId, accountId: chosen }))}
+          onChoose={(chosen) => void navigate(movementsOf({ ...limits, accountId: chosen }))}
         />
       )}
       {/* Totals of another account are not left there when the new ones do not come. */}
-      {(summary.asking || (summary.value && isOfAccount)) && (
+      {!behindFigure && (summary.asking || (summary.value && isOfAccount)) && (
         <SummaryPanel
           summary={summary.value}
           accountId={accountId}
@@ -272,8 +306,8 @@ export function TransactionsScreen() {
         <TransactionsPanel
           page={page.value}
           limit={PAGE_SIZE}
-          categoryId={categoryId}
-          accountId={accountId}
+          limits={limits}
+          accounts={accounts.value}
           visit={visit}
           order={order}
           handle={panel}
@@ -307,7 +341,7 @@ export function TransactionsScreen() {
                     onUndone={() => {
                       // The button pressed is about to go away.
                       panel.current?.focusHeading();
-                      changes.current.push(categoryId === undefined ? 'other' : 'returned');
+                      changes.current.push(dependsOnCategory(limits) ? 'returned' : 'other');
                       readAgain();
                     }}
                     onGiveBack={async () => {
@@ -335,7 +369,7 @@ export function TransactionsScreen() {
           onOrder={(chosen) => {
             setOrder(chosen);
             setTakenBack(undefined);
-            wanted.current = { categoryId, accountId, order: chosen };
+            wanted.current = { limits, order: chosen };
             page.again();
           }}
         />

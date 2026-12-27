@@ -1,20 +1,19 @@
 import { useEffect, useImperativeHandle, useRef, type ReactNode, type Ref } from 'react';
-import { Link } from 'react-router';
-import type { Category as CategoryOfList, Transaction, TransactionOrder } from '../../api/client';
+import type { Account, Category as CategoryOfList, Transaction, TransactionOrder } from '../../api/client';
 import { Amount } from '../../components/Amount';
 import { ButtonLink } from '../../components/Button';
 import { Category } from '../../components/Category';
 import { Failure } from '../../components/Failure';
 import { SelectField } from '../../components/Field';
-import { FilledText } from '../../components/FilledText';
 import { focusIsLost, restOnHeading } from '../../components/focus';
 import { Pages } from '../../components/Pages';
 import { EmptyState, Panel } from '../../components/Panel';
 import { Table } from '../../components/Table';
 import { formatCounted, formatDate, formatMoney } from '../../format';
 import { messages } from '../../messages';
-import { importInto, movementsOf } from './address';
+import { importInto, isBehindFigure, isSameButAccount, isSameList, movementsOf, reportOf, type Limits } from './address';
 import { CategorySelect } from './CategorySelect';
+import { LimitedTo } from './LimitedTo';
 import type { ShownPage } from './walk';
 
 const { list: copy, order: orders } = messages.transactions;
@@ -24,15 +23,23 @@ const ORDERS: readonly TransactionOrder[] = ['most_repeated', 'newest'];
 /** For whoever shows the panel and something above it that goes away. */
 export type PanelHandle = { focusHeading: () => void };
 
-/** The movements, newest first, one page at a time: all, or of one category. */
+/** What is on the screen of a list. */
+export type ListedPage = ShownPage & {
+  /** The movement the list of a group began with: what the group is called here. */
+  groupName?: string;
+  /** The movements of the group were deleted. */
+  groupGone?: boolean;
+};
+
+/** The movements, newest first, one page at a time: all, or those behind a figure. */
 export function TransactionsPanel({
   page,
   limit,
-  categoryId,
-  accountId,
+  limits,
   visit,
   order,
   handle,
+  accounts,
   categories,
   saving = {},
   asking,
@@ -46,16 +53,17 @@ export function TransactionsPanel({
   onOrder,
 }: {
   /** The last one read; undefined while the first is on its way. */
-  page: ShownPage | undefined;
+  page: ListedPage | undefined;
   limit: number;
   /** The ones the address asks for; the page shown can still be of others. */
-  categoryId?: string;
-  accountId?: string;
+  limits: Limits;
   /** Changes each time she follows a link, also to the category already shown. */
   visit?: string;
   /** The one chosen; the page shown can still be in the other. */
   order: TransactionOrder;
   handle?: Ref<PanelHandle>;
+  /** Undefined while they are on their way. */
+  accounts?: readonly Pick<Account, 'id' | 'name'>[];
   /** What each movement can change to; without them the names are only read. */
   categories: readonly CategoryOfList[] | undefined;
   /** By movement, the category on its way to be saved. */
@@ -77,7 +85,7 @@ export function TransactionsPanel({
   const heading = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const shown = useRef(page);
-  const asked = useRef<{ categoryId?: string; accountId?: string; visit?: string }>({ accountId, visit });
+  const asked = useRef<{ limits: Limits; visit?: string }>({ limits: { accountId: limits.accountId }, visit });
   const arriving = useRef(false);
   const wasCovered = useRef(covered);
   /** The movement being corrected, then those after it, then those before. */
@@ -105,19 +113,19 @@ export function TransactionsPanel({
   // away, and when it arrives, because the page is then of another height.
   useEffect(() => {
     const before = asked.current;
-    asked.current = { categoryId, accountId, visit };
-    if (before.categoryId !== categoryId) {
+    asked.current = { limits, visit };
+    if (!isSameButAccount(before.limits, limits)) {
       arriving.current = true;
       place.current = [];
       startAtHeading();
-    } else if (before.accountId !== accountId) {
+    } else if (before.limits.accountId !== limits.accountId) {
       // She is still at the choice of the account.
       place.current = [];
     } else if (before.visit !== visit) {
       startAtHeading();
     }
-  }, [categoryId, accountId, visit]);
-  const arrived = page !== undefined && page.categoryId === categoryId && page.accountId === accountId;
+  }, [limits, visit]);
+  const arrived = page !== undefined && isSameList(page, limits);
   useEffect(() => {
     if (arrived && arriving.current) {
       arriving.current = false;
@@ -166,15 +174,13 @@ export function TransactionsPanel({
       headingRef={heading}
       actions={page && <p className="note">{formatCounted(page.total_count, copy.count)}</p>}
     >
-      {page?.categoryId !== undefined && !empty && (
-        <div className="filter">
-          {filter && (
-            <p>
-              <FilledText text={copy.only} values={{ category: <bdi>{filter.name}</bdi> }} />
-            </p>
-          )}
-          <Link to={everything}>{copy.showAll}</Link>
-        </div>
+      {page && !page.groupGone && (isBehindFigure(page) || (page.categoryId !== undefined && !empty)) && (
+        <LimitedTo
+          page={page}
+          category={filter}
+          accountName={accounts?.find(({ id }) => id === page.accountId)?.name}
+          everything={everything}
+        />
       )}
       {page?.order !== undefined && !empty && (
         <div className="order">
@@ -294,10 +300,37 @@ function NothingHere({
   kind,
   everything,
 }: {
-  page: ShownPage;
+  page: ListedPage;
   kind: CategoryOfList['kind'] | undefined;
   everything: string;
 }) {
+  const showAll = (
+    <ButtonLink to={everything} variant="secondary">
+      {copy.showAll}
+    </ButtonLink>
+  );
+  if (page.groupGone) {
+    // She came from the report of that month, where the place was.
+    const back = page.from !== undefined && page.from === page.to && (
+      <ButtonLink to={reportOf({ month: page.from, accountId: page.accountId })}>{copy.toReport}</ButtonLink>
+    );
+    return (
+      <EmptyState
+        action={
+          <>
+            {back}
+            {showAll}
+          </>
+        }
+      >
+        {copy.groupGone}
+      </EmptyState>
+    );
+  }
+  if (isBehindFigure(page)) {
+    // The way out is above, with what the list is limited to.
+    return <EmptyState title={kind === 'uncategorized' ? copy.allCategorizedWithin : copy.noneWithin} />;
+  }
   const inAccount = page.accountId !== undefined;
   if (page.categoryId === undefined) {
     return (
@@ -319,14 +352,5 @@ function NothingHere({
       : inAccount
         ? copy.noneInCategoryAndAccount
         : copy.noneInCategory;
-  return (
-    <EmptyState
-      title={title}
-      action={
-        <ButtonLink to={everything} variant="secondary">
-          {copy.showAll}
-        </ButtonLink>
-      }
-    />
-  );
+  return <EmptyState title={title} action={showAll} />;
 }

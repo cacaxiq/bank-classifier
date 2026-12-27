@@ -1,5 +1,5 @@
 import { test as base, expect } from '@playwright/test';
-import { readToken, sharedApplication, startApplication, type Application } from './harness.mjs';
+import { readToken, START_LIMIT_MS, sharedApplication, startApplication, type Application } from './harness.mjs';
 
 type Fixtures = {
   /** The instance under test. */
@@ -51,11 +51,15 @@ export const test = base.extend<Fixtures>({
 
 /** Each test has an instance of its own, on a new and empty data folder. */
 export const testOnFreshData = test.extend({
-  application: async ({}, use) => {
-    const { stop, ...application } = await startApplication({ dataDir: null });
-    await use(application);
-    await stop();
-  },
+  application: [
+    async ({}, use) => {
+      const { stop, ...application } = await startApplication({ dataDir: null });
+      await use(application);
+      await stop();
+    },
+    // A slow start is not taken from the time of the test.
+    { scope: 'test', timeout: START_LIMIT_MS + 30_000 },
+  ],
 });
 
 export { expect };

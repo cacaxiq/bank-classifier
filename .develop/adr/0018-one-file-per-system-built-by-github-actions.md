@@ -1,7 +1,7 @@
 ---
 id: "0018"
 title: One file per system, built and tested by GitHub Actions, opened by double click
-status: proposed — decided by the team under the autonomy grant of 2026-12-27; points 1 and 2 wait for the yes of the owner before the first push, because they change OQ-3
+status: accepted — points 1 and 2 approved by the owner on 2026-12-27; the rest decided by the team under the autonomy grant
 date: 2026-12-27
 author: architect
 ---

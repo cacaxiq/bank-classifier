@@ -51,13 +51,17 @@ pub fn command_after(preparation: &str, data_dir: &Path) -> Command {
 
 /// For `command_after`: no file may grow over `bytes`. The unit of `ulimit -f`
 /// is not the same in every `sh`, 512 or 1024 bytes, so it is measured with a
-/// file that is cut at one unit.
+/// file that is cut at one unit, written 512 bytes at a time: what a system
+/// does with a write that is only half inside the limit does not count. Another
+/// size would put the limit somewhere else, so the command stops and says it.
 #[cfg(unix)]
 pub fn file_size_limit(bytes: u64) -> String {
     format!(
         "probe=$(mktemp); \
-         (trap '' XFSZ; ulimit -f 1; head -c 4096 /dev/zero >\"$probe\") 2>/dev/null; \
-         unit=$(wc -c <\"$probe\"); rm -f \"$probe\"; ulimit -f $(({bytes} / unit))"
+         (trap '' XFSZ; ulimit -f 1; dd if=/dev/zero of=\"$probe\" bs=512 count=8) 2>/dev/null; \
+         unit=$(($(wc -c <\"$probe\"))); rm -f \"$probe\"; \
+         case $unit in 512 | 1024) ;; *) echo \"ulimit -f: unit of $unit bytes\" >&2; exit 97 ;; esac; \
+         ulimit -f $(({bytes} / unit))"
     )
 }
 

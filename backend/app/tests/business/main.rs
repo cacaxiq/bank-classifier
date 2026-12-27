@@ -2,6 +2,7 @@
 //! HTTP adapter. The application is built only by `bank_classifier::testing`.
 
 mod process;
+mod report_model;
 mod sp001_contract;
 mod sp001_logging;
 mod sp001_protection;
@@ -32,6 +33,8 @@ mod sp011_card;
 mod sp011_counting;
 mod sp011_older_bills;
 mod sp011_other_account;
+mod sp012_report;
+mod sp013_evolution;
 mod sp015_limits;
 mod sp015_refusals;
 mod sp015_store;
@@ -39,3 +42,6 @@ mod sp016_imports;
 mod sp016_private;
 mod sp017_window;
 mod sp018_store;
+mod sp019_card_payments;
+mod sp019_contract;
+mod sp019_other_account;

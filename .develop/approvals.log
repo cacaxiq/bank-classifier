@@ -6,3 +6,5 @@
 2026-12-27T00:53:53Z|specs-revision|approved|project owner|C-002: architecture revision 4 and nine specs at version 2
 2026-12-27T00:53:54Z|autonomy|approved|project owner|no interaction until the product is ready; stop only for what only a person can resolve
 2026-12-27T01:19:11Z|foundation|approved|project owner|under the autonomy grant of 2026-12-27: review, security and QA approved
+2026-12-27T10:47:37Z|github-actions|approved|project owner|OQ-3 and ADR 0018 points 1 and 2: build and test for Windows and Mac on GitHub Actions, with actions/checkout, upload-artifact and download-artifact
+2026-12-27T10:51:47Z|github-actions-settings|approved|project owner|The owner says both settings are saved: approval for all external contributors, read-only workflow permissions. Not verifiable from here

@@ -1,6 +1,6 @@
 //! Optional: the private exports in `BANK_CLASSIFIER_SAMPLES_DIR`, read by
-//! the product into a temporary store (SP-003, SP-004, SP-006, SP-010, SP-011
-//! and SP-016, "Tests").
+//! the product into a temporary store (SP-003, SP-004, SP-006, SP-010, SP-011,
+//! SP-012, SP-013 and SP-016, "Tests").
 //!
 //! Nothing of a file is ever printed: a message has the position of the file
 //! in the folder, line numbers and counts. For the same reason every check is
@@ -54,6 +54,7 @@ async fn real_samples() {
         }
     }
     check_that_nothing_counts_twice(&checking, &cards).await;
+    check_the_reports(&checking, &cards);
     check_together(&checking).await;
     checking.reverse();
     check_together(&checking).await;
@@ -389,6 +390,149 @@ async fn check_that_nothing_counts_twice(
     let spending = -count("category_kind = 'spending'") - count(&format!("{uncategorized} < 0"));
     let income = count("category_kind = 'income'") + count(&format!("{uncategorized} >= 0"));
     assert!(told("spending_cents") == spending && told("income_cents") == income);
+}
+
+/// On the real process, with every file in an account of its type: the figures
+/// of every month, of all accounts and of each, are the sums of the movements
+/// of the list, and each point of the evolution is the summary of its month
+/// (S-007/AC-1, AC-8 and AC-9). Says only counts.
+fn check_the_reports(checking: &[(usize, Vec<u8>)], cards: &[(usize, Vec<u8>)]) {
+    let folder = data_folder();
+    let mut quiet = command(folder.path());
+    quiet.stdout(Stdio::null());
+    let process = RunningProcess::spawn(quiet, folder.path());
+    let mut scopes = vec![String::new()];
+    for (files, account_type) in [(checking, "checking"), (cards, "credit_card")] {
+        let input = json!({ "name": account_type, "type": account_type });
+        let (_, account) = process.send_json("POST", "/api/accounts", &input);
+        let account = account["id"].as_str().unwrap_or_default();
+        for (_, file) in files {
+            process.import(account, file);
+        }
+        scopes.push(format!("&account_id={account}"));
+    }
+    let get = |address: &str| {
+        let (status, body) = process.send_json("GET", address, &Value::Null);
+        assert!(status == 200, "a report is refused: {status}");
+        body
+    };
+    let number = |value: &Value| value.as_i64().unwrap_or(i64::MIN);
+    let everything_of = |query: &str| {
+        let mut found: Vec<Value> = Vec::new();
+        loop {
+            let offset = found.len();
+            let page = get(&format!(
+                "/api/transactions?limit=200&offset={offset}&{query}"
+            ));
+            let items = page["items"].as_array().cloned().unwrap_or_default();
+            if items.is_empty() {
+                return found;
+            }
+            found.extend(items);
+        }
+    };
+    let sum =
+        |items: &[&Value]| -> i64 { items.iter().map(|one| number(&one["amount_cents"])).sum() };
+
+    for (position, account) in scopes.iter().enumerate() {
+        let told = get(&format!("/api/reports/months?{account}"));
+        let months: Vec<String> = told["months"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|month| month.as_str().unwrap_or_default().to_string())
+            .collect();
+        let movements = everything_of(account);
+        let mut dated: Vec<_> = movements
+            .iter()
+            .map(|one| one["movement_date"].as_str().unwrap_or_default()[..7].to_string())
+            .collect();
+        dated.sort();
+        dated.dedup();
+        dated.reverse();
+        assert!(months == dated, "scope {position}: other months");
+
+        let (mut groups, mut counted) = (Vec::new(), 0);
+        for (index, month) in months.iter().enumerate() {
+            let scope = format!("from={month}&to={month}{account}");
+            let summary = get(&format!("/api/reports/summary?{scope}"));
+            let of_month: Vec<_> = movements
+                .iter()
+                .filter(|one| {
+                    let date = one["movement_date"].as_str().unwrap_or_default();
+                    date.starts_with(month.as_str())
+                })
+                .collect();
+            let is_in = |one: &Value| number(&one["amount_cents"]) >= 0;
+            let on_side = |kind: &str, money_in: bool| -> Vec<&Value> {
+                let is_there = |one: &&&Value| {
+                    let its_kind = &one["category_kind"];
+                    *its_kind == kind || (*its_kind == "uncategorized" && is_in(one) == money_in)
+                };
+                of_month.iter().filter(is_there).copied().collect()
+            };
+            let (income, spending) = (on_side("income", true), on_side("spending", false));
+            let holds = number(&summary["income_cents"]) == sum(&income)
+                && number(&summary["spending_cents"]) == -sum(&spending)
+                && number(&summary["balance_cents"]) == sum(&income) + sum(&spending);
+            assert!(holds, "scope {position}, month {index}: not its movements");
+            for (side, sign, items) in [
+                ("income_by_category", 1, &income),
+                ("spending_by_category", -1, &spending),
+            ] {
+                let lines = summary[side].as_array().cloned().unwrap_or_default();
+                let mut held = 0;
+                for line in &lines {
+                    let of_it: Vec<_> = items
+                        .iter()
+                        .filter(|one| one["category_id"] == line["category_id"])
+                        .copied()
+                        .collect();
+                    held += of_it.len();
+                    let holds = number(&line["total_cents"]) == sign * sum(&of_it);
+                    assert!(holds, "scope {position}, month {index}: a category");
+                }
+                assert!(held == items.len(), "scope {position}: a line is missing");
+            }
+            let told = summary["top_spending_groups"].as_array();
+            for group in told.into_iter().flatten() {
+                let id = group["group_id"].as_str().unwrap_or_default();
+                let list = everything_of(&format!(
+                    "{scope}&group_id={id}&direction=out&counted_as=counted"
+                ));
+                let holds = number(&group["total_cents"]) == -sum(&list.iter().collect::<Vec<_>>())
+                    && number(&group["transaction_count"]) == list.len() as i64;
+                assert!(holds, "scope {position}, month {index}: a group");
+            }
+            groups.push(told.map_or(0, Vec::len));
+            counted += of_month.len();
+        }
+        assert!(counted == movements.len());
+
+        let (Some(newest), Some(oldest)) = (months.first(), months.last()) else {
+            continue;
+        };
+        let evolution = get(&format!(
+            "/api/reports/evolution?from={oldest}&to={newest}{account}"
+        ));
+        let points = evolution["points"].as_array().cloned().unwrap_or_default();
+        for (index, point) in points.iter().enumerate() {
+            let month = point["month"].as_str().unwrap_or_default();
+            let summary = get(&format!(
+                "/api/reports/summary?from={month}&to={month}{account}"
+            ));
+            let names = ["income_cents", "spending_cents", "balance_cents"];
+            let holds = names.iter().all(|name| point[name] == summary[name]);
+            assert!(holds, "scope {position}, point {index}: not its month");
+        }
+        let account = ["all accounts", "checking", "card"][position];
+        println!(
+            "reports of {account}: {} months with data, each equal to its movements ({counted}); \
+             {} points equal to their month; groups for each month: {groups:?}",
+            months.len(),
+            points.len()
+        );
+    }
 }
 
 /// Whether the file is the export of a checking account: the one of a card has

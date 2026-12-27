@@ -22,8 +22,8 @@ export const navigation: readonly NavigationGroup[] = [
   {
     label: groups.analysis,
     entries: [
-      { path: '/relatorio', label: entries.report, icon: 'bars', ready: false },
-      { path: '/evolucao', label: entries.evolution, icon: 'trend', ready: false },
+      { path: '/relatorio', label: entries.report, icon: 'bars', ready: true },
+      { path: '/evolucao', label: entries.evolution, icon: 'trend', ready: true },
     ],
   },
   {

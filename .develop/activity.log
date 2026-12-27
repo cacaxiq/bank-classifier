@@ -219,3 +219,48 @@
 2026-12-27T10:37:00Z|architect|team|SP-012|Cycle 08: corrections, monthly report, evolution
 2026-12-27T10:37:02Z|team|dev-backend|SP-012|T-073, T-076, T-030, T-033, T-074 assigned
 2026-12-27T10:37:03Z|team|dev-frontend|SP-012|T-031, T-077, T-032, T-034, T-075, T-080 assigned
+2026-12-27T10:47:37Z|user|team|github-actions|github-actions approved by project owner
+2026-12-27T10:47:39Z|user|infra|SP-017|GitHub Actions approved
+2026-12-27T10:51:47Z|user|team|github-actions-settings|github-actions-settings approved by project owner
+2026-12-27T10:51:49Z|user|infra|SP-017|GitHub settings done: the first build may be pushed
+2026-12-27T11:12:49Z|dev-backend|dev-frontend|SP-012|Reports ready: every figure equals its movements, to the cent
+2026-12-27T11:28:59Z|infra|security|SP-017|Windows and Mac builds ready for the first run
+2026-12-27T11:29:33Z|dev-frontend|team|SP-012|Report and evolution screens ready
+2026-12-27T11:30:10Z|dev-frontend|team|SP-019|One warning at a time; figures open their movements
+2026-12-27T11:30:10Z|team|||Finding 51 resolved
+2026-12-27T11:30:11Z|team|||Finding 52 resolved
+2026-12-27T11:30:11Z|team|||Finding 53 resolved
+2026-12-27T11:30:12Z|team|||Finding 54 resolved
+2026-12-27T11:30:12Z|team|||Finding 55 resolved
+2026-12-27T11:30:13Z|team|||Finding 56 resolved
+2026-12-27T11:34:12Z|team|||Finding 42 resolved
+2026-12-27T11:34:13Z|security|infra|SP-017|Workflow may be pushed; two small fixes first
+2026-12-27T11:44:36Z|reviewer|infra|SP-017|Build approved; one sentence of the guide sent back
+2026-12-27T11:44:36Z|reviewer|architect|SP-014|Finding 57 (low): On a Mac, a data copy restored from a pen may leave the folder open to others
+2026-12-27T11:49:01Z|infra|team|SP-017|First build started on GitHub
+2026-12-27T12:05:36Z|team|reviewer|SP-012|Report, evolution and warnings ready to check
+2026-12-27T12:13:29Z|reviewer|team|SP-012|Review approved: 23318 figures compared, none different
+2026-12-27T12:13:30Z|reviewer|dev-frontend|SP-019|Finding 58 (low): The wrong-account warning can name one import when many brought the rows
+2026-12-27T12:13:31Z|reviewer|dev-frontend|SP-012|Finding 59 (low): Shares under 0.005% read 0%
+2026-12-27T12:13:32Z|reviewer|architect|SP-009|Finding 60 (low): Transfers to different phone numbers become one place
+2026-12-27T12:13:33Z|reviewer|dev-frontend|SP-013|Finding 61 (low): Hand-typed years outside the data give an error or a huge list
+2026-12-27T12:14:19Z|infra|dev-frontend|SP-017|First build: opens by double click on Windows and Mac; keyboard tests fail in Safari
+2026-12-27T12:17:25Z|qa|team|SP-012|QA approved: 752 of 752 report figures equal their lists
+2026-12-27T12:17:26Z|qa|dev-frontend|SP-013|Finding 62 (medium): The start of the card and an unfinished month can look like a change in spending
+2026-12-27T12:17:26Z|qa|dev-frontend|SP-013|Finding 63 (medium): One category followed does not say how much is still uncategorized
+2026-12-27T12:22:26Z|security|team|SP-012|Security approved; the four QA images checked against the real files: all invented
+2026-12-27T12:22:27Z|security|dev-backend|SP-013|Finding 64 (low): A date in year 1 or 9999 makes the evolution huge
+2026-12-27T12:30:29Z|team|||Finding 64 resolved
+2026-12-27T12:30:30Z|team|||Finding 58 resolved
+2026-12-27T12:30:31Z|dev-backend|dev-frontend|SP-013|Accounts say when their movements begin; absurd dates are refused
+2026-12-27T12:39:18Z|dev-frontend|infra|SP-017|Safari and Firefox fixes sent to a test run on the three systems
+2026-12-27T12:41:01Z|team|||Finding 59 resolved
+2026-12-27T12:41:02Z|team|||Finding 61 resolved
+2026-12-27T12:41:02Z|team|||Finding 62 resolved
+2026-12-27T12:41:03Z|team|||Finding 63 resolved
+2026-12-27T12:41:03Z|dev-frontend|reviewer|SP-013|Incomplete months are drawn as incomplete
+2026-12-27T12:50:30Z|reviewer|team|SP-013|Second look approved
+2026-12-27T12:50:30Z|reviewer|dev-frontend|SP-013|Finding 65 (medium): Months after the last card statement look complete and cheaper
+2026-12-27T12:50:31Z|reviewer|dev-frontend|SP-013|Finding 66 (low): With a gap of over 60 months the first month shown can be wrong
+2026-12-27T12:53:44Z|qa|team|SP-013|Second look approved; 752 of 752 real figures right again
+2026-12-27T12:53:45Z|qa|dev-frontend|SP-019|Finding 67 (low): With exactly half the rows in another account the message suggests coincidence

@@ -3,9 +3,10 @@
 
 use time::Date;
 
-use super::card_payments::{only_card, OlderCardPayments};
-use super::{CategorizedTransactionReader, CountedAs};
-use crate::categorization::CategoryKind;
+use super::card_payments::{older_card_payments, OlderCardPayments};
+use super::groups::{top_groups, Group};
+use super::{CategorizedTransactionReader, CountedAs, TransactionFilter};
+use crate::categorization::{CardPaymentCategories, CategoryKind};
 use crate::ports::{CurrentOwner, StoreFailure};
 use crate::shared::{normalize, Direction, Money, Month};
 
@@ -60,7 +61,7 @@ pub struct MovementTotals {
     pub money_out: Money,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Summary {
     /// Of the oldest and of the newest transaction in scope, internal
     /// transfers included; absent when there is none.
@@ -79,33 +80,41 @@ pub struct Summary {
     pub internal_transfers: MovementTotals,
     pub older_card_payments: Option<OlderCardPayments>,
     pub uncategorized: MovementTotals,
+    /// Where most money went out to: 10 at most, the largest total first.
+    pub top_spending_groups: Vec<Group>,
 }
 
 /// The figures of the current owner for a filter.
 pub struct GetSummary<'a> {
     pub transactions: &'a dyn CategorizedTransactionReader,
     pub current_owner: &'a dyn CurrentOwner,
-    /// The category that the starting data gives to the payments of a card.
-    pub card_payment_category: &'a str,
+    pub card_payment_categories: &'a dyn CardPaymentCategories,
 }
 
 impl GetSummary<'_> {
     pub fn run(&self, filter: &SummaryFilter) -> Result<Summary, StoreFailure> {
         let owner = self.current_owner.current_owner();
         let mut summary = Summary::of(&self.transactions.amounts(&owner, filter)?);
-        let cards = self.transactions.cards(&owner)?;
-        if let Some((card, first)) = only_card(&cards) {
-            let category = self.card_payment_category;
-            let payments = self.transactions.card_payments(&owner, category)?;
-            summary.older_card_payments = OlderCardPayments::of(card, first, &payments, filter);
-        }
+        let categories = self.card_payment_categories;
+        summary.older_card_payments =
+            older_card_payments(self.transactions, categories, &owner, filter)?;
+        // The list behind the figure of a group.
+        let spent = TransactionFilter {
+            account_id: filter.account_id.clone(),
+            from: filter.from,
+            to: filter.to,
+            direction: Some(Direction::Out),
+            counted_as: Some(CountedAs::Counted),
+            ..TransactionFilter::default()
+        };
+        summary.top_spending_groups = top_groups(self.transactions.listed(&owner, &spent)?);
         Ok(summary)
     }
 }
 
 impl Summary {
     /// `amounts` has what moved in each category, in each direction. The older
-    /// payments of a card are not told by them.
+    /// payments of a card and the groups are not told by them.
     pub fn of(amounts: &[CategoryAmount]) -> Self {
         let income_by_category = side(amounts, CountedAs::Income, 1);
         let spending_by_category = side(amounts, CountedAs::Spending, -1);
@@ -128,6 +137,7 @@ impl Summary {
             internal_transfers: MovementTotals::of(amounts, CategoryKind::InternalTransfer),
             older_card_payments: None,
             uncategorized: MovementTotals::of(amounts, CategoryKind::Uncategorized),
+            top_spending_groups: Vec::new(),
             income_by_category,
             spending_by_category,
         }
@@ -223,7 +233,7 @@ fn shares(totals: &[i64]) -> Vec<i64> {
 
 /// `part` in `whole`, in basis points, rounded to the nearest; nothing when
 /// `whole` is zero.
-fn share(part: i64, whole: i64) -> Option<i64> {
+pub(super) fn share(part: i64, whole: i64) -> Option<i64> {
     if whole == 0 {
         return None;
     }

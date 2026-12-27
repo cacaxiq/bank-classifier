@@ -76,17 +76,20 @@ export function IconButton({
 /** Goes to another screen, with the weight of a button. */
 export function ButtonLink({
   to,
+  state,
   children,
   variant = 'primary',
   icon,
 }: {
   to: string;
+  /** Kept with the visit. */
+  state?: unknown;
   children: ReactNode;
   variant?: Exclude<Variant, 'danger'>;
   icon?: IconName;
 }) {
   return (
-    <Link to={to} className={`button button--${variant}`}>
+    <Link to={to} state={state} className={`button button--${variant}`}>
       {icon && <Icon name={icon} />}
       <span>{children}</span>
     </Link>

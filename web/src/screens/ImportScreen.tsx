@@ -70,8 +70,9 @@ function Steps({
   const [address] = useSearchParams();
   const [importing, setImporting] = useState(false);
   /** She wants to choose the columns, though the account remembers them. */
-  const [remapping, setRemapping] = useState(false);
+  const [remapping, setRemapping] = useState<{ importConfirmed: string | undefined }>();
   const remembered = read && !read.preview.layout_changed ? read.preview.remembered_mapping : undefined;
+  const account = accounts.find(({ id }) => id === read?.statement.accountId);
 
   return (
     <>
@@ -82,23 +83,25 @@ function Steps({
         disabled={importing}
         onChange={() => setRead(undefined)}
         onRead={(statement, preview) => {
-          setRemapping(false);
+          setRemapping(undefined);
           setRead({ statement, preview });
         }}
       />
-      {read && remembered && !remapping && (
+      {read && account && remembered && !remapping && (
         <RememberedStep
           {...read}
+          account={account}
           mapping={remembered}
-          onRemap={() => setRemapping(true)}
+          onRemap={(importConfirmed) => setRemapping({ importConfirmed })}
           onImporting={setImporting}
           onImported={onImported}
         />
       )}
-      {read && (!remembered || remapping) && (
+      {read && account && (!remembered || remapping) && (
         <ColumnsStep
           {...read}
-          account={accounts.find(({ id }) => id === read.statement.accountId)}
+          account={account}
+          importConfirmed={remapping?.importConfirmed}
           onImporting={setImporting}
           onImported={onImported}
         />

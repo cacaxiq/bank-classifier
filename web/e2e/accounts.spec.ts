@@ -5,6 +5,7 @@ import { expectAccessible, inEveryLook } from './checks';
 import { button, copy as columnsCopy, expect, expectResult, read, select, step, tabTo, test } from './importing';
 import { count, rows } from './movements';
 import { bankExport, cardExport, inMemory } from './statement.mjs';
+import { pressTab } from './keyboard';
 
 const { accounts: copy, transactions } = messages;
 const { internalTransfers: internal } = transactions.summary;
@@ -25,7 +26,7 @@ test('S-005/AC-1: two accounts of each type, one of them by keyboard, each with 
   await page.keyboard.press('Enter');
   await expect(form.getByRole('textbox')).toBeFocused();
   await page.keyboard.type('Cartão A');
-  await page.keyboard.press('Tab');
+  await pressTab(page);
   await page.keyboard.press('ArrowRight');
   await expect(form.getByRole('radio', { name: copy.types.credit_card })).toBeChecked();
   await inEveryLook(page, () => expect(form).toBeVisible());
@@ -169,7 +170,7 @@ test('QA 3: bills from before the card begins: how many, how much and what is mi
     cardExport(['28', '26', '24', '22', '20'].map((day) => [day, `LOJA INVENTADA ${day}`, '10.00'] as const)),
   );
   const older = page.getByText(
-    /^2 pagamentos do cartão, no total de 420,50\s€, são anteriores a 20\/03\/2026, o primeiro dia de «Cartão CGD»\. .* as despesas dessa altura estão incompletas\./,
+    /^2 pagamentos do cartão \(420,50\s€\) são de antes de 20\/03\/2026: faltam as compras desses meses\.$/,
   );
   await expect(older).toBeVisible();
   await inEveryLook(page, () => expect(older).toBeVisible());

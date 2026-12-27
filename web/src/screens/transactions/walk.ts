@@ -1,5 +1,6 @@
 import type { TransactionOrder, TransactionPage } from '../../api/client';
 import { readPage } from '../pages';
+import type { Limits } from './address';
 
 /*
  * Going through a list that changes while she works on it (SP-018). A page is
@@ -22,9 +23,7 @@ const READINGS = 5;
 export type Reason = 'reordered' | 'changedHere' | 'longList' | 'changedElsewhere';
 
 /** What tells one list from another: a change of any of them starts it again. */
-export type ListKey = {
-  categoryId?: string;
-  accountId?: string;
+export type ListKey = Limits & {
   /** Only the list of what has no category can be ordered. */
   order?: TransactionOrder;
 };

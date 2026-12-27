@@ -79,6 +79,7 @@ impl CreateAccount<'_> {
             account_type,
             has_mapping: false,
             transaction_count: 0,
+            movement_dates: None,
         })
     }
 }

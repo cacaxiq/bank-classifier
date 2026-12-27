@@ -613,6 +613,9 @@
   height: 4rem;
 }
 @container (min-width: 36rem) {
+  .figures__grid--featured {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   .figure--featured {
     padding-block: var(--space-6);
   }
@@ -797,6 +800,8 @@
   }
   .table--stack tbody tr {
     display: grid;
+    /* A long label takes two lines before a long amount leaves the row. */
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--space-1);
     padding: var(--space-3) 0;
   }
@@ -826,6 +831,8 @@
     content: attr(data-label) / '';
     color: var(--color-text-muted);
     font-size: var(--text-sm);
+    text-align: start;
+    white-space: normal;
   }
 }
 
@@ -1685,6 +1692,22 @@
   background: var(--color-primary-soft);
   overflow-wrap: anywhere;
 }
+.filter__said {
+  display: grid;
+  gap: var(--space-1);
+}
+.filter__limits,
+.filter__sum {
+  font-weight: var(--weight-strong);
+}
+.filter__sum {
+  font-variant-numeric: tabular-nums;
+}
+.filter__ways {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+}
 /* Follows her down the list, which is where she is working. */
 .notice {
   display: grid;
@@ -2154,4 +2177,396 @@
   display: grid;
   gap: var(--space-1);
   margin-bottom: var(--space-1);
+}
+/* Still in the page, for what comes into it to be announced; it takes no room. */
+.sign__said:empty {
+  position: absolute;
+}
+
+/* Columns by month: the values of one month, then the drawing. Marks differ by
+   outline, by order or by side first, and by colour last. */
+.months {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  container-type: inline-size;
+}
+.months__shown {
+  display: grid;
+  gap: var(--space-2) var(--space-6);
+}
+.months__name {
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-strong);
+  line-height: var(--line-heading);
+}
+.months__values {
+  display: grid;
+  gap: var(--space-1) var(--space-6);
+}
+.months__values > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+.months__values dt {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+.months__values dd {
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+.months__sample {
+  flex: none;
+  width: 0.875rem;
+  height: 0.875rem;
+}
+/* Each value has its own place, so that nothing moves from month to month. */
+@container (min-width: 40rem) {
+  .months__shown {
+    grid-template-columns: 11rem minmax(0, 1fr);
+    align-items: end;
+  }
+  .months__values {
+    grid-template-columns: repeat(3, minmax(0, auto));
+    justify-content: start;
+  }
+  .months__values > div {
+    display: grid;
+    /* The numbers stay in line when one of the words takes two. */
+    align-content: end;
+    min-width: 9rem;
+  }
+  .months__values dd {
+    font-size: var(--text-lg);
+  }
+}
+.months__frame {
+  position: relative;
+}
+.months__scroll {
+  overflow-x: auto;
+  overflow-y: hidden;
+  border-radius: var(--radius-control);
+}
+.months__drawing,
+.months__scale {
+  display: block;
+}
+.months__scale {
+  position: absolute;
+  inset: 0 auto auto 0;
+  pointer-events: none;
+}
+.months text {
+  fill: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.months__ground {
+  fill: var(--color-surface);
+}
+.months__label {
+  text-anchor: middle;
+}
+.months__year {
+  font-weight: var(--weight-strong);
+}
+.months__line,
+.months__zero {
+  fill: none;
+  stroke: var(--color-chart-grid);
+}
+.months__zero {
+  stroke: var(--color-border-control);
+}
+.months__since {
+  fill: none;
+  stroke: var(--color-text-muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 6 4;
+}
+.months__pointed {
+  fill: var(--color-surface-hover);
+}
+.months__mark--in {
+  fill: var(--color-surface);
+  stroke: var(--color-chart-2);
+  stroke-width: 1.5;
+}
+.months__mark--out {
+  fill: var(--color-chart-1);
+}
+.months__mark--difference {
+  fill: var(--color-chart-3);
+}
+/* Not finished: an outline that is cut, and stripes in place of a full ground. */
+.months__mark--in.months__mark--partial {
+  stroke-dasharray: 3.5 2.5;
+}
+.months__mark--out.months__mark--partial {
+  stroke: var(--color-chart-1);
+  stroke-width: 1.5;
+}
+.months__mark--difference.months__mark--partial {
+  stroke: var(--color-chart-3);
+  stroke-width: 1.5;
+}
+.months__stripe--out {
+  fill: var(--color-chart-1);
+}
+.months__stripe--difference {
+  fill: var(--color-chart-3);
+}
+.months__partial .months__mark--out {
+  fill: none;
+}
+.months__stripes {
+  fill: none;
+  stroke: var(--color-chart-1);
+  stroke-width: 1.5;
+}
+.months__partial {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+/* What has to be known of a month, under its name above the drawing. */
+.months__note {
+  display: block;
+  min-height: 1.5em;
+  color: var(--color-text-muted);
+  font-family: var(--font-text);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+  line-height: var(--line-text);
+  letter-spacing: 0;
+}
+/* The same beside the month in the table. */
+.evolution__note {
+  display: inline-block;
+  margin-inline-start: var(--space-2);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-regular);
+}
+/* One sentence, and the reason one press away. */
+.missing {
+  display: grid;
+  gap: var(--space-1);
+}
+.missing summary {
+  width: fit-content;
+  min-height: 1.5rem;
+  color: var(--color-primary);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.missing details > p {
+  padding-top: var(--space-1);
+}
+/* The colours of the system: outline against full, and the side of the line. */
+@media (forced-colors: active) {
+  .months__mark,
+  .totals .totals__bar:not(.totals__bar--open) {
+    fill: CanvasText;
+  }
+  .months__mark--in,
+  .totals .totals__bar--open {
+    fill: Canvas;
+    stroke: CanvasText;
+  }
+  .months__stripe {
+    fill: CanvasText;
+  }
+  .months__stripes,
+  .months .months__mark--partial {
+    stroke: CanvasText;
+  }
+  .months__partial .months__mark--out {
+    fill: Canvas;
+  }
+  .months__line,
+  .months__zero {
+    stroke: GrayText;
+  }
+  .months__since {
+    stroke: CanvasText;
+  }
+  .months__pointed {
+    fill: Canvas;
+    stroke: Highlight;
+  }
+  .months text {
+    fill: CanvasText;
+  }
+  .months__ground {
+    fill: Canvas;
+  }
+}
+/* The places where most was spent: a table with the bars of the totals, and
+   how many movements each has. */
+.totals .category > a > bdi {
+  display: inline;
+}
+@container (min-width: 30rem) {
+  .totals--places .totals__category {
+    grid-template-columns: minmax(0, 18rem) minmax(0, 1fr);
+  }
+}
+/* In a narrow place the number of movements goes under the name and its bar. */
+@container (max-width: 30rem) {
+  .totals--places :is(table, tbody) {
+    display: block;
+  }
+  .totals--places thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  /* One grid for all the rows: the bars share one line and one length. */
+  .totals--places tbody {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: var(--space-3);
+  }
+  .totals--places tbody tr {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    padding-block: var(--space-2);
+  }
+  .totals--places tbody tr + tr {
+    border-top: 1px solid var(--color-border);
+  }
+  .totals--places .table tbody tr > * {
+    padding: 0;
+    border: 0;
+  }
+  .totals--places .table__cell--end:nth-child(2) {
+    grid-area: 2 / 1;
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+    text-align: start;
+  }
+  .totals--places .table__cell--end:nth-child(3) {
+    grid-area: 1 / 2;
+  }
+  .totals--places .table__unit {
+    display: inline;
+  }
+}
+
+/* The reports: what they are of, above everything, then one block after another */
+.period {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: end;
+  gap: var(--space-3) var(--space-4);
+}
+.period__turn {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.period__turn > .button {
+  padding-inline: var(--space-3);
+}
+/* Here the label of the account is above it, as in the others. */
+.period .order > .field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  max-width: none;
+}
+/* In a narrow window the label goes beside, so that the figures come sooner. */
+@media (max-width: 39.99rem) {
+  .period .field {
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+    align-items: center;
+  }
+  .period .order > .field {
+    grid-template-columns: 5.5rem minmax(0, 1fr);
+  }
+  .period .field__control {
+    margin-top: 0;
+  }
+  .period .field__error {
+    grid-column: 2;
+  }
+}
+.evolution__missing p {
+  max-width: 58rem;
+}
+@media (min-width: 40rem) {
+  .period {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .period__turn {
+    justify-self: start;
+  }
+}
+@media (min-width: 52rem) {
+  .period {
+    grid-template-columns: minmax(0, 14rem) auto minmax(0, 1fr);
+  }
+  .period > .order {
+    justify-self: end;
+    width: min(100%, 16rem);
+  }
+  .period--range {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    align-items: start;
+  }
+  .period--range > .order {
+    width: 100%;
+  }
+}
+.report {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+}
+/* What is missing, or to be done: one quiet line between the figures and the bars. */
+.report__know {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border-radius: var(--radius-panel);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-raised);
+}
+.report__know > .notes__action {
+  justify-content: space-between;
+  color: inherit;
+}
+/* Of another month: only when the answer takes long enough to be noticed. */
+.report--refreshing > * {
+  opacity: 0.5;
+  transition: opacity var(--motion-fast) ease-out 200ms;
+}
+/* A figure is a link: the line says so, and the figure is still what is seen. */
+.figure__value a {
+  color: inherit;
+  text-decoration-color: color-mix(in srgb, currentcolor 40%, transparent);
+  text-decoration-thickness: 1px;
+}
+.figure__value a:hover {
+  text-decoration-color: currentcolor;
+}
+.figure--featured a:focus-visible {
+  outline-color: var(--color-on-hero);
 }

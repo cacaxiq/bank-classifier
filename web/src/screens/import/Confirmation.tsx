@@ -1,11 +1,14 @@
-import { useId, type ReactNode, type Ref } from 'react';
+import { useId, useState, type ReactNode, type Ref } from 'react';
+import { Link } from 'react-router';
 import type { FoundInOtherAccount, MappingNotRemembered } from '../../api/client';
 import { CheckboxField } from '../../components/Field';
 import { FilledText } from '../../components/FilledText';
 import { Message } from '../../components/Message';
-import { formatCount, formatCounted } from '../../format';
+import { formatCount, formatCounted, formatDayOf } from '../../format';
 import { messages } from '../../messages';
 
+/** Where an import is deleted. */
+const HISTORY_PATH = '/historico';
 const { moneyIn, otherAccount, notRemembered } = messages.import;
 
 type Answer = {
@@ -57,22 +60,92 @@ export function MoneyInWarning({ sign, ...answer }: Answer & { sign: keyof typeo
   );
 }
 
-/** The account chosen is probably not the one of the file. */
-export function OtherAccountWarning({ found, ...answer }: Answer & { found: FoundInOtherAccount }) {
-  const account = <bdi>{found.account_name}</bdi>;
-  return (
-    <Confirmation
-      title={<FilledText text={otherAccount.title} values={{ account }} />}
-      label={otherAccount.confirm}
-      {...answer}
-    >
+/**
+ * One thing at a time: when the first reading of the file asks for this
+ * confirmation, the rest of the step is `held` back until she gives it.
+ * `opened`: it was, and is in sight now, whatever she does with the box.
+ */
+export function useOneAtATime(first: FoundInOtherAccount | undefined, confirmed: boolean | undefined) {
+  const [asked] = useState(first?.confirmation_required === true && !confirmed);
+  const [held, setHeld] = useState(asked);
+  if (held && confirmed) {
+    setHeld(false);
+  }
+  return { held, opened: asked && !held };
+}
+
+/**
+ * Rows of the file are in another account. Nobody knows which of the two is
+ * wrong, so the way out of both is given. A warning with its box when the
+ * application asks for a confirmation; otherwise she is only told, and that
+ * a few equal rows can be a coincidence.
+ */
+export function OtherAccountNote({
+  found,
+  chosen,
+  answer,
+}: {
+  found: FoundInOtherAccount;
+  /** The name of the account the file is for. */
+  chosen: string;
+  answer: Answer;
+}) {
+  const values = {
+    account: <bdi>{found.account_name}</bdi>,
+    chosen: <bdi>{chosen}</bdi>,
+    file: <bdi>{found.import_file_name}</bdi>,
+    date: formatDayOf(found.imported_at),
+    found: formatCount(found.row_count),
+    total: formatCount(found.file_row_count),
+    imports: formatCount(found.import_count),
+    rows: formatCount(found.import_row_count),
+  };
+  const many = found.import_count > 1;
+  const rows = many
+    ? otherAccount.manyImports
+    : formatCounted(found.row_count, otherAccount.rows, { total: formatCount(found.file_row_count) });
+  const toHistory = <Link to={HISTORY_PATH}>{otherAccount.history}</Link>;
+  if (!found.confirmation_required) {
+    return (
+      <Message kind="info" title={<FilledText text={formatCounted(found.row_count, otherAccount.some)} values={values} />}>
+        <p>
+          <FilledText text={found.file_row_count === 1 ? otherAccount.few.only : rows} values={values} />
+        </p>
+        <p>{otherAccount.few.chance}</p>
+        <p>
+          {otherAccount.few.wrong} {toHistory}
+        </p>
+      </Message>
+    );
+  }
+  const text = (
+    <>
       <p>
-        {formatCounted(found.row_count, otherAccount.rows, { total: formatCount(found.file_row_count) })}
+        <FilledText text={rows} values={values} />
+      </p>
+      <p>
+        <FilledText text={many ? otherAccount.wrongManyBefore : otherAccount.wrongBefore} values={values} />{' '}
+        {toHistory}
+      </p>
+      <p>
+        <FilledText text={otherAccount.wrongNow} values={values} />
       </p>
       <p>{otherAccount.twice}</p>
+    </>
+  );
+  return (
+    <Confirmation title={<FilledText text={otherAccount.title} values={values} />} label={otherAccount.confirm} {...answer}>
+      {text}
     </Confirmation>
   );
 }
+
+/** Says, to who does not see it, that what the warning held back has appeared. */
+export const NowInSight = ({ shown }: { shown: boolean }) => (
+  <p className="visually-hidden" role="status">
+    {shown && otherAccount.opened}
+  </p>
+);
 
 /** Why she will choose the columns again the next time. */
 export function NotRemembered({ reason }: { reason: MappingNotRemembered }) {

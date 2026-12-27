@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   previewStatement,
+  type Account,
   type ColumnMapping,
   type ImportPreview,
   type ImportResult,
@@ -10,7 +11,7 @@ import { Button } from '../../components/Button';
 import { Message } from '../../components/Message';
 import { formatCounted } from '../../format';
 import { messages } from '../../messages';
-import { MoneyInWarning, OtherAccountWarning } from './Confirmation';
+import { MoneyInWarning, NowInSight, OtherAccountNote, useOneAtATime } from './Confirmation';
 import { ReadingTable } from './ReadingTable';
 import { Step } from './Step';
 import { useImport } from './useImport';
@@ -23,6 +24,7 @@ const { columns, remembered: copy, row } = messages.import;
  */
 export function RememberedStep({
   statement,
+  account,
   preview,
   mapping,
   onRemap,
@@ -30,16 +32,19 @@ export function RememberedStep({
   onImported,
 }: {
   statement: Statement;
+  /** The one the file is for. */
+  account: Pick<Account, 'name'>;
   preview: ImportPreview;
   /** The remembered one, with the header where this file has it. */
   mapping: ColumnMapping;
-  onRemap: () => void;
+  onRemap: (importConfirmed: string | undefined) => void;
   onImporting: (importing: boolean) => void;
   onImported: (result: ImportResult) => void;
 }) {
   const [{ mostly_money_in: mostlyMoneyIn = false, found_in_other_account: found }, setLatest] = useState(preview);
   const { importing, refused, confirmed, answerTo, submit } = useImport({
     statement,
+    found,
     onImporting,
     onImported,
     onUnconfirmed: async (what) =>
@@ -47,10 +52,13 @@ export function RememberedStep({
         ? setLatest((last) => ({ ...last, mostly_money_in: true }))
         : setLatest(await previewStatement(statement, mapping)),
   });
-  const unconfirmed = [mostlyMoneyIn && !confirmed.moneyIn, found && !confirmed.otherAccount].filter(Boolean).length;
-  return (
-    <Step heading={copy.heading}>
-      {found && <OtherAccountWarning found={found} {...answerTo('otherAccount', false)} />}
+  const { held, opened } = useOneAtATime(preview.found_in_other_account, confirmed.otherAccount);
+  const unconfirmed = [
+    mostlyMoneyIn && !held && !confirmed.moneyIn,
+    found?.confirmation_required && !confirmed.otherAccount,
+  ].filter(Boolean).length;
+  const rest = (
+    <>
       <dl className="mapping">
         <Fact name={copy.headerRow} value={String(mapping.header_row)} />
         <Fact name={row.date} value={mapping.date_column} />
@@ -68,6 +76,13 @@ export function RememberedStep({
       )}
       <ReadingTable rows={preview.interpreted_rows ?? []} />
       {mostlyMoneyIn && <MoneyInWarning sign="remembered" {...answerTo('moneyIn', false)} />}
+    </>
+  );
+  return (
+    <Step heading={copy.heading}>
+      {found && <OtherAccountNote found={found} chosen={account.name} answer={answerTo('otherAccount', false)} />}
+      <NowInSight shown={opened} />
+      {!held && rest}
       {refused && (
         <Message kind="danger">
           <p>{refused}</p>
@@ -85,9 +100,11 @@ export function RememberedStep({
         >
           {columns.submit}
         </Button>
-        <Button disabled={importing} onClick={onRemap}>
-          {copy.remap}
-        </Button>
+        {!held && (
+          <Button disabled={importing} onClick={() => onRemap(confirmed.otherAccount ? found?.import_id : undefined)}>
+            {copy.remap}
+          </Button>
+        )}
         {unconfirmed > 0 && <p className="note">{formatCounted(unconfirmed, columns.pending)}</p>}
       </div>
     </Step>

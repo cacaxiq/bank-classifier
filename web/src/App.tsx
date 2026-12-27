@@ -4,11 +4,13 @@ import { checkSession, onSessionLost, type SessionState } from './api/client';
 import { takeTokenFromAddress } from './api/startup-token';
 import { Shell } from './components/Shell';
 import { AccountsScreen } from './screens/AccountsScreen';
+import { EvolutionScreen } from './screens/EvolutionScreen';
 import { HistoryScreen } from './screens/HistoryScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { ImportScreen } from './screens/ImportScreen';
 import { NotRespondingScreen } from './screens/NotRespondingScreen';
 import { OpenFromStartScreen } from './screens/OpenFromStartScreen';
+import { ReportScreen } from './screens/ReportScreen';
 import { RulesScreen } from './screens/RulesScreen';
 import { TransactionsScreen } from './screens/TransactionsScreen';
 
@@ -57,6 +59,8 @@ export function App() {
             <Routes>
               <Route path="/importar" element={<ImportScreen />} />
               <Route path="/movimentos" element={<TransactionsScreen />} />
+              <Route path="/relatorio" element={<ReportScreen />} />
+              <Route path="/evolucao" element={<EvolutionScreen />} />
               <Route path="/regras" element={<RulesScreen />} />
               <Route path="/contas" element={<AccountsScreen />} />
               <Route path="/historico" element={<HistoryScreen />} />

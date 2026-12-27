@@ -5,7 +5,7 @@ use bank_classifier_core::reporting::{
     CategoryAmount, CountedAs, ListedTransaction, SummaryFilter, TransactionFilter,
     TransactionPage,
 };
-use bank_classifier_core::shared::{normalize, Direction, Money, Month, OwnerId, Page};
+use bank_classifier_core::shared::{Direction, Money, Month, OwnerId, Page};
 use rusqlite::types::Value;
 use rusqlite::{params_from_iter, OptionalExtension, Row};
 
@@ -74,7 +74,7 @@ impl CategorizedTransactionReader for UnitOfWork<'_> {
         let conditions = Conditions::of_list(owner, filter);
         self.connection()
             .prepare(&format!(
-                "SELECT transaction_id, description, amount_cents
+                "SELECT transaction_id, movement_date, description, amount_cents
                  FROM categorized_transactions WHERE {} ORDER BY {NEWEST_FIRST}",
                 conditions.sql
             ))
@@ -83,9 +83,33 @@ impl CategorizedTransactionReader for UnitOfWork<'_> {
                     .query_map(params_from_iter(&conditions.values), |row| {
                         Ok(ListedTransaction {
                             id: row.get(0)?,
-                            description: row.get(1)?,
-                            amount: Money::from_cents(row.get(2)?),
+                            movement_date: stored_date(row, 1)?,
+                            description: row.get(2)?,
+                            amount: Money::from_cents(row.get(3)?),
                         })
+                    })?
+                    .collect()
+            })
+            .map_err(failure)
+    }
+
+    fn months(
+        &self,
+        owner: &OwnerId,
+        account_id: Option<&str>,
+    ) -> Result<Vec<Month>, StoreFailure> {
+        let mut conditions = Conditions::of_owner(owner);
+        conditions.add_scope(account_id, None, None);
+        self.connection()
+            .prepare(&format!(
+                "SELECT DISTINCT month FROM categorized_transactions WHERE {}
+                 ORDER BY month DESC",
+                conditions.sql
+            ))
+            .and_then(|mut statement| {
+                statement
+                    .query_map(params_from_iter(&conditions.values), |row| {
+                        stored_month(row, 0)
                     })?
                     .collect()
             })
@@ -119,38 +143,32 @@ impl CategorizedTransactionReader for UnitOfWork<'_> {
         owner: &OwnerId,
         filter: &SummaryFilter,
     ) -> Result<Vec<CategoryAmount>, StoreFailure> {
-        let mut conditions = Conditions::of_owner(owner);
-        conditions.add_scope(filter.account_id.as_deref(), filter.from, filter.to);
+        self.grouped(owner, filter, "", category_amount)
+    }
+
+    fn amounts_by_month(
+        &self,
+        owner: &OwnerId,
+        filter: &SummaryFilter,
+    ) -> Result<Vec<(Month, CategoryAmount)>, StoreFailure> {
+        self.grouped(owner, filter, "month, ", |row| {
+            Ok((stored_month(row, 9)?, category_amount(row)?))
+        })
+    }
+
+    fn category_kind(
+        &self,
+        owner: &OwnerId,
+        category_id: &str,
+    ) -> Result<Option<CategoryKind>, StoreFailure> {
+        // The read model has no category without movements.
         self.connection()
-            .prepare(&format!(
-                "SELECT category_id, category_name, category_kind, fixed_commitment, direction,
-                     count(*), sum(amount_cents), min(movement_date), max(movement_date)
-                 FROM categorized_transactions WHERE {}
-                 GROUP BY category_id, direction
-                 ORDER BY category_id, direction",
-                conditions.sql
-            ))
-            .and_then(|mut statement| {
-                statement
-                    .query_map(params_from_iter(&conditions.values), |row| {
-                        Ok(CategoryAmount {
-                            category_id: row.get(0)?,
-                            category_name: row.get(1)?,
-                            kind: kind_of(row.get_ref(2)?.as_str()?),
-                            fixed_commitment: row.get(3)?,
-                            // The read model gives only the two.
-                            direction: match row.get_ref(4)?.as_str()? {
-                                OUT => Direction::Out,
-                                _ => Direction::In,
-                            },
-                            transaction_count: row.get(5)?,
-                            sum: Money::from_cents(row.get(6)?),
-                            first_date: stored_date(row, 7)?,
-                            last_date: stored_date(row, 8)?,
-                        })
-                    })?
-                    .collect()
-            })
+            .query_row(
+                "SELECT kind FROM categories WHERE owner_id = ?1 AND id = ?2",
+                [owner.as_str(), category_id],
+                |row| Ok(kind_of(row.get_ref(0)?.as_str()?)),
+            )
+            .optional()
             .map_err(failure)
     }
 
@@ -159,19 +177,24 @@ impl CategorizedTransactionReader for UnitOfWork<'_> {
         // from their table.
         self.connection()
             .prepare(
-                "SELECT id, name,
-                     (SELECT min(movement_date) FROM transactions
-                      WHERE owner_id = ?1 AND account_id = accounts.id)
-                 FROM accounts WHERE owner_id = ?1 AND type = 'credit_card'",
+                "SELECT accounts.id, name, min(movement_date), max(movement_date)
+                 FROM accounts LEFT JOIN transactions
+                     ON transactions.owner_id = accounts.owner_id AND account_id = accounts.id
+                 WHERE accounts.owner_id = ?1 AND type = 'credit_card'
+                 GROUP BY accounts.id",
             )
             .and_then(|mut statement| {
                 statement
                     .query_map([owner.as_str()], |row| {
                         let first: Option<String> = row.get(2)?;
+                        let movement_dates = match first {
+                            Some(_) => Some((stored_date(row, 2)?, stored_date(row, 3)?)),
+                            None => None,
+                        };
                         Ok(Card {
                             account_id: row.get(0)?,
                             account_name: row.get(1)?,
-                            first_movement_date: first.map(|_| stored_date(row, 2)).transpose()?,
+                            movement_dates,
                         })
                     })?
                     .collect()
@@ -182,19 +205,20 @@ impl CategorizedTransactionReader for UnitOfWork<'_> {
     fn card_payments(
         &self,
         owner: &OwnerId,
-        category_name: &str,
+        category_ids: &[String],
     ) -> Result<Vec<CardPayment>, StoreFailure> {
+        let places = vec!["?"; category_ids.len()].join(", ");
+        let values = std::iter::once(owner.as_str()).chain(category_ids.iter().map(String::as_str));
         self.connection()
-            .prepare(
+            .prepare(&format!(
                 "SELECT account_id, account_type = 'credit_card', movement_date, amount_cents
                  FROM categorized_transactions
-                 WHERE owner_id = ?1 AND category_kind = 'internal_transfer'
-                     AND category_id = (SELECT id FROM categories
-                                        WHERE owner_id = ?1 AND normalized_name = ?2)",
-            )
+                 WHERE owner_id = ? AND category_kind = 'internal_transfer'
+                     AND category_id IN ({places})"
+            ))
             .and_then(|mut statement| {
                 statement
-                    .query_map([owner.as_str(), &normalize(category_name)], |row| {
+                    .query_map(params_from_iter(values), |row| {
                         Ok(CardPayment {
                             account_id: row.get(0)?,
                             is_on_card: row.get(1)?,
@@ -206,6 +230,55 @@ impl CategorizedTransactionReader for UnitOfWork<'_> {
             })
             .map_err(failure)
     }
+}
+
+impl UnitOfWork<'_> {
+    /// What moved in each category and direction, apart for each value of
+    /// `also`, which is text of this file.
+    fn grouped<T>(
+        &self,
+        owner: &OwnerId,
+        filter: &SummaryFilter,
+        also: &'static str,
+        read: impl FnMut(&Row<'_>) -> rusqlite::Result<T>,
+    ) -> Result<Vec<T>, StoreFailure> {
+        let mut conditions = Conditions::of_owner(owner);
+        conditions.add_scope(filter.account_id.as_deref(), filter.from, filter.to);
+        self.connection()
+            .prepare(&format!(
+                "SELECT category_id, category_name, category_kind, fixed_commitment, direction,
+                     count(*), sum(amount_cents), min(movement_date), max(movement_date), month
+                 FROM categorized_transactions WHERE {}
+                 GROUP BY {also}category_id, direction
+                 ORDER BY {also}category_id, direction",
+                conditions.sql
+            ))
+            .and_then(|mut statement| {
+                statement
+                    .query_map(params_from_iter(&conditions.values), read)?
+                    .collect()
+            })
+            .map_err(failure)
+    }
+}
+
+/// Reads a row of `grouped`.
+fn category_amount(row: &Row<'_>) -> rusqlite::Result<CategoryAmount> {
+    Ok(CategoryAmount {
+        category_id: row.get(0)?,
+        category_name: row.get(1)?,
+        kind: kind_of(row.get_ref(2)?.as_str()?),
+        fixed_commitment: row.get(3)?,
+        // The read model gives only the two.
+        direction: match row.get_ref(4)?.as_str()? {
+            OUT => Direction::Out,
+            _ => Direction::In,
+        },
+        transaction_count: row.get(5)?,
+        sum: Money::from_cents(row.get(6)?),
+        first_date: stored_date(row, 7)?,
+        last_date: stored_date(row, 8)?,
+    })
 }
 
 fn transaction(row: &Row<'_>) -> rusqlite::Result<CategorizedTransaction> {
@@ -301,6 +374,11 @@ impl Conditions {
         self.sql += condition;
         self.values.push(value.into());
     }
+}
+
+fn stored_month(row: &Row<'_>, column: usize) -> rusqlite::Result<Month> {
+    let text = row.get_ref(column)?.as_str()?;
+    text.parse().map_err(|_| rusqlite::Error::InvalidQuery)
 }
 
 fn direction_text(direction: Direction) -> &'static str {

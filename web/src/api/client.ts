@@ -21,6 +21,10 @@ export type ImportPage = Schemas['ImportPage'];
 export type Transaction = Schemas['Transaction'];
 export type TransactionPage = Schemas['TransactionPage'];
 export type Summary = Schemas['Summary'];
+export type MonthsWithData = Schemas['MonthsWithData'];
+export type Group = Schemas['Group'];
+export type Evolution = Schemas['Evolution'];
+export type EvolutionPoint = Schemas['EvolutionPoint'];
 export type Category = Schemas['Category'];
 export type CategoryTotal = Schemas['CategoryTotal'];
 export type Correction = Schemas['Correction'];
@@ -60,8 +64,8 @@ async function send(path: string, options: RequestInit = {}): Promise<Response> 
   });
 }
 
-/** The values of an address are only identifiers, months, fixed words and numbers. */
-const get = (path: PathWith<'get'>, query: Readonly<Record<string, number | string | undefined>> = {}) => {
+/** The values of an address are only identifiers, months, fixed words, numbers and `true` or `false`. */
+const get = (path: PathWith<'get'>, query: Readonly<Record<string, boolean | number | string | undefined>> = {}) => {
   const values = Object.entries(query).flatMap(([name, value]) =>
     value === undefined ? [] : [`${name}=${encodeURIComponent(value)}`],
   );
@@ -208,15 +212,23 @@ export const listCategories = () => result<Category[]>(get('/categories'));
 /** `most_repeated`: first the movements whose place appears most often. */
 export type TransactionOrder = Schemas['TransactionOrder'];
 
-/** One page of the movements, newest first unless `order` says otherwise: all, or those of a category, of an account, or of both. */
-export const listTransactions = (page: {
-  limit: number;
-  offset: number;
-  category_id?: string;
-  account_id?: string;
-  order?: TransactionOrder;
-}) =>
-  result<TransactionPage>(get('/transactions', page));
+/** What a figure is of: both months are included. */
+type Period = { from?: string; to?: string; account_id?: string };
+
+/** One page of the movements, newest first unless `order` says otherwise: all, or those within every limit given. */
+export const listTransactions = (
+  page: Period & {
+    limit: number;
+    offset: number;
+    category_id?: string;
+    direction?: Transaction['direction'];
+    counted_as?: Schemas['CountedAs'];
+    fixed_commitment?: boolean;
+    /** Any movement of the group: `not_found` when it is no longer there. */
+    group_id?: string;
+    order?: TransactionOrder;
+  },
+) => result<TransactionPage>(get('/transactions', page));
 
 /** The category chosen by hand. Answers with the rule to offer. */
 export const correctCategory = (transactionId: string, categoryId: string) =>
@@ -250,8 +262,15 @@ export const deleteRule = (ruleId: string) => result<Schemas['RuleDeletion']>(re
 /** Creates the rule and applies it to what was not set by hand. */
 export const createRule = (input: RuleInput) => result<RuleOutcome>(post('/rules', input));
 
-/** The totals of everything imported, or of one account. */
-export const getSummary = (of: { account_id?: string } = {}) => result<Summary>(get('/reports/summary', of));
+/** The totals of everything imported, or of a period, of an account, or of both. */
+export const getSummary = (of: Period = {}) => result<Summary>(get('/reports/summary', of));
+
+/** The months that have movements, `2026-03`, the newest first. */
+export const listMonths = (of: Pick<Period, 'account_id'> = {}) => result<MonthsWithData>(get('/reports/months', of));
+
+/** The figures of each month, the oldest first; without a range, of the last twelve with data. */
+export const getEvolution = (of: Period & { category_id?: string } = {}) =>
+  result<Evolution>(get('/reports/evolution', of));
 
 export type SessionState = 'valid' | 'refused' | 'unreachable';
 

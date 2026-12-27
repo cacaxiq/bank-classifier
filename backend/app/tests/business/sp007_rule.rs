@@ -215,6 +215,41 @@ async fn sp007_a_mapping_goes_with_the_last_import_that_used_it() {
     delete(&app, &before).await;
 }
 
+// QA of cycle 08, finding 6: instants are whole seconds, and an import of the
+// same second as the one that brought the mapping was taken for one that used
+// it.
+#[tokio::test]
+async fn sp007_the_mapping_of_a_wrong_file_goes_with_it_however_fast_it_was_deleted() {
+    for is_later in [false, true] {
+        let app = Importing::start().await;
+        let right = "Dia;Texto;Quantia\n05-01-2026;LOJA;-1,00\n";
+        app.import(right.into(), &mapping(1, "Dia", "Texto", "Quantia"))
+            .await;
+        if is_later {
+            an_hour_passes(&app);
+        }
+        // Several in a row, each with the columns of the one before changed.
+        let wrong = app.import_as_proposed(statement("05-02-2026")).await;
+        delete(&app, &wrong).await;
+        assert!(!has_mapping(&app).await, "later: {is_later}");
+        assert_eq!(
+            app.preview(right.into(), None).await["layout_changed"],
+            false
+        );
+
+        // One that used the mapping keeps it, whichever of the two is deleted.
+        let first = app.import_as_proposed(statement("05-03-2026")).await;
+        let second = app.import_as_proposed(statement("05-04-2026")).await;
+        let third = app.send(IMPORT, statement("05-05-2026"), None).await;
+        delete(&app, &first).await;
+        assert!(has_mapping(&app).await);
+        delete(&app, &body(&third)).await;
+        assert!(has_mapping(&app).await);
+        delete(&app, &second).await;
+        assert!(!has_mapping(&app).await);
+    }
+}
+
 #[tokio::test]
 async fn sp007_deleting_in_one_account_leaves_the_mapping_of_another() {
     let mut app = Importing::start().await;

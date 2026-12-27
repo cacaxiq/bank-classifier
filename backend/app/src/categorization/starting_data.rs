@@ -1,12 +1,13 @@
 //! The starting data file, inside the executable (architecture 3.4).
 
 use bank_classifier_core::categorization::{
-    self, CategoryKind, LoadStartingData, LoadStartingDataError, StartingData, StartingDataFlaw,
-    StartingDataSource,
+    self, CategoryKind, FindCardPaymentCategories, LoadStartingData, LoadStartingDataError,
+    StartingData, StartingDataFlaw, StartingDataSource,
 };
 use serde::Deserialize;
 
 use crate::platform::application::Application;
+use crate::platform::store::UnitOfWork;
 
 const PT_PT: &str = include_str!("../../starting_data/starting-data.pt-PT.json");
 
@@ -33,15 +34,18 @@ pub fn load(application: &Application) -> Result<(), LoadStartingDataError> {
     })
 }
 
-/// The name, in the starting data, of the category of both sides of the payment
-/// of a card. The store does not keep the keys of the starting data.
-pub fn card_payment_category() -> String {
-    const KEY: &str = "pagamento_do_cartao_de_credito";
-    parse(PT_PT)
-        .ok()
-        .and_then(|data| data.categories.into_iter().find(|one| one.key == KEY))
-        .expect("the embedded file is checked by a test")
-        .name
+/// The key, in the starting data, of the category of both sides of the payment
+/// of a card. The store does not keep the keys.
+const CARD_PAYMENT: &str = "pagamento_do_cartao_de_credito";
+
+/// Answers which categories have the payments of a card now.
+pub fn card_payment_categories<'a>(unit: &'a UnitOfWork<'a>) -> FindCardPaymentCategories<'a> {
+    FindCardPaymentCategories {
+        categories: unit,
+        rules: unit,
+        data: parse(PT_PT).expect("the embedded file is checked by a test"),
+        category_key: CARD_PAYMENT,
+    }
 }
 
 #[derive(Deserialize)]
@@ -149,10 +153,11 @@ mod tests {
     // SP-002/TC-6
     #[test]
     fn the_category_of_the_payments_of_a_card_is_there() {
-        let name = card_payment_category();
         let data = parse(PT_PT).unwrap();
-        let category = data.categories.iter().find(|one| one.name == name);
+        let category = data.categories.iter().find(|one| one.key == CARD_PAYMENT);
         assert_eq!(category.unwrap().kind, CategoryKind::InternalTransfer);
+        let mut rules = data.rules.iter();
+        assert!(rules.any(|one| one.category_key == CARD_PAYMENT));
     }
 
     #[test]

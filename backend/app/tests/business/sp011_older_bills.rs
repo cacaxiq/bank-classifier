@@ -110,10 +110,13 @@ async fn sp011_a_payment_with_its_other_side_on_the_card_is_not_older() {
 
 #[tokio::test]
 async fn sp011_with_two_cards_nobody_knows_whose_payment_it_is() {
+    // Told without naming a card since SP-019.
+    let unsure = Some(json!({ "transaction_count": 1, "total_cents": 20_000 }));
     let all = Accounts::start(&[("15-02-2026", 20_000)]).await;
     all.import_card().await;
     assert_eq!(all.older("").await, all.told(1, 20_000));
     new_account_of(&all.app.running, "Cartão 2", "credit_card").await;
-    assert_eq!(all.older("").await, None);
-    assert_eq!(all.older(&format!("account_id={}", all.card)).await, None);
+    assert_eq!(all.older("").await, unsure);
+    let of_the_card = format!("account_id={}", all.card);
+    assert_eq!(all.older(&of_the_card).await, unsure);
 }

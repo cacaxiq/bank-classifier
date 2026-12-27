@@ -2,11 +2,17 @@
 //! It reads one row per transaction, with its category, and writes nothing.
 
 mod card_payments;
+mod evolution;
+mod groups;
+mod months;
 mod order;
 mod summary;
 mod transactions;
 
-pub use card_payments::{Card, CardPayment, OlderCardPayments};
+pub use card_payments::{Card, CardPayment, NamedCard, OlderCardPayments};
+pub use evolution::{Evolution, EvolutionError, EvolutionPoint, GetEvolution};
+pub use groups::Group;
+pub use months::ListMonthsWithData;
 pub use order::{ListedTransaction, TransactionOrder};
 pub use summary::{
     CategoryAmount, CategoryTotal, GetSummary, MovementTotals, Summary, SummaryFilter,
@@ -16,13 +22,15 @@ pub use transactions::{
     TransactionFilter, TransactionPage,
 };
 
+use crate::categorization::CategoryKind;
 use crate::ports::StoreFailure;
-use crate::shared::{OwnerId, Page};
+use crate::shared::{Month, OwnerId, Page};
 
 /// The read model: every transaction with its category. Every method sees one
 /// owner only.
 pub trait CategorizedTransactionReader {
-    /// Newest movement first, then in the order of the file.
+    /// Newest movement first, then in the order of the file. The group of the
+    /// filter is not looked at, here and in `listed`: only the domain knows it.
     fn page(
         &self,
         owner: &OwnerId,
@@ -31,12 +39,16 @@ pub trait CategorizedTransactionReader {
     ) -> Result<TransactionPage, StoreFailure>;
 
     /// All that match, in the order of `page`, with only what another order
-    /// looks at.
+    /// and the groups look at.
     fn listed(
         &self,
         owner: &OwnerId,
         filter: &TransactionFilter,
     ) -> Result<Vec<ListedTransaction>, StoreFailure>;
+
+    /// Those with at least one transaction, the newest first.
+    fn months(&self, owner: &OwnerId, account_id: Option<&str>)
+        -> Result<Vec<Month>, StoreFailure>;
 
     /// The transactions of the owner among these, in the same order.
     fn find(
@@ -52,14 +64,27 @@ pub trait CategorizedTransactionReader {
         filter: &SummaryFilter,
     ) -> Result<Vec<CategoryAmount>, StoreFailure>;
 
+    /// The same, apart for each month, in any order.
+    fn amounts_by_month(
+        &self,
+        owner: &OwnerId,
+        filter: &SummaryFilter,
+    ) -> Result<Vec<(Month, CategoryAmount)>, StoreFailure>;
+
+    /// Of a category of the owner, with movements or without.
+    fn category_kind(
+        &self,
+        owner: &OwnerId,
+        category_id: &str,
+    ) -> Result<Option<CategoryKind>, StoreFailure>;
+
     /// The credit card accounts, those without movements too.
     fn cards(&self, owner: &OwnerId) -> Result<Vec<Card>, StoreFailure>;
 
-    /// Every movement in the category with this name, when it is one of
-    /// internal transfers.
+    /// Every movement in these categories, those of internal transfers only.
     fn card_payments(
         &self,
         owner: &OwnerId,
-        category_name: &str,
+        category_ids: &[String],
     ) -> Result<Vec<CardPayment>, StoreFailure>;
 }

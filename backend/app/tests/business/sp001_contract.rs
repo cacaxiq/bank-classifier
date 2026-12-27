@@ -44,6 +44,8 @@ async fn sp001_tc10_every_documented_path_is_served() {
             "/api/imports",
             "/api/imports/preview",
             "/api/imports/{importId}",
+            "/api/reports/evolution",
+            "/api/reports/months",
             "/api/reports/summary",
             "/api/rules",
             "/api/rules/preview",
@@ -115,7 +117,7 @@ async fn sp001_tc10_no_documentation_is_served() {
 #[test]
 fn sp004_no_parameter_of_an_address_is_free_text() {
     let parameters = contract::address_parameters();
-    assert_eq!(parameters.len(), 22);
+    assert_eq!(parameters.len(), 28);
     for (operation, name, schema) in parameters {
         let is_bounded = match schema["type"].as_str() {
             Some("string") => ["enum", "pattern", "format"]

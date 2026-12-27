@@ -99,7 +99,8 @@ test('a page opened after the program stopped has the focus on the heading and s
   fetchMock.mockRejectedValue(new TypeError('Failed to fetch'));
   render(<App />);
   const title = await heading(messages.notResponding.title);
-  expect(document.activeElement).toBe(title);
+  // The focus comes right after the screen, which on some machines is seen before it.
+  await waitFor(() => expect(document.activeElement).toBe(title));
   expect(screen.getByText(messages.notResponding.openAgain)).toBeDefined();
   expect(screen.getByText(messages.notResponding.importing)).toBeDefined();
 });

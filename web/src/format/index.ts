@@ -37,10 +37,32 @@ export function formatCounted(
   return fillText(count === 1 ? forms.one : forms.other, { ...values, count: formatCount(count) });
 }
 
-/** A share in basis points: `34%`, `<1%`. Rounded, so that it reads at a glance. */
+/** A part that is not of a whole with others, in basis points: `34%`, `<1%`, `120%`. */
 export function formatShare(basisPoints: number): string {
   const percent = Math.round(basisPoints / 100);
   return percent === 0 && basisPoints > 0 ? '<1%' : `${percent}%`;
+}
+
+/**
+ * The shares of one whole, in basis points, as whole percentages that add up
+ * to 100: each is rounded down, and what is left goes to those that lost
+ * most. One above zero that gets nothing is `<1%`. Undefined when the whole
+ * is zero, and there are no shares.
+ */
+export function formatShares(basisPoints: readonly number[]): string[] | undefined {
+  if (basisPoints.every((share) => share === 0)) {
+    return undefined;
+  }
+  const down = basisPoints.map((share) => Math.floor(share / 100));
+  const sum = (numbers: readonly number[]) => numbers.reduce((total, number) => total + number, 0);
+  const left = Math.round(sum(basisPoints) / 100) - sum(down);
+  const lost = (index: number) => basisPoints[index]! - down[index]! * 100;
+  // The first of equals: the order of the lines is the one of the totals.
+  const raised = new Set([...down.keys()].sort((a, b) => lost(b) - lost(a)).slice(0, left));
+  return down.map((percent, index) => {
+    const whole = raised.has(index) ? percent + 1 : percent;
+    return whole === 0 && basisPoints[index]! > 0 ? '<1%' : `${whole}%`;
+  });
 }
 
 /** The size of a file, rounded up: `38 kB`, `1,3 MB`. */
@@ -65,6 +87,9 @@ export function formatDateTime(moment: string): string {
   const day = [two(local.getDate()), two(local.getMonth() + 1), String(local.getFullYear())].join('/');
   return `${day}${NO_BREAK_SPACE}${two(local.getHours())}:${two(local.getMinutes())}`;
 }
+
+/** The day of a stored moment, `05/03/2026`, where she is. */
+export const formatDayOf = (moment: string): string => formatDateTime(moment).split(NO_BREAK_SPACE)[0]!;
 
 /** A stored month, `2026-03`, as `março de 2026`. */
 export function formatMonth(month: string): string {

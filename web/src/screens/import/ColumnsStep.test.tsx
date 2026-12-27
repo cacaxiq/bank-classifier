@@ -59,6 +59,7 @@ test('SP-004/TC-4: what is sent as confirmed is what she confirmed, not what the
     <MemoryRouter>
       <ColumnsStep
         statement={{ accountId: '1', file: new File(['x'], 'extrato.csv') }}
+        account={{ name: 'Conta', type: 'checking' }}
         preview={PREVIEW}
         onImporting={() => {}}
         onImported={imported}

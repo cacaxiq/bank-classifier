@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 1
 estimate: M
 change: C-017
-version: 7
+version: 8
 external:
 date: 2026-12-26
 ---
@@ -110,3 +110,5 @@ Read [[architecture]] sections 3.2 (`Evolution`), 5.2 and [[0019-charts-are-plai
 - **Version 6 — 2026-12-27.** What changed: only the place in the sequence (order 16): SP-017 and SP-018 come first ([[plan]]). Wave, dependencies and content are the same.
 
 - **Version 7 — 2026-12-27.** Prepared for cycle 08, which it shares with SP-012 (its tasks that need another of SP-012 name it). What changed: order 15; the chart is defined, with a strip for the difference instead of twelve labels that do not fit in 320 px; "De" and "Até" are lists, because two of the three browsers have no month field; the answer says which dates it covers and which card payments have no purchases, so that months without the card are not read as cheap months; a category of internal transfers or "Por categorizar" cannot be followed; changes are whole percentages. TC-1 to TC-3 new. No story criterion changed. Tasks: T-080 new; T-033, T-034 updated. Change record: to be opened by the orchestrator. The spec had not started.
+
+- **Version 8 — 2026-12-27.** After the checks of cycle 08, where this differs from the behavior above, this wins: the place where a card begins is marked whenever its movements start inside the range (`Account.first_movement_date`), whatever is known of older bills; the months before it, and a month that is not over, are shown as incomplete in the drawing and in the table; a category followed says how much is still uncategorized in the period; the card note is one sentence. Why: the figures were right and could still lead to a wrong conclusion. Decided by the team under the owner's autonomy grant.

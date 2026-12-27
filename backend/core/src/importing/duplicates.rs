@@ -16,7 +16,7 @@ pub struct MovementKey {
 }
 
 impl MovementKey {
-    fn of(row: &StatementRow) -> Self {
+    pub(super) fn of(row: &StatementRow) -> Self {
         MovementKey {
             movement_date: row.movement_date,
             amount: row.amount,

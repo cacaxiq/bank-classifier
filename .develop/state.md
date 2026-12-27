@@ -2,7 +2,7 @@
 
 - **Current phase:** implementation
 - **Cycle:** 8
-- **Spec:** SP-019, SP-012 and SP-013, in the same cycle. SP-008 goes to cycle 09, to keep one check a readable size. **Waiting for the owner:** a yes to GitHub Actions (SP-017: T-068, T-069)
+- **Spec:** SP-019, SP-012 and SP-013, in the same cycle. SP-008 goes to cycle 09, to keep one check a readable size. GitHub Actions approved by the owner on 2026-12-27: T-068 and T-069 are being built. The owner changed the two settings on GitHub the same day (approval for all external contributors; read-only workflow permissions), so the workflow may be pushed after its security look
 - **Foundation closed:** yes
 - **Updated at:** 2026-12-26
 

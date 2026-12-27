@@ -61,7 +61,6 @@ async fn sp004_a_parameter_with_a_value_that_is_not_accepted_is_refused() {
         "to=2026-3",
         "to=2026-03-01",
         "from=2026-01&from=2026-02",
-        "group_id=00000000-0000-4000-8000-000000000009",
         "unknown=1",
     ];
     let for_the_list = [
@@ -83,7 +82,8 @@ async fn sp004_a_parameter_with_a_value_that_is_not_accepted_is_refused() {
         .flat_map(|query| [(TRANSACTIONS, *query), (SUMMARY, *query)])
         .chain(for_the_list.map(|query| (TRANSACTIONS, query)))
         // The summary has no such parameter.
-        .chain([(SUMMARY, "limit=50"), (SUMMARY, "direction=in")]);
+        .chain([(SUMMARY, "limit=50"), (SUMMARY, "direction=in")])
+        .chain([(SUMMARY, "group_id=00000000-0000-4000-8000-000000000009")]);
     for (route, query) in refused {
         let answer = running.get(&format!("{route}?{query}")).await;
         assert_eq!(answer.status_code(), UNPROCESSABLE, "{route}?{query}");

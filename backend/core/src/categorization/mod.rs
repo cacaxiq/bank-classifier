@@ -1,6 +1,7 @@
 //! Categorization: categories, rules and the starting data they come from.
 
 mod assignment;
+mod card_payments;
 mod category;
 mod change;
 mod correction;
@@ -15,6 +16,7 @@ pub use assignment::{
     AssignCategories, AssignedTransaction, AssignmentRepository, AssignmentSource,
     CategoryAssignment, TransactionLookup, TransactionText,
 };
+pub use card_payments::{CardPaymentCategories, FindCardPaymentCategories};
 pub use category::{Category, CategoryKind, CategorySummary};
 pub use change::{ChangeRule, DeleteRule, RuleChange};
 pub use correction::{

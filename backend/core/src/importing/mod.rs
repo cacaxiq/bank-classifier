@@ -18,7 +18,7 @@ pub use duplicates::MovementKey;
 pub use elsewhere::{FindElsewhere, FoundElsewhere};
 pub use file_name::clean_file_name;
 pub use import::{
-    DeleteImport, Import, ImportPage, ImportRepository, ImportStatementFile,
+    DeleteImport, HeldByImport, Import, ImportPage, ImportRepository, ImportStatementFile,
     ImportStatementFileError, ListImports, StoredImport, Transaction,
 };
 pub use mapping::{ColumnMapping, NotRemembered};

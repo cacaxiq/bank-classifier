@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 1
 estimate: M
 change: C-015
-version: 1
+version: 3
 external:
 date: 2026-12-27
 ---
@@ -111,3 +111,7 @@ Without it, a message *info* with the same title in the singular or the plural (
 <!-- append-only: version, date, what changed, why, change record -->
 
 - **Version 1 — 2026-12-27.** New. Why: findings 8, 9 and 10 of QA and suggestions 6, 7 and 8 of the review in cycle 07 (board 51 to 56). It comes before the reports because the owner loads both accounts first, and a movement counted twice, or purchases missing without a word, would make every report wrong. Change record: to be opened by the orchestrator.
+
+- **Version 2 — 2026-12-27.** Behavior 2: `found_in_other_account` also gives `import_row_count`, how many of the rows found came with the import it names. Why: the text of Behavior 3 for an import that holds only part of them needs it. Found by the front end while building T-075.
+
+- **Version 3 — 2026-12-27.** After the checks of cycle 08: `found_in_other_account` gives `import_count`, how many imports hold any of the rows found, and the warning names one import only when it brought them all or most; a row dated before 1990-01-01 or more than one year after today is left out as `date_unreadable`; the columns of a wrong file are forgotten when its import is deleted, also when another import was made in the same second. Decided by the team under the owner's autonomy grant.

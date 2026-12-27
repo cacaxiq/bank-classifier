@@ -5,6 +5,7 @@ import { newDataDir, readToken, removeDataDir, startApplication } from './harnes
 import { button, expectResult, read } from './importing';
 import { bankExport, inMemory, MOVEMENTS } from './statement.mjs';
 import { expect, test as testOnAnyData, testOnFreshData as test } from './test';
+import { pressTab } from './keyboard';
 
 const copy = messages.accounts.form;
 
@@ -59,6 +60,8 @@ test('the first account with the keyboard only, errors included @a11y', async ({
     page.getByRole('link', { name: messages.product.name }),
     page.getByRole('link', { name: messages.navigation.entries.transactions }),
     page.getByRole('link', { name: messages.navigation.entries.import }),
+    page.getByRole('link', { name: messages.navigation.entries.report }),
+    page.getByRole('link', { name: messages.navigation.entries.evolution }),
     page.getByRole('link', { name: messages.navigation.entries.rules }),
     page.getByRole('link', { name: messages.navigation.entries.accounts }),
     page.getByRole('link', { name: messages.navigation.entries.history }),
@@ -66,7 +69,7 @@ test('the first account with the keyboard only, errors included @a11y', async ({
     page.getByRole('radio', { name: 'Conta à ordem' }),
     page.getByRole('button', { name: copy.submit }),
   ]) {
-    await page.keyboard.press('Tab');
+    await pressTab(page);
     await expect(stop).toBeFocused();
     await expect(stop).toBeInViewport();
     // The box around a radio button shows the focus, and not the dot.

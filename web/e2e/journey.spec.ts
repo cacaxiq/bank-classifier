@@ -72,17 +72,17 @@ async function expectSummary(page: Page) {
   await expectSide(page, summaryCopy.incomeByCategory, 'in');
 }
 
-/** Holds the answer to the import until it is let go; counts the requests. */
+/** Holds the import until it is let go, so its answer is late; counts the requests. */
 async function slowImport(page: Page) {
   let letGo!: () => void;
   const gate = new Promise<void>((resolve) => (letGo = resolve));
   let requests = 0;
   await page.route('**/api/imports', async (route: Route) => {
     requests += 1;
-    // The import itself is done at once: only its answer is late.
-    const response = await route.fetch();
     await gate;
-    await route.fulfill({ response });
+    // The request of the browser goes on as it is. One made again here would
+    // have no file in WebKit, which does not show it to the test.
+    await route.continue();
   });
   return { letGo, count: () => requests };
 }

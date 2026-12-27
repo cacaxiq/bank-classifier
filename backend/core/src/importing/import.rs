@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::ops::RangeInclusive;
 
 use thiserror::Error;
-use time::{Date, OffsetDateTime};
+use time::{Date, Duration, OffsetDateTime};
 
 use super::duplicates::{divide, MovementKey};
 use super::elsewhere::find_elsewhere;
@@ -43,6 +43,14 @@ pub struct Transaction {
     pub amount: Money,
 }
 
+/// What an account holds from one of its imports.
+pub struct HeldByImport {
+    pub import_id: String,
+    pub file_name: String,
+    pub imported_at: OffsetDateTime,
+    pub held: HashMap<MovementKey, u32>,
+}
+
 /// The imports kept in the store, with their transactions.
 pub trait ImportRepository {
     fn insert(&self, import: &Import, transactions: &[Transaction]) -> Result<(), StoreFailure>;
@@ -55,6 +63,22 @@ pub trait ImportRepository {
         account_id: &str,
         dates: RangeInclusive<Date>,
     ) -> Result<HashMap<MovementKey, u32>, StoreFailure>;
+
+    /// The same, apart for each import of the account that has any, in the
+    /// order of `page`.
+    fn held_by_import(
+        &self,
+        owner: &OwnerId,
+        account_id: &str,
+        dates: RangeInclusive<Date>,
+    ) -> Result<Vec<HeldByImport>, StoreFailure>;
+
+    /// When the last import of the account was stored, by its own instant.
+    fn last_instant(
+        &self,
+        owner: &OwnerId,
+        account_id: &str,
+    ) -> Result<Option<OffsetDateTime>, StoreFailure>;
 
     /// The newest first; of the same second, the later one first.
     fn page(&self, owner: &OwnerId, page: Page) -> Result<ImportPage, StoreFailure>;
@@ -136,6 +160,21 @@ pub enum ImportStatementFileError {
 }
 
 impl ImportStatementFile<'_> {
+    fn instant(
+        &self,
+        owner: &OwnerId,
+        account_id: &str,
+        statement: &ReadStatement,
+    ) -> Result<OffsetDateTime, StoreFailure> {
+        let known = self.accounts.find_reading(owner, account_id)?;
+        let is_known = known
+            .and_then(|account| account.mapping)
+            .is_some_and(|known| known.is_the_same_choice(&statement.mapping));
+        let last = self.imports.last_instant(owner, account_id)?;
+        let brings_mapping = statement.is_mapping_sent && !is_known;
+        Ok(instant_after(last, self.clock.now(), brings_mapping))
+    }
+
     pub fn run(
         &self,
         account_id: &str,
@@ -151,7 +190,7 @@ impl ImportStatementFile<'_> {
         if !other_account_confirmed {
             let rows = &statement.rows;
             let found = find_elsewhere(self.accounts, self.imports, &owner, account_id, rows)?;
-            if found.is_some() {
+            if found.is_some_and(|found| found.needs_confirmation) {
                 return Err(ImportStatementFileError::FoundElsewhere);
             }
         }
@@ -165,7 +204,7 @@ impl ImportStatementFile<'_> {
             owner: owner.clone(),
             account_id: account_id.to_string(),
             file_name: file_name.to_string(),
-            imported_at: self.clock.now(),
+            imported_at: self.instant(&owner, account_id, statement)?,
             added_count: count(new_rows.len()),
             skipped_count: count(skipped.len()),
             rejected_count: count(statement.rejected.len()),
@@ -213,6 +252,28 @@ impl ImportStatementFile<'_> {
     }
 }
 
+/// How far ahead of the clock the last import can be for it to be a matter of
+/// imports in a row, and not of a clock that was set back.
+const IN_A_ROW: Duration = Duration::minutes(1);
+
+/// The instant of an import, in whole seconds, as it is stored. An account
+/// remembers its mapping since the import that brought it, and the imports from
+/// then on are those read with it: so an import is never earlier than the last
+/// one, and one that brings another mapping is always later.
+fn instant_after(
+    last: Option<OffsetDateTime>,
+    now: OffsetDateTime,
+    brings_mapping: bool,
+) -> OffsetDateTime {
+    let now = now - Duration::nanoseconds(i64::from(now.nanosecond()));
+    match last {
+        Some(last) if last >= now && last - now < IN_A_ROW => {
+            last + Duration::seconds(i64::from(brings_mapping))
+        }
+        _ => now,
+    }
+}
+
 /// From the oldest to the newest movement. The rows are in no known order.
 pub(super) fn dates_of(rows: &[StatementRow]) -> Option<RangeInclusive<Date>> {
     let dates = || rows.iter().map(|row| row.movement_date);
@@ -222,4 +283,31 @@ pub(super) fn dates_of(rows: &[StatementRow]) -> Option<RangeInclusive<Date>> {
 /// The reader accepts far fewer lines than this can hold.
 fn count(rows: usize) -> u32 {
     u32::try_from(rows).unwrap_or(u32::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sp007_an_import_that_brings_a_mapping_is_later_than_the_ones_before() {
+        let at = |millis: i64| OffsetDateTime::UNIX_EPOCH + Duration::milliseconds(millis);
+        let now = at(1_000_700);
+        for (last, brings_mapping, expected) in [
+            (None, true, 1_000_000),
+            (Some(999_000), true, 1_000_000),
+            // The same second.
+            (Some(1_000_000), true, 1_001_000),
+            (Some(1_000_000), false, 1_000_000),
+            // Several in a row, each with another mapping.
+            (Some(1_003_000), true, 1_004_000),
+            (Some(1_003_000), false, 1_003_000),
+            // The clock was set back.
+            (Some(1_060_000), true, 1_000_000),
+            (Some(9_000_000), false, 1_000_000),
+        ] {
+            let found = instant_after(last.map(at), now, brings_mapping);
+            assert_eq!(found, at(expected), "{last:?} {brings_mapping}");
+        }
+    }
 }

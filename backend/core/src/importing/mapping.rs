@@ -40,6 +40,11 @@ impl ColumnMapping {
         !self.columns().iter().any(has_digit)
     }
 
+    /// The same columns and sign, on whatever line the header is.
+    pub(super) fn is_the_same_choice(&self, other: &Self) -> bool {
+        self.columns() == other.columns() && self.positive_is_spending == other.positive_is_spending
+    }
+
     /// The three columns must be different.
     pub fn has_distinct_columns(&self) -> bool {
         self.date_column != self.description_column

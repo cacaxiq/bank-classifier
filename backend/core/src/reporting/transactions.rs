@@ -1,6 +1,7 @@
 use time::Date;
 
-use super::order::{most_repeated_first, TransactionOrder};
+use super::groups::group_key;
+use super::order::{most_repeated_first, ListedTransaction, TransactionOrder};
 use super::CategorizedTransactionReader;
 use crate::categorization::CategoryKind;
 use crate::ports::{CurrentOwner, StoreFailure};
@@ -41,6 +42,8 @@ pub struct TransactionFilter {
     pub direction: Option<Direction>,
     pub fixed_commitment: Option<bool>,
     pub counted_as: Option<CountedAs>,
+    /// A transaction: only those of its group.
+    pub group_id: Option<String>,
 }
 
 /// The transactions behind a total.
@@ -85,28 +88,47 @@ pub struct ListTransactions<'a> {
 }
 
 impl ListTransactions<'_> {
+    /// Nothing when the owner has no transaction with the id of the group.
     pub fn run(
         &self,
         filter: &TransactionFilter,
         order: TransactionOrder,
         page: Page,
-    ) -> Result<TransactionPage, StoreFailure> {
+    ) -> Result<Option<TransactionPage>, StoreFailure> {
         let owner = self.current_owner.current_owner();
-        match order {
-            TransactionOrder::Newest => self.transactions.page(&owner, filter, page),
-            TransactionOrder::MostRepeated => self.most_repeated(&owner, filter, page),
+        let key = match &filter.group_id {
+            Some(id) => {
+                let found = self.transactions.find(&owner, std::slice::from_ref(id))?;
+                let Some(one) = found.first() else {
+                    return Ok(None);
+                };
+                Some(group_key(&one.description))
+            }
+            None => None,
+        };
+        if key.is_none() && order == TransactionOrder::Newest {
+            return self.transactions.page(&owner, filter, page).map(Some);
         }
+        let mut listed = self.transactions.listed(&owner, filter)?;
+        if let Some(key) = key {
+            listed.retain(|one| group_key(&one.description) == key);
+        }
+        self.page_of(&owner, listed, order, page).map(Some)
     }
 
-    fn most_repeated(
+    /// `listed` has all that match, the newest first.
+    fn page_of(
         &self,
         owner: &OwnerId,
-        filter: &TransactionFilter,
+        listed: Vec<ListedTransaction>,
+        order: TransactionOrder,
         page: Page,
     ) -> Result<TransactionPage, StoreFailure> {
-        let listed = self.transactions.listed(owner, filter)?;
         let sum = listed.iter().map(|one| one.amount.cents()).sum();
-        let ids = most_repeated_first(listed);
+        let ids: Vec<_> = match order {
+            TransactionOrder::Newest => listed.into_iter().map(|one| one.id).collect(),
+            TransactionOrder::MostRepeated => most_repeated_first(listed),
+        };
         let of_page: Vec<_> = ids
             .iter()
             .skip(page.offset as usize)

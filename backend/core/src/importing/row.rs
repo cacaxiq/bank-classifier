@@ -1,7 +1,7 @@
 //! Reading the rows of the table: date, amount and description (SP-003,
 //! Behavior 6).
 
-use time::{Date, Month};
+use time::{Date, Duration, Month};
 
 use super::statement::StatementLine;
 use crate::shared::Money;
@@ -10,9 +10,14 @@ use crate::shared::Money;
 /// imported overflows a sum of cents (SP-015, Behavior 7).
 const MAX_INTEGER_DIGITS: usize = 9;
 
+/// The first year of the movements that are read. An earlier date is a mistake
+/// of the file or of who made it.
+const FIRST_YEAR: i32 = 1990;
+
 /// Why a row is not imported.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RejectReason {
+    /// Or it is a date that no statement has: see `is_plausible`.
     DateUnreadable,
     AmountUnreadable,
     DescriptionMissing,
@@ -47,10 +52,12 @@ pub(super) struct ColumnPositions {
     pub count: usize,
 }
 
-/// Reads every row, with one decimal convention for the whole file.
+/// Reads every row, with one decimal convention for the whole file. `today`
+/// tells the dates that are too far ahead.
 pub(super) fn read_rows(
     lines: &[StatementLine],
     positions: ColumnPositions,
+    today: Date,
 ) -> Vec<Result<StatementRow, RejectReason>> {
     // In a row whose columns moved, that cell is not an amount.
     let amounts = lines
@@ -60,7 +67,7 @@ pub(super) fn read_rows(
     let decimal_mark = DecimalMark::of(amounts);
     lines
         .iter()
-        .map(|line| read_row(line, positions, decimal_mark))
+        .map(|line| read_row(line, positions, decimal_mark, today))
         .collect()
 }
 
@@ -68,6 +75,7 @@ fn read_row(
     line: &StatementLine,
     positions: ColumnPositions,
     decimal_mark: DecimalMark,
+    today: Date,
 ) -> Result<StatementRow, RejectReason> {
     if has_moved_columns(line, positions.count) {
         return Err(RejectReason::AmountUnreadable);
@@ -75,6 +83,7 @@ fn read_row(
     Ok(StatementRow {
         number: line.number,
         movement_date: parse_date(field(line, positions.date))
+            .filter(|date| is_plausible(*date, today))
             .ok_or(RejectReason::DateUnreadable)?,
         amount: parse_amount(field(line, positions.amount), decimal_mark)
             .ok_or(RejectReason::AmountUnreadable)?,
@@ -110,6 +119,16 @@ fn parse_date(text: &str) -> Option<Date> {
     }
     let month = Month::try_from(month.parse::<u8>().ok()?).ok()?;
     Date::from_calendar_date(year.parse().ok()?, month, day.parse().ok()?).ok()
+}
+
+/// From 1990 to one year after today. One date far away would hide the real
+/// months in every report.
+fn is_plausible(date: Date, today: Date) -> bool {
+    let in_a_year = today
+        .replace_year(today.year() + 1)
+        // From 29 February to 1 March.
+        .unwrap_or_else(|_| today.saturating_add(Duration::days(366)));
+    date.year() >= FIRST_YEAR && date <= in_a_year
 }
 
 /// What separates the cents. Decided once for the file, because one value
@@ -233,7 +252,8 @@ mod tests {
             amount: 2,
             count: 4,
         };
-        read_rows(&lines, positions)
+        let today = Date::from_calendar_date(2026, Month::December, 27).unwrap();
+        read_rows(&lines, positions, today)
             .into_iter()
             .map(|row| {
                 row.map(|row| {
@@ -258,6 +278,28 @@ mod tests {
             assert!(expected.is_some());
             assert_eq!(parse_date(text), expected, "{text}");
         }
+    }
+
+    // Security of cycle 08, C22
+    #[test]
+    fn c22_a_date_is_from_1990_to_one_year_after_today() {
+        let date = |text: &str| parse_date(text).unwrap();
+        for (today, text, expected) in [
+            ("27-12-2026", "01-01-0001", false),
+            ("27-12-2026", "31-12-1989", false),
+            ("27-12-2026", "01-01-1990", true),
+            ("27-12-2026", "27-12-2026", true),
+            ("27-12-2026", "27-12-2027", true),
+            ("27-12-2026", "28-12-2027", false),
+            ("27-12-2026", "31-12-9999", false),
+            ("29-02-2028", "01-03-2029", true),
+            ("29-02-2028", "02-03-2029", false),
+        ] {
+            let found = is_plausible(date(text), date(today));
+            assert_eq!(found, expected, "{text}, on {today}");
+        }
+        let rows = read(&[&["31-12-1989", "LOJA", "1.00", ""]]);
+        assert_eq!(rows, [Err(RejectReason::DateUnreadable)]);
     }
 
     #[test]

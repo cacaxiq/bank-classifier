@@ -13,11 +13,13 @@ export type FakeData = {
   accounts?: Account[];
   /** What an older rule keeps, in every answer about a rule. */
   heldBack?: HeldBack[];
+  /** The answers of the reports, by the end of their address. */
+  reports?: (report: string, query: URLSearchParams) => unknown;
   /** `loading` answers nothing; `failing` refuses what changes something; `failed` refuses all. */
   mode?: 'loading' | 'failing' | 'failed';
 };
 
-export function answerWith({ rules = [], categories = [], imports = [], accounts = [], heldBack = [], mode }: FakeData) {
+export function answerWith({ rules = [], categories = [], imports = [], accounts = [], heldBack = [], reports, mode }: FakeData) {
   let theRules = rules;
   let theImports = imports;
   let theAccounts = accounts;
@@ -50,6 +52,9 @@ export function answerWith({ rules = [], categories = [], imports = [], accounts
                 ...(applies > 1 ? [{ description: 'DD GINASIO INVENTADO MENSALIDADE', count: 1 }] : []),
               ],
       });
+    }
+    if (pathname.startsWith('/api/reports/') && reports) {
+      return json(reports(pathname.slice('/api/reports/'.length), searchParams));
     }
     if (mode === 'failing' && method !== 'GET') return problem(500, 'unexpected_error');
     const [, , resource, id] = pathname.split('/').map(decodeURIComponent);

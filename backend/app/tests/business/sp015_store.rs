@@ -190,9 +190,10 @@ fn sp015_tc11_an_import_killed_in_the_middle_of_its_commit_is_not_there() {
     let output = running.output_within(LIMIT);
     assert_eq!(output.status.signal(), Some(FILE_TOO_LARGE));
     assert!(folder.path().join(JOURNAL).exists());
+    let after = fs::metadata(&store).unwrap().len();
     assert!(
-        fs::metadata(&store).unwrap().len() > before,
-        "cut in the middle"
+        before < after && after <= place,
+        "cut in the middle: {before} bytes before, {after} after, to be cut at {place}"
     );
     assert!(found(folder.path(), "LOJA INVENTADA") > 0);
 

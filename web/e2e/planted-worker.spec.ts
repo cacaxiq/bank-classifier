@@ -1,7 +1,10 @@
 import { messages } from '../src/messages';
-import { newDataDir, readToken, removeDataDir, startApplication } from './harness.mjs';
+import { newDataDir, readToken, removeDataDir, START_LIMIT_MS, startApplication } from './harness.mjs';
 import { holdAddress, PLANTED, type Seen } from './planted-worker.mjs';
 import { expect, test } from './test';
+
+/** What the worker saw, without the icon that some browsers ask for by themselves when they like. */
+const visits = (seen: readonly Seen[]) => seen.filter(({ url }) => new URL(url).pathname !== '/favicon.ico');
 
 test('SP-002/TC-9: a worker planted on the address of an earlier start never sees the product', async ({
   page,
@@ -9,6 +12,8 @@ test('SP-002/TC-9: a worker planted on the address of an earlier start never see
   allowedOrigins,
   browserName,
 }) => {
+  // It starts the program twice.
+  test.setTimeout(30_000 + 2 * START_LIMIT_MS);
   const folder = newDataDir();
   const seen: Seen[] = [];
   const cleanUp: (() => unknown)[] = [() => removeDataDir(folder)];
@@ -37,8 +42,8 @@ test('SP-002/TC-9: a worker planted on the address of an earlier start never see
       (token) => fetch('/api/session', { headers: { Authorization: `Bearer ${token}` } }),
       firstToken,
     );
-    expect(seen.map(({ url }) => new URL(url).pathname)).toEqual(['/again', '/api/session']);
-    expect(seen[1]?.authorization).toBe(`Bearer ${firstToken}`);
+    expect(visits(seen).map(({ url }) => new URL(url).pathname)).toEqual(['/again', '/api/session']);
+    expect(visits(seen)[1]?.authorization).toBe(`Bearer ${firstToken}`);
 
     const second = await startApplication({ dataDir: folder });
     cleanUp.push(second.stop);
@@ -62,7 +67,7 @@ test('SP-002/TC-9: a worker planted on the address of an earlier start never see
     // visit to its own address, and nothing of the product in between.
     await page.goto(`${first.origin}/last`);
     await expect(page.getByText(PLANTED)).toBeVisible();
-    expect(seen.map(({ url }) => new URL(url).pathname)).toEqual(['/again', '/api/session', '/last']);
+    expect(visits(seen).map(({ url }) => new URL(url).pathname)).toEqual(['/again', '/api/session', '/last']);
     expect(JSON.stringify(seen)).not.toContain(secondToken);
   } finally {
     for (const step of cleanUp.reverse()) {

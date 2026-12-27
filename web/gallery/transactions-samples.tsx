@@ -24,6 +24,7 @@ import { SummaryPanel } from '../src/screens/transactions/SummaryPanel';
 import { TransactionsPanel } from '../src/screens/transactions/TransactionsPanel';
 import { answerWith } from './fake-api';
 import { ACCOUNTS, wholeNavigation } from './samples';
+import type { Limits } from '../src/screens/transactions/address';
 import { AccountFilter } from '../src/screens/transactions/AccountFilter';
 
 const copy = messages.transactions;
@@ -187,6 +188,9 @@ function Screen({
   account,
   cardPurchases = 'missing',
   older,
+  limits,
+  groupName,
+  groupGone,
   saving,
   notice,
   children,
@@ -200,6 +204,10 @@ function Screen({
   account?: string;
   cardPurchases?: CardPurchases;
   older?: Summary['older_card_payments'];
+  /** Behind a figure of the report: the items are already those. */
+  limits?: Limits;
+  groupName?: string;
+  groupGone?: boolean;
   saving?: Record<string, string>;
   notice?: ReactNode;
   children?: ReactNode;
@@ -210,11 +218,13 @@ function Screen({
     <Shell navigation={wholeNavigation}>
       <Page heading={copy.title} actions={importFile}>
         <AccountFilter accounts={ACCOUNTS} accountId={account} onChoose={nothing} />
-        <SummaryPanel
-          summary={ofAccount && { ...summaryOf(ofAccount), older_card_payments: older }}
-          accountId={account}
-          cardPurchases={cardPurchases}
-        />
+        {!limits && (
+          <SummaryPanel
+            summary={ofAccount && { ...summaryOf(ofAccount), older_card_payments: older }}
+            accountId={account}
+            cardPurchases={cardPurchases}
+          />
+        )}
         <TransactionsPanel
           page={
             shown && {
@@ -226,12 +236,15 @@ function Screen({
               asOf: 0,
               categoryId: only,
               accountId: account,
+              ...limits,
+              groupName,
+              groupGone,
               order: only === UNCATEGORIZED ? 'most_repeated' : undefined,
             }
           }
           limit={LIMIT}
-          categoryId={only}
-          accountId={account}
+          limits={{ categoryId: only, accountId: account, ...limits }}
+          accounts={ACCOUNTS}
           categories={items && CATEGORIES}
           saving={saving}
           notice={notice}
@@ -265,6 +278,23 @@ const OLDER = {
 export const CardSample = () => <Screen items={WITH_CARD} cardPurchases="there" older={OLDER} />;
 export const CardAccountSample = () => <Screen items={WITH_CARD} cardPurchases="there" account="2" />;
 export const EmptyAccountSample = () => <Screen items={WITH_CARD} cardPurchases="there" account="3" />;
+/** Behind a figure of the report. */
+const DECEMBER = { from: '2026-12', to: '2026-12' };
+export const BehindCategorySample = () => (
+  <Screen items={movements(1, 1).filter(({ category_kind }) => category_kind === 'spending')} account="1" limits={{ ...DECEMBER, countedAs: 'spending' }} />
+);
+export const BehindGroupSample = () => (
+  <Screen
+    items={movements(1, 1).filter(({ description }) => description === LONG)}
+    limits={{ ...DECEMBER, direction: 'out', countedAs: 'counted', groupId: 'g' }}
+    groupName={LONG}
+  />
+);
+export const GroupGoneSample = () => <Screen items={[]} limits={{ ...DECEMBER, groupId: 'g' }} groupGone />;
+/** Not sure of which card the bills are. */
+export const AnyCardSample = () => (
+  <Screen items={WITH_CARD} cardPurchases="there" older={{ transaction_count: 8, total_cents: 288_000 }} />
+);
 export const YearSample = () => <Screen items={movements(12, 3)} offset={50} />;
 export const UncategorizedSample = () => (
   <Screen

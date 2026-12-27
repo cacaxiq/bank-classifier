@@ -198,6 +198,79 @@ paths:
           $ref: '#/components/responses/ProblemResponse'
         '404':
           $ref: '#/components/responses/ProblemResponse'
+  /reports/evolution:
+    get:
+      tags:
+      - reporting
+      summary: The figures of each month of a range, and of one category; without a range, of the last twelve months with data
+      operationId: getEvolution
+      parameters:
+      - name: from
+        in: query
+        description: |-
+          The first month, included. When absent, eleven months before the last
+          one or, when it is later, the earliest month with data.
+        required: false
+        schema:
+          $ref: '#/components/schemas/Month'
+      - name: to
+        in: query
+        description: |-
+          The last month, included: 60 months at most. When absent, the most
+          recent month with data.
+        required: false
+        schema:
+          $ref: '#/components/schemas/Month'
+      - name: account_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      - name: category_id
+        in: query
+        description: |-
+          Of kind income or spending; another one is refused. It does not change
+          the range.
+        required: false
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: One point for each month
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Evolution'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '422':
+          $ref: '#/components/responses/ProblemResponse'
+  /reports/months:
+    get:
+      tags:
+      - reporting
+      summary: The months that have transactions, the newest first
+      operationId: listMonthsWithData
+      parameters:
+      - name: account_id
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: The months
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MonthsWithData'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '422':
+          $ref: '#/components/responses/ProblemResponse'
   /reports/summary:
     get:
       tags:
@@ -436,6 +509,16 @@ paths:
         required: false
         schema:
           $ref: '#/components/schemas/CountedAs'
+      - name: group_id
+        in: query
+        description: |-
+          The id of any transaction, such as `group_id` of a `Group`: only the
+          transactions of the same place, whatever numbers their descriptions
+          have. Unknown: `404`.
+        required: false
+        schema:
+          type: string
+          format: uuid
       - name: order
         in: query
         description: '`newest` when absent.'
@@ -467,6 +550,8 @@ paths:
               schema:
                 $ref: '#/components/schemas/TransactionPage'
         '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
           $ref: '#/components/responses/ProblemResponse'
         '422':
           $ref: '#/components/responses/ProblemResponse'
@@ -513,11 +598,19 @@ components:
       - has_mapping
       - transaction_count
       properties:
+        first_movement_date:
+          type: string
+          format: date
+          description: Of the oldest movement of the account; absent when it has none.
         has_mapping:
           type: boolean
           description: Whether the way to read the account's statement files is remembered.
         id:
           type: string
+        last_movement_date:
+          type: string
+          format: date
+          description: Of the newest movement of the account; absent when it has none.
         name:
           type: string
         transaction_count:
@@ -706,6 +799,73 @@ components:
       enum:
       - in
       - out
+    Evolution:
+      type: object
+      required:
+      - points
+      properties:
+        category_id:
+          type: string
+          description: As it was asked.
+        first_movement_date:
+          type: string
+          format: date
+          description: |-
+            Of the oldest transaction in the range and account, internal transfers
+            included; absent when there is none.
+        last_movement_date:
+          type: string
+          format: date
+          description: |-
+            Of the newest transaction in the range and account, internal transfers
+            included; absent when there is none.
+        older_card_payments:
+          $ref: '#/components/schemas/OlderCardPayments'
+          description: As in `Summary`, for the range.
+        points:
+          type: array
+          items:
+            $ref: '#/components/schemas/EvolutionPoint'
+          description: |-
+            Every month of the range, the oldest first, those without transactions
+            at zero. Empty when there is no data and no range was asked.
+          maxItems: 60
+    EvolutionPoint:
+      type: object
+      description: The first three figures are those of the summary of the month.
+      required:
+      - month
+      - income_cents
+      - spending_cents
+      - balance_cents
+      properties:
+        balance_cents:
+          type: integer
+          format: int64
+          description: Income minus spending.
+        category_change_basis_points:
+          type: integer
+          format: int64
+          description: The change in the size of the total before; absent when that is zero.
+        category_change_cents:
+          type: integer
+          format: int64
+          description: Against the point before; absent in the first one.
+        category_total_cents:
+          type: integer
+          format: int64
+          description: |-
+            Of the category asked, positive in the sense of its kind; absent when
+            none was asked.
+        income_cents:
+          type: integer
+          format: int64
+        month:
+          $ref: '#/components/schemas/Month'
+        spending_cents:
+          type: integer
+          format: int64
+          description: As a positive amount.
     FileKind:
       type: string
       enum:
@@ -717,20 +877,80 @@ components:
       - account_name
       - row_count
       - file_row_count
+      - confirmation_required
+      - import_id
+      - import_file_name
+      - imported_at
+      - import_row_count
+      - import_count
       properties:
         account_id:
           type: string
         account_name:
           type: string
+        confirmation_required:
+          type: boolean
+          description: |-
+            Three or more, and more than half of the file: the import needs
+            `other_account_confirmed`. Otherwise it goes on without it.
         file_row_count:
           type: integer
           format: int32
           description: All the rows of the file that can be read.
           minimum: 0
+        import_count:
+          type: integer
+          format: int32
+          description: |-
+            How many imports of that account hold any of those rows, this one
+            included: more than one when each has a part of them.
+          minimum: 1
+        import_file_name:
+          type: string
+        import_id:
+          type: string
+          description: |-
+            The import of that account that holds most of those rows; of two that
+            hold as many, the newest.
+        import_row_count:
+          type: integer
+          format: int32
+          description: 'How many of `row_count` came with that import: from 1 to all of them.'
+          minimum: 1
+        imported_at:
+          type: string
+          format: date-time
         row_count:
           type: integer
           format: int32
           description: Rows of the file that are in that account and not in this one.
+          minimum: 0
+    Group:
+      type: object
+      description: |-
+        The transactions of one place: those whose descriptions differ only in case,
+        accents, spaces and numbers.
+      required:
+      - group_id
+      - name
+      - transaction_count
+      - total_cents
+      properties:
+        group_id:
+          type: string
+          description: |-
+            Opaque: the id of its most recent transaction. `listTransactions`
+            takes it as `group_id`.
+        name:
+          type: string
+          description: The description of that transaction without its numbers.
+        total_cents:
+          type: integer
+          format: int64
+          description: As a positive amount.
+        transaction_count:
+          type: integer
+          format: int32
           minimum: 0
     Health:
       type: object
@@ -843,8 +1063,9 @@ components:
         found_in_other_account:
           $ref: '#/components/schemas/FoundInOtherAccount'
           description: |-
-            Most rows of the file are in another account and not in this one, so
-            the import needs `other_account_confirmed`.
+            Rows of the file are in another account and not in this one: three or
+            more, or more than half of the file. Of several accounts, the one that
+            has most.
         header_row:
           type: integer
           format: int32
@@ -964,6 +1185,16 @@ components:
       type: string
       description: A calendar month, `YYYY-MM`.
       pattern: ^\d{4}-(0[1-9]|1[0-2])$
+    MonthsWithData:
+      type: object
+      required:
+      - months
+      properties:
+        months:
+          type: array
+          items:
+            $ref: '#/components/schemas/Month'
+          description: Those with at least one transaction of any kind, the newest first.
     MovementTotals:
       type: object
       required:
@@ -985,13 +1216,13 @@ components:
     OlderCardPayments:
       type: object
       description: |-
-        Payments of the card, made from checking accounts, that are older than the
-        first movement of the card and have no other side on it: the purchases they
-        paid were never imported.
+        Payments of a card, made from checking accounts, that have no other side on
+        any credit card account: the purchases they paid may not be here. Those of
+        the last days of the cards are left out, because their other side can still
+        come. The three fields of the card come together, and only when there is no
+        doubt that the payments are of it: it is the only credit card account and
+        all of them are older than its first movement.
       required:
-      - card_account_id
-      - card_account_name
-      - card_first_movement_date
       - transaction_count
       - total_cents
       properties:
@@ -1011,8 +1242,8 @@ components:
           type: integer
           format: int32
           description: |-
-            Of the period and the account asked; of the card, when that is the
-            account.
+            Of the period and the account asked. With a credit card account asked,
+            of every checking account.
           minimum: 0
     Problem:
       type: object
@@ -1393,7 +1624,7 @@ components:
             when there is none.
         older_card_payments:
           $ref: '#/components/schemas/OlderCardPayments'
-          description: Only when there are any, and there is exactly one credit card account.
+          description: Only when there are any.
         other_spending_cents:
           type: integer
           format: int64
@@ -1412,9 +1643,12 @@ components:
         top_spending_groups:
           type: array
           items:
-            type: object
-          description: Always empty until the groups exist (SP-009).
-          maxItems: 0
+            $ref: '#/components/schemas/Group'
+          description: |-
+            The groups with the highest total of money out, internal transfers
+            apart, the largest first, then by name. The list behind one has its
+            `group_id`, `direction=out` and `counted_as=counted`.
+          maxItems: 10
         uncategorized:
           $ref: '#/components/schemas/MovementTotals'
     Transaction:

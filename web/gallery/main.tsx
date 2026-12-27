@@ -22,11 +22,17 @@ import {
   ImportRememberedSample,
   ImportResultSample,
   ImportSignSample,
+  ImportSomeInOtherAccountSample,
   ImportUnknownSample,
 } from './import-samples';
+import { reportViews } from './report-samples';
 import { ACCOUNTS, AccountsSample, FirstRunSample } from './samples';
 import {
   AllCategorizedSample,
+  AnyCardSample,
+  BehindCategorySample,
+  BehindGroupSample,
+  GroupGoneSample,
   CardAccountSample,
   CardSample,
   CorrectedSample,
@@ -71,6 +77,7 @@ const views = {
   'import-other-date': { path: '/importar', view: <ImportOtherDateSample /> },
   'import-other-account': { path: '/importar', view: <ImportOtherAccountSample /> },
   'import-other-account-remembered': { path: '/importar', view: <ImportOtherAccountRememberedSample /> },
+  'import-some-in-other-account': { path: '/importar', view: <ImportSomeInOtherAccountSample /> },
   'import-sign': { path: '/importar', view: <ImportSignSample /> },
   'import-like-checking': { path: '/importar', view: <ImportLikeCheckingSample /> },
   'import-card': { path: '/importar', view: <ImportCardSample /> },
@@ -108,7 +115,12 @@ const views = {
   'rule-alone': { path: '/movimentos', view: <RuleAloneSample /> },
   'rule-short': { path: '/movimentos', view: <RuleShortSample /> },
   'rule-long': { path: '/movimentos', view: <RuleLongSample /> },
+  'transactions-behind-category': { path: '/movimentos', view: <BehindCategorySample /> },
+  'transactions-behind-group': { path: '/movimentos', view: <BehindGroupSample /> },
+  'transactions-group-gone': { path: '/movimentos', view: <GroupGoneSample /> },
+  'transactions-any-card': { path: '/movimentos', view: <AnyCardSample /> },
   ...undoViews,
+  ...reportViews,
 };
 
 // ?view=first-run&theme=dark

@@ -750,49 +750,258 @@ test('SP-011 Behavior 2: the remembered sign is said in words, and nothing is pr
 });
 
 const { otherAccount, notRemembered, moneyIn } = messages.import;
-const FOUND = { account_id: 'ordem', account_name: 'À <i>ordem</i>', row_count: 42, file_row_count: 45 };
+type Found = NonNullable<ImportPreview['found_in_other_account']>;
+const FOUND: Found = {
+  account_id: 'ordem',
+  account_name: 'À <i>ordem</i>',
+  row_count: 42,
+  file_row_count: 45,
+  confirmation_required: true,
+  import_id: 'engano',
+  import_file_name: 'março <b>1</b>.csv',
+  import_row_count: 42,
+  import_count: 1,
+  imported_at: new Date(2026, 3, 2, 10).toISOString(),
+};
 const otherBox = () => screen.getByRole<HTMLInputElement>('checkbox', { name: otherAccount.confirm });
-
-test.each([
+const WAYS_OUT =
+  'Se este ficheiro é de «Conta», o engano foi nessa importação: elimine-a primeiro no Histórico e volte aqui para importar este ficheiro. Abrir o Histórico' +
+  'Se este ficheiro é de «À <i>ordem</i>», troque a conta em «1. Ficheiro», em cima.' +
+  'Se o importar aqui sem fazer nada disto, os mesmos movimentos ficam contados duas vezes.';
+const BASES: [string, () => ImportPreview][] = [
   ['with the columns proposed', () => PREVIEW],
   ['with a remembered mapping', () => FITS],
-])('QA 1: a file that is in another account, %s: said with the numbers, and imported only once she confirms', async (_what, base) => {
+  ['with another layout', () => ({ ...PREVIEW, layout_changed: true, remembered_mapping: { ...REMEMBERED, date_column: 'Dia' } })],
+];
+/** What is in the step besides the warning, its box and "Importar". */
+const rest = () => document.querySelectorAll('.step table, .step select, .step .sign, .step .mapping, .step .note:not(.step__actions *)');
+const inStep = () => [...rest()].filter((element) => !element.closest('form'));
+
+test.each(BASES)('SP-019/TC-4: a file that is in another account, %s: only that at first, then the rest', async (_what, base) => {
   answers.preview.mockImplementation(() => json(200, { ...base(), found_in_other_account: FOUND, mostly_money_in: true }));
   await readFile();
   await screen.findByRole('button', { name: copy.submit });
   const warning = document.getElementById(otherBox().getAttribute('aria-describedby')!)!;
   expect(warning.textContent).toBe(
-    'Atenção:Este ficheiro parece ser da conta «À <i>ordem</i>».' +
-      '42 das 45 linhas do ficheiro já estão nessa conta, e não na que escolheu.' +
-      'Se as importar aqui, ficam contadas duas vezes. Se se enganou na conta, troque-a em «1. Ficheiro», em cima.',
+    'Atenção:As linhas deste ficheiro já estão na conta «À <i>ordem</i>».' +
+      '42 das 45 linhas entraram com o ficheiro «março <b>1</b>.csv», importado em 02/04/2026.' +
+      WAYS_OUT,
   );
+  expect([...warning.querySelectorAll('bdi')].map(({ textContent }) => textContent)).toEqual([
+    FOUND.account_name,
+    FOUND.import_file_name,
+    'Conta',
+    FOUND.account_name,
+  ]);
+  expect(screen.getByRole('link', { name: 'Abrir o Histórico' }).getAttribute('href')).toBe('/historico');
+  expect(inStep()).toHaveLength(0);
+  expect(screen.queryByText(copy.layoutChanged)).toBeNull();
+  expect(screen.queryByText(moneyIn.title)).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Mapear de novo' })).toBeNull();
   expect(button(copy.submit).disabled).toBe(true);
+  // One thing to do, and it is the one in sight.
+  expect(screen.getByText('Para importar, leia primeiro o aviso e confirme.')).toBeDefined();
+  expect(screen.queryByText(otherAccount.opened)).toBeNull();
+
+  await userEvent.click(otherBox());
+  expect(document.activeElement).toBe(otherBox());
+  expect(screen.getByText('Já pode ver como o ficheiro vai ser lido.').getAttribute('role')).toBe('status');
+  expect(inStep().length).toBeGreaterThan(2);
+  expect(button(copy.submit).disabled).toBe(true);
+  // The box cleared again hides nothing.
+  await userEvent.click(otherBox());
+  expect(inStep().length).toBeGreaterThan(2);
   expect(screen.getByText('Para importar, leia primeiro os 2 avisos e confirme cada um.')).toBeDefined();
   await userEvent.click(otherBox());
-  expect(button(copy.submit).disabled).toBe(true);
-  expect(screen.getByText('Para importar, leia primeiro o aviso e confirme.')).toBeDefined();
   await userEvent.click(screen.getByRole('checkbox', { name: moneyIn.confirm }));
   await userEvent.click(button(copy.submit));
   await screen.findByText('42 movimentos importados.');
   expect(answers.store.mock.calls[0]![0]).toMatchObject({ moneyIn: 'true', otherAccount: 'true' });
 });
 
-test.each([['proposed', () => PREVIEW], ['remembered', () => FITS]])(
-  'QA 1: a refusal because the file is in another account shows the warning, with the focus on its box (%s)',
-  async (_what, base) => {
-    answers.preview.mockImplementation(() => json(200, base()));
-    answers.store.mockImplementationOnce(() => problem(409, 'found_in_other_account'));
+test('SP-019 Behavior 4: once confirmed, "Mapear de novo" does not ask the same again', async () => {
+  answers.preview.mockImplementation(() => json(200, { ...FITS, found_in_other_account: FOUND }));
+  await readFile();
+  await screen.findByRole('button', { name: copy.submit });
+  await userEvent.click(otherBox());
+  await userEvent.click(button('Mapear de novo'));
+  expect(select(copy.date).value).toBe('Data valor');
+  expect(otherBox().checked).toBe(true);
+});
+
+const CHANCE =
+  'Se for coincidência, como a mesma comissão no mesmo dia, continue.' +
+  'Se forem os mesmos movimentos, ficariam contados duas vezes: elimine no Histórico a importação que estiver na conta errada, ou troque a conta em «1. Ficheiro», em cima. Abrir o Histórico';
+test.each([
+  [1, 14, 1, 1, '1 linha deste ficheiro já está na conta', '1 das 14 linhas entrou com o ficheiro «março <b>1</b>.csv», importado em 02/04/2026.'],
+  [1, 1, 1, 1, '1 linha deste ficheiro já está na conta', 'Entrou com o ficheiro «março <b>1</b>.csv», importado em 02/04/2026.'],
+  [6, 14, 6, 1, '6 linhas deste ficheiro já estão na conta', '6 das 14 linhas entraram com o ficheiro «março <b>1</b>.csv», importado em 02/04/2026.'],
+  [6, 14, 4, 2, '6 linhas deste ficheiro já estão na conta', '6 das 14 linhas entraram com 2 importações. A que trouxe mais, 4, foi a do ficheiro «março <b>1</b>.csv», importado em 02/04/2026.'],
+])('SP-019/TC-2: %i of %i rows in another account, %i of one of %i imports: told that it can be chance, and nothing to confirm', async (row_count, file_row_count, import_row_count, import_count, title, rows) => {
+  for (const [, base] of BASES) {
+    answers.preview.mockImplementation(() =>
+      json(200, {
+        ...base(),
+        found_in_other_account: { ...FOUND, row_count, file_row_count, import_row_count, import_count, confirmation_required: false },
+      }),
+    );
     await readFile();
     await screen.findByRole('button', { name: copy.submit });
-    answers.preview.mockImplementation(() => json(200, { ...base(), found_in_other_account: FOUND }));
-    await userEvent.click(button(copy.submit));
-    await waitFor(() => expect(document.activeElement).toBe(otherBox()));
-    expect(screen.queryByRole('alert')).toBeNull();
-    await userEvent.click(otherBox());
-    await userEvent.click(button(copy.submit));
-    await screen.findByText('42 movimentos importados.');
-  },
-);
+    const said = screen.getByText((_text, element) => element?.className === 'message__title' && element.textContent!.startsWith(title));
+    expect(said.closest('.message')!.className).toContain('info');
+    expect(said.closest('.message')!.textContent).toBe(`Informação:${title} «À <i>ordem</i>».${rows}${CHANCE}`);
+    expect(screen.queryByRole('checkbox', { name: otherAccount.confirm })).toBeNull();
+    expect(inStep().length).toBeGreaterThan(2);
+    expect(button(copy.submit).disabled).toBe(false);
+    cleanup();
+  }
+});
+
+test('the rows of a year came with twelve imports: all of them are the mistake, and none is said to have most', async () => {
+  answers.preview.mockImplementation(() =>
+    json(200, {
+      ...PREVIEW,
+      found_in_other_account: { ...FOUND, row_count: 72, file_row_count: 72, import_row_count: 6, import_count: 12 },
+    }),
+  );
+  await readFile();
+  await screen.findByRole('button', { name: copy.submit });
+  const { textContent } = document.getElementById(otherBox().getAttribute('aria-describedby')!)!;
+  expect(textContent).toContain(
+    '72 das 72 linhas entraram com 12 importações. A que trouxe mais, 6, foi a do ficheiro «março <b>1</b>.csv», importado em 02/04/2026.',
+  );
+  expect(textContent).toContain('o engano foi nessas 12 importações: elimine-as primeiro no Histórico');
+});
+
+test('SP-019 Behavior 4: with another column chosen the warning comes first, and hides nothing', async () => {
+  await openColumns();
+  answers.preview.mockImplementation(() => json(200, { ...PREVIEW, found_in_other_account: FOUND }));
+  await userEvent.selectOptions(select(copy.date), 'Data valor');
+  await waitFor(() => expect(otherBox().disabled).toBe(false));
+  expect(document.querySelector('.panel:last-of-type .step')!.firstElementChild!.contains(otherBox())).toBe(true);
+  expect(select(copy.date).value).toBe('Data valor');
+  expect(document.activeElement).toBe(select(copy.date));
+  expect(button(copy.submit).disabled).toBe(true);
+  expect(screen.queryByText(otherAccount.opened)).toBeNull();
+});
+
+test.each(BASES)('SP-019 Behavior 4: refused because the file is in another account, %s: the warning first, the focus on its box', async (_what, base) => {
+  answers.preview.mockImplementation(() => json(200, base()));
+  answers.store.mockImplementationOnce(() => problem(409, 'found_in_other_account'));
+  await readFile();
+  await screen.findByRole('button', { name: copy.submit });
+  const before = inStep().length;
+  answers.preview.mockImplementation(() => json(200, { ...base(), found_in_other_account: FOUND }));
+  await userEvent.click(button(copy.submit));
+  await waitFor(() => expect(document.activeElement).toBe(otherBox()));
+  expect(inStep()).toHaveLength(before);
+  expect(screen.queryByRole('alert')).toBeNull();
+  await userEvent.click(otherBox());
+  await userEvent.click(button(copy.submit));
+  await screen.findByText('42 movimentos importados.');
+});
+
+test.each([
+  ['another account', { account_id: 'casa', account_name: 'Casa', import_id: 'casa-1' }],
+  ['another import of the same account', { import_id: 'outro', import_file_name: 'outro.csv' }],
+])('SP-019 Behavior 3: a confirmation is of one import: with another column the file matches %s, and it is asked again', async (_what, other) => {
+  answers.preview.mockImplementation(({ mapping: sent }) =>
+    json(200, {
+      ...PREVIEW,
+      found_in_other_account: sent?.date_column === 'Data valor' ? { ...FOUND, ...other } : FOUND,
+    }),
+  );
+  await readFile();
+  await screen.findByRole('button', { name: copy.submit });
+  await userEvent.click(otherBox());
+  await userEvent.selectOptions(select(copy.date), 'Data valor');
+  await waitFor(() => expect(otherBox().checked).toBe(false));
+  const said = { ...FOUND, ...other };
+  const warning = document.getElementById(otherBox().getAttribute('aria-describedby')!)!;
+  expect(warning.textContent).toContain(`já estão na conta «${said.account_name}»`);
+  expect(warning.textContent).toContain(`com o ficheiro «${said.import_file_name}»`);
+  await waitFor(() => expect(otherBox().disabled).toBe(false));
+  expect(button(copy.submit).disabled).toBe(true);
+  // The columns stay in sight, and what she confirms now is what is sent.
+  expect(select(copy.date).value).toBe('Data valor');
+  await userEvent.click(otherBox());
+  await userEvent.click(button(copy.submit));
+  await screen.findByText('42 movimentos importados.');
+  expect(answers.store.mock.lastCall![0].otherAccount).toBe('true');
+});
+
+test('SP-019 Behavior 3: another column and the same import: what she confirmed stays', async () => {
+  answers.preview.mockImplementation(() => json(200, { ...PREVIEW, found_in_other_account: FOUND }));
+  await readFile();
+  await screen.findByRole('button', { name: copy.submit });
+  await userEvent.click(otherBox());
+  await userEvent.selectOptions(select(copy.date), 'Data valor');
+  await waitFor(() => expect(button(copy.submit).disabled).toBe(false));
+  expect(otherBox().checked).toBe(true);
+});
+
+test('SP-019 Behavior 3: confirmed for one import, then "Mapear de novo" and a column that matches another: asked again', async () => {
+  answers.preview.mockImplementation(({ mapping: sent }) =>
+    json(200, { ...FITS, found_in_other_account: sent ? { ...FOUND, account_id: 'casa', import_id: 'casa-1' } : FOUND }),
+  );
+  await readFile();
+  await screen.findByRole('button', { name: copy.submit });
+  await userEvent.click(otherBox());
+  await userEvent.click(button('Mapear de novo'));
+  expect(otherBox().checked).toBe(true);
+  await userEvent.selectOptions(select(copy.date), 'Data lançamento');
+  await waitFor(() => expect(otherBox().checked).toBe(false));
+  expect(button(copy.submit).disabled).toBe(true);
+});
+
+const OTHER_COLUMN =
+  'Escolheu outra coluna do montante. Indique outra vez se, nela, os valores positivos são despesas.';
+test('SP-019/TC-5: another amount column clears the sign, and says so until she touches it', async () => {
+  await openColumns();
+  // Clear before and after: nothing changed.
+  await userEvent.selectOptions(select(copy.amount), 'Saldo');
+  await waitFor(() => expect(button(copy.submit).disabled).toBe(false));
+  expect(screen.queryByText(OTHER_COLUMN)).toBeNull();
+  await userEvent.click(signBox());
+  await waitFor(() => expect(button(copy.submit).disabled).toBe(false));
+  const region = document.querySelector('.sign__said')!;
+  expect(region.getAttribute('role')).toBe('status');
+  await userEvent.selectOptions(select(copy.amount), 'Montante');
+  await screen.findByText(OTHER_COLUMN);
+  // It came into a region that was already there: it is announced.
+  expect(region.textContent).toBe(OTHER_COLUMN);
+  expect(signBox().checked).toBe(false);
+  expect(signBox().getAttribute('aria-describedby')).toBe(region.id);
+  expect(document.activeElement).toBe(select(copy.amount));
+  // Another date is not an answer.
+  await userEvent.selectOptions(select(copy.date), 'Data valor');
+  await waitFor(() => expect(button(copy.submit).disabled).toBe(false));
+  expect(region.textContent).toBe(OTHER_COLUMN);
+  await userEvent.click(signBox());
+  expect(region.textContent).toBe('');
+});
+
+test('SP-019 Behavior 5: what the file tells about the new column takes the place of the sentence; a choice cleared says it too', async () => {
+  answers.preview.mockImplementation(({ mapping: sent }) => json(200, cardPreview(sent?.positive_is_spending ?? true)));
+  await openColumns();
+  expect(signBox().checked).toBe(true);
+  await userEvent.selectOptions(select(copy.amount), 'Saldo');
+  await screen.findByText(sign.proposed);
+  expect(screen.queryByText(OTHER_COLUMN)).toBeNull();
+  cleanup();
+
+  answers.preview.mockImplementation(({ mapping: sent }) =>
+    json(200, sent?.positive_is_spending === undefined ? UNDECIDED : cardPreview(sent.positive_is_spending)),
+  );
+  await openColumns();
+  await userEvent.click(screen.getByRole('radio', { name: 'Despesas' }));
+  await waitFor(() => expect(button(copy.submit).disabled).toBe(false));
+  await userEvent.selectOptions(select(copy.amount), 'Saldo');
+  await screen.findByText(OTHER_COLUMN);
+  expect(screen.queryAllByRole('radio', { checked: true })).toHaveLength(0);
+  await userEvent.click(screen.getByRole('radio', { name: 'Dinheiro recebido' }));
+  expect(screen.queryByText(OTHER_COLUMN)).toBeNull();
+});
 
 const WITHOUT_SIGN: ColumnMapping = { ...PROPOSED, positive_is_spending: undefined };
 const UNDECIDED: ImportPreview = {

@@ -45,6 +45,10 @@ export const ptPT = {
     loading: '(a carregar…)',
     empty: 'Não há nada para mostrar.',
   },
+  noValue: { mark: '—', said: 'sem valor' },
+  monthColumns: {
+    frame: 'Gráfico com todos os meses, do mais antigo para o mais recente',
+  },
   file: {
     none: 'Nenhum ficheiro escolhido',
     choose: 'Escolher ficheiro',
@@ -102,9 +106,20 @@ export const ptPT = {
         cardMissing: 'As compras com o cartão só aparecem aqui depois de importar o extrato do cartão.',
         cardThere: 'As compras do cartão já contam, uma a uma, na conta do cartão. Contar também o pagamento seria contá-las duas vezes.',
         older: {
-          one: '1 pagamento do cartão, de {total}, é anterior a {date}, o primeiro dia de «{card}». As compras que ele pagou ainda não foram importadas, por isso as despesas dessa altura estão incompletas. Para as completar, importe um extrato mais antigo do cartão.',
+          one: '1 pagamento do cartão ({total}) é de antes de {date}: faltam as compras que pagou.',
+          other: '{count} pagamentos do cartão ({total}) são de antes de {date}: faltam as compras desses meses.',
+        },
+        /** Not sure of which card they are: none is named. */
+        olderAnyCard: {
+          one: '1 pagamento do cartão ({total}) não está nos extratos de cartão que importou: podem faltar compras.',
           other:
-            '{count} pagamentos do cartão, no total de {total}, são anteriores a {date}, o primeiro dia de «{card}». As compras que eles pagaram ainda não foram importadas, por isso as despesas dessa altura estão incompletas. Para as completar, importe um extrato mais antigo do cartão.',
+            '{count} pagamentos do cartão ({total}) não estão nos extratos de cartão que importou: podem faltar compras.',
+        },
+        whyOlder: {
+          question: 'Porquê?',
+          card: 'O primeiro movimento de «{card}» é de {date}. Sem as compras anteriores, as despesas dessa altura parecem mais baixas do que foram. Para as completar, importe um extrato mais antigo do cartão.',
+          anyCard:
+            'Sem essas compras, as despesas dessa altura parecem mais baixas do que foram. Importe os extratos de cartão que faltam ou, se o cartão ainda não existe aqui, crie-o em «Contas».',
         },
       },
       uncategorized: {
@@ -134,6 +149,27 @@ export const ptPT = {
       noneInCategory: 'Não há movimentos nesta categoria.',
       noneInCategoryAndAccount: 'Não há movimentos desta categoria nesta conta.',
       noneInAccount: 'Ainda não há movimentos nesta conta.',
+      noneWithin: 'Não há movimentos nesta lista.',
+      allCategorizedWithin: 'Todos os movimentos desta lista têm categoria.',
+      groupGone: 'Este grupo já não existe: os movimentos dele foram eliminados.',
+      sum: 'Total destes movimentos: {total}',
+      toReport: 'Voltar ao relatório',
+      toEvolution: 'Voltar à evolução',
+      /** What a list reached from a figure is limited to, piece by piece. */
+      within: {
+        months: 'de {from} a {to}',
+        since: 'desde {from}',
+        until: 'até {to}',
+        income: 'Receitas',
+        spending: 'Despesas',
+        counted: 'Receitas e despesas',
+        fixed: 'Compromissos fixos',
+        otherSpending: 'Outras despesas',
+        notFixed: 'Sem compromissos fixos',
+        in: 'Entradas',
+        out: 'Saídas',
+        group: 'Movimentos como «{description}»',
+      },
     },
     order: {
       label: 'Ordenar por',
@@ -165,6 +201,94 @@ export const ptPT = {
       createRuleFrom: 'Criar regra a partir de «{description}»',
       notOffered: 'Não foi possível preparar a regra. Tente de novo.',
     },
+  },
+  report: {
+    title: 'Relatório',
+    of: 'Relatório de {month}',
+    ofAccount: 'Relatório de {month}, {account}',
+    month: 'Mês',
+    previous: 'Mês anterior',
+    next: 'Mês seguinte',
+    nothingInMonth: 'Não há movimentos em {month}.',
+    figures: 'Receitas e despesas de {month}',
+    balance: 'Receitas menos despesas',
+    income: 'Receitas',
+    spending: 'Despesas',
+    toKnow: 'A ter em conta neste mês',
+    uncategorized: {
+      one: '1 movimento por categorizar: {out} de saídas e {in} de entradas.',
+      other: '{count} movimentos por categorizar: {out} de saídas e {in} de entradas.',
+    },
+    seeThese: { one: 'Ver este movimento', other: 'Ver estes movimentos' },
+    spendingByCategory: 'Despesas por categoria',
+    incomeByCategory: 'Receitas por categoria',
+    noSpending: 'Não houve despesas neste mês.',
+    noIncome: 'Não houve receitas neste mês.',
+    category: 'Categoria',
+    total: 'Total',
+    groups: {
+      heading: 'Onde gastou mais',
+      onlyOut: 'O que saiu para cada sítio, sem descontar os reembolsos.',
+      group: 'Grupo',
+      count: 'N.º de movimentos',
+      unit: { one: 'movimento', other: 'movimentos' },
+    },
+    fixed: {
+      heading: 'Compromissos fixos',
+      total: 'Compromissos fixos',
+      other: 'Outras despesas',
+      share: 'Compromissos fixos em percentagem das receitas',
+      categories: 'Categorias que são compromissos fixos',
+      none: 'Não houve compromissos fixos neste mês.',
+    },
+  },
+  evolution: {
+    title: 'Evolução',
+    from: 'De',
+    to: 'Até',
+    category: 'Categoria',
+    noCategory: 'Nenhuma',
+    tooLong: 'Escolha no máximo 60 meses.',
+    range: 'de {from} a {to}',
+    oneMonth: 'em {from}',
+    /** What is shown now, said after a change. */
+    shown: 'Evolução {range}',
+    months: 'Receitas e despesas por mês',
+    monthsImage: 'Receitas e despesas por mês, {range}. Os valores estão na tabela a seguir.',
+    categoryImage: '{category} por mês, {range}. Os valores estão na tabela a seguir.',
+    categoryTable: '{category} por mês',
+    month: 'Mês',
+    income: 'Receitas',
+    spending: 'Despesas',
+    balance: 'Receitas menos despesas',
+    total: 'Total',
+    change: 'Diferença para o mês anterior',
+    changeShare: 'Variação',
+    /** Which end of the data can have days missing: only that one is said. */
+    incomplete: {
+      both: 'Os movimentos vão de {from} a {to}: o primeiro e o último mês podem não estar completos.',
+      first: 'Os movimentos começam em {from}: o primeiro mês pode não estar completo.',
+      last: 'Os movimentos vão até {to}: o último mês pode não estar completo.',
+    },
+    /** Beside a month, in the table and above the drawing. The dates have no year. */
+    partial: {
+      mark: 'Mês incompleto',
+      from: 'desde {date}',
+      until: 'até {date}',
+      withoutCard: 'sem compras do cartão',
+      /** When another card already has its purchases there. */
+      withoutOther: 'falta outro cartão',
+      cardFrom: 'cartão desde {date}',
+    },
+    uncategorized: {
+      one: 'Há 1 movimento por categorizar neste período ({total}). Se for de «{category}», falta neste total.',
+      other: 'Há {count} movimentos por categorizar neste período ({total}). Os que forem de «{category}» faltam neste total.',
+    },
+    seeUncategorized: { one: 'Ver este movimento', other: 'Ver estes movimentos' },
+    /** On the drawing, where the card begins. */
+    cardSince: 'Cartão desde {date}',
+    cardsSince: 'Início de cada cartão',
+    tooFew: 'São precisos pelo menos dois meses com movimentos para comparar.',
   },
   rules: {
     title: 'Regras',
@@ -435,6 +559,8 @@ export const ptPT = {
         missing: 'Para importar, escolha primeiro o que são os valores positivos.',
         likeChecking:
           'Neste ficheiro a maioria dos valores é negativa, como num extrato da conta à ordem. Confirme que é mesmo o extrato de «{account}»; se não for, troque a conta em «1. Ficheiro», em cima.',
+        otherColumn:
+          'Escolheu outra coluna do montante. Indique outra vez se, nela, os valores positivos são despesas.',
         otherThanBefore: {
           spending:
             'Na última importação desta conta, os valores positivos eram dinheiro recebido. Neste ficheiro parecem ser despesas. Confirme na pré-visualização.',
@@ -479,13 +605,35 @@ export const ptPT = {
       confirm: 'Confirmo que são entradas de dinheiro nesta conta',
     },
     otherAccount: {
-      title: 'Este ficheiro parece ser da conta «{account}».',
-      rows: {
-        one: '1 das {total} linhas do ficheiro já está nessa conta, e não na que escolheu.',
-        other: '{count} das {total} linhas do ficheiro já estão nessa conta, e não na que escolheu.',
+      title: 'As linhas deste ficheiro já estão na conta «{account}».',
+      /** When only some of them are, and nothing stops her. */
+      some: {
+        one: '1 linha deste ficheiro já está na conta «{account}».',
+        other: '{count} linhas deste ficheiro já estão na conta «{account}».',
       },
-      twice: 'Se as importar aqui, ficam contadas duas vezes. Se se enganou na conta, troque-a em «1. Ficheiro», em cima.',
-      confirm: 'Confirmo que o ficheiro é da conta que escolhi',
+      rows: {
+        one: '1 das {total} linhas entrou com o ficheiro «{file}», importado em {date}.',
+        other: '{count} das {total} linhas entraram com o ficheiro «{file}», importado em {date}.',
+      },
+      /** They came with more than one import: the one with the most is named. */
+      manyImports:
+        '{found} das {total} linhas entraram com {imports} importações. A que trouxe mais, {rows}, foi a do ficheiro «{file}», importado em {date}.',
+      wrongBefore:
+        'Se este ficheiro é de «{chosen}», o engano foi nessa importação: elimine-a primeiro no Histórico e volte aqui para importar este ficheiro.',
+      wrongManyBefore:
+        'Se este ficheiro é de «{chosen}», o engano foi nessas {imports} importações: elimine-as primeiro no Histórico e volte aqui para importar este ficheiro.',
+      history: 'Abrir o Histórico',
+      wrongNow: 'Se este ficheiro é de «{account}», troque a conta em «1. Ficheiro», em cima.',
+      twice: 'Se o importar aqui sem fazer nada disto, os mesmos movimentos ficam contados duas vezes.',
+      /** When nothing has to be confirmed: a few rows can be equal by chance. */
+      few: {
+        only: 'Entrou com o ficheiro «{file}», importado em {date}.',
+        chance: 'Se for coincidência, como a mesma comissão no mesmo dia, continue.',
+        wrong:
+          'Se forem os mesmos movimentos, ficariam contados duas vezes: elimine no Histórico a importação que estiver na conta errada, ou troque a conta em «1. Ficheiro», em cima.',
+      },
+      confirm: 'Confirmo que são movimentos diferentes e quero importá-los também nesta conta',
+      opened: 'Já pode ver como o ficheiro vai ser lido.',
     },
     notRemembered: {
       column_without_name:

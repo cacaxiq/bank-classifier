@@ -18,19 +18,20 @@ function listOf(sizes: Record<string, number>, order: TransactionOrder) {
     Array.from({ length: size }, (_, index) => ({ place, id: `${place}-${index}`, at: (index * 37 + place.charCodeAt(0) * 11) % 997 })),
   );
   let here = new Set(rows.map(({ id }) => id));
-  const sorted = () => {
-    const now = rows.filter(({ id }) => here.has(id));
-    const bySizes = new Map<string, number>();
-    now.forEach(({ place }) => bySizes.set(place, (bySizes.get(place) ?? 0) + 1));
-    return now.sort((one, other) =>
-      order === 'newest'
-        ? one.at - other.at || one.id.localeCompare(other.id)
-        : bySizes.get(other.place)! - bySizes.get(one.place)! ||
-          one.place.localeCompare(other.place) ||
-          one.at - other.at ||
-          one.id.localeCompare(other.id),
-    );
-  };
+  // In order once, and only filtered afterwards: the random walks ask for it thousands of times.
+  const byDate = [...rows].sort((one, other) => one.at - other.at || one.id.localeCompare(other.id));
+  const byPlace = Object.keys(sizes)
+    .sort((one, other) => one.localeCompare(other))
+    .map((place) => byDate.filter((row) => row.place === place));
+  const isHere = ({ id }: { id: string }) => here.has(id);
+  const sorted = () =>
+    order === 'newest'
+      ? byDate.filter(isHere)
+      : byPlace
+          .map((those) => those.filter(isHere))
+          // Places of the same size stay in the order of their names.
+          .sort((one, other) => other.length - one.length)
+          .flat();
   let now: ReturnType<typeof sorted> | undefined;
   const current = () => (now ??= sorted());
   const put = (ids: Set<string>) => {
@@ -131,10 +132,9 @@ describe.each(['most_repeated', 'newest'] as const)('%s', (order) => {
       };
       const go = async (turn: 'next' | 'previous') => {
         const [ids, before] = [list.ids(), walk.page()];
-        const stillThere = idsOf(before)
-          .map((id) => ids.indexOf(id))
-          .filter((place) => place !== -1);
-        const top = stillThere.length > 0 ? Math.min(...stillThere) : before.offset;
+        const onThePage = new Set(idsOf(before));
+        const first = ids.findIndex((id) => onThePage.has(id));
+        const top = first === -1 ? before.offset : first;
         const { takenBack } = await walk[turn]();
         if (takenBack) {
           back += 1;
@@ -152,7 +152,7 @@ describe.each(['most_repeated', 'newest'] as const)('%s', (order) => {
         show();
       };
       for (let steps = 0; ; steps += 1) {
-        expect(steps, `seed ${seed} ends`).toBeLessThan(600);
+        if (steps === 600) expect.fail(`seed ${seed} does not end`);
         while (changesLeft > 0 && walk.page().items.length > 0 && random(3) > 0) {
           changesLeft -= 1;
           change();

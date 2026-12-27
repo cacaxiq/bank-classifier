@@ -98,7 +98,7 @@ export const ImportFileSample = () => (
 export const ImportColumnsSample = () => (
   <Frame>
     <File1 done />
-    <ColumnsStep statement={STATEMENT} preview={PREVIEW} onImporting={nothing} onImported={nothing} />
+    <ColumnsStep statement={STATEMENT} account={ACCOUNTS[0]!} preview={PREVIEW} onImporting={nothing} onImported={nothing} />
   </Frame>
 );
 
@@ -107,6 +107,7 @@ export const ImportUnknownSample = () => (
     <File1 done />
     <ColumnsStep
       statement={STATEMENT}
+      account={ACCOUNTS[0]!}
       preview={{
         ...PREVIEW,
         header_row: 1,
@@ -126,6 +127,7 @@ export const ImportMoneyInSample = () => (
     <File1 done />
     <ColumnsStep
       statement={STATEMENT}
+      account={ACCOUNTS[0]!}
       preview={{
         ...PREVIEW,
         interpreted_rows: PREVIEW.interpreted_rows!.map((row) =>
@@ -150,6 +152,7 @@ export const ImportRememberedSample = ({ preview = remembered(PREVIEW) }) => (
     <File1 done />
     <RememberedStep
       statement={STATEMENT}
+      account={ACCOUNTS[0]!}
       preview={preview}
       mapping={preview.remembered_mapping!}
       onRemap={nothing}
@@ -158,7 +161,7 @@ export const ImportRememberedSample = ({ preview = remembered(PREVIEW) }) => (
     />
   </Frame>
 );
-const Columns = ({ preview, account }: { preview: ImportPreview; account?: Pick<Account, 'name' | 'type'> }) => (
+const Columns = ({ preview, account = ACCOUNTS[0]! }: { preview: ImportPreview; account?: Pick<Account, 'name' | 'type'> }) => (
   <Frame>
     <File1 done />
     <ColumnsStep statement={STATEMENT} account={account} preview={preview} onImporting={nothing} onImported={nothing} />
@@ -214,13 +217,49 @@ export const ImportCardWrongSample = () => <Columns preview={cardPreview(false)}
 export const ImportCardRememberedSample = () => (
   <ImportRememberedSample preview={remembered(cardPreview(true), CARD_MAPPING)} />
 );
-const FOUND = { account_id: '1', account_name: ACCOUNTS[0]!.name, row_count: 42, file_row_count: 45 };
+const FOUND = {
+  account_id: '2',
+  account_name: ACCOUNTS[1]!.name,
+  row_count: 42,
+  file_row_count: 45,
+  confirmation_required: true,
+  import_id: '1',
+  import_file_name: 'movimentos_março.csv',
+  import_row_count: 42,
+  import_count: 1,
+  imported_at: '2026-04-02T10:00:00Z',
+};
+/** Only the warning; the rest comes when the box is ticked. */
 export const ImportOtherAccountSample = () => (
-  <Columns preview={{ ...PREVIEW, found_in_other_account: FOUND, mapping_not_remembered: 'column_name_repeated' }} />
+  <Columns
+    preview={{
+      ...PREVIEW,
+      layout_changed: true,
+      remembered_mapping: CARD_MAPPING,
+      found_in_other_account: FOUND,
+      mapping_not_remembered: 'column_name_repeated',
+    }}
+    account={{ name: 'Cartão CGD', type: 'credit_card' }}
+  />
 );
 export const ImportOtherAccountRememberedSample = () => (
   <ImportRememberedSample
-    preview={{ ...remembered(cardPreview(false), CARD_MAPPING), found_in_other_account: { ...FOUND, account_name: LONG } }}
+    preview={{
+      ...remembered(cardPreview(false), CARD_MAPPING),
+      found_in_other_account: {
+        ...FOUND,
+        account_name: LONG,
+        import_file_name: `movimentos_${'ABCDEFGHIJ'.repeat(6)}_março.csv`,
+        import_row_count: 30,
+        import_count: 12,
+      },
+    }}
+  />
+);
+/** A few rows only: told, and nothing to confirm. */
+export const ImportSomeInOtherAccountSample = () => (
+  <Columns
+    preview={{ ...PREVIEW, found_in_other_account: { ...FOUND, row_count: 6, import_row_count: 6, confirmation_required: false } }}
   />
 );
 export const ImportSignSample = () => (

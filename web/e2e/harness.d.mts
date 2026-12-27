@@ -7,6 +7,8 @@ export function selectedEngines(env?: Environment): Engine[];
 export function programPath(env?: Environment, platform?: string): string;
 export function defaultDataDir(env?: Environment, platform?: string): string;
 export function assertNotDefaultDataDir(folder: string, env?: Environment): void;
+export const START_LIMIT_MS: number;
+export const SYSTEM: string;
 export function newDataDir(): string;
 export function removeDataDir(folder: string): void;
 export function readToken(folder: string): string;

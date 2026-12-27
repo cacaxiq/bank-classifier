@@ -4,6 +4,8 @@
 use std::cmp::Reverse;
 use std::collections::HashMap;
 
+use time::Date;
+
 use crate::categorization::rule_text_of;
 use crate::shared::{normalize, Direction, Money};
 
@@ -16,9 +18,10 @@ pub enum TransactionOrder {
     MostRepeated,
 }
 
-/// What the order looks at in a transaction.
+/// What the order and the groups look at in a transaction.
 pub struct ListedTransaction {
     pub id: String,
+    pub movement_date: Date,
     pub description: String,
     pub amount: Money,
 }
@@ -52,6 +55,7 @@ mod tests {
             .enumerate()
             .map(|(position, (description, cents))| ListedTransaction {
                 id: position.to_string(),
+                movement_date: Date::MIN,
                 description: description.to_string(),
                 amount: Money::from_cents(*cents),
             })

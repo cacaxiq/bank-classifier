@@ -16,7 +16,7 @@ import { useFocusMain } from '../../components/Shell';
 import { Table, type Column } from '../../components/Table';
 import { formatCounted } from '../../format';
 import { messages } from '../../messages';
-import { MoneyInWarning, NotRemembered, OtherAccountWarning } from './Confirmation';
+import { MoneyInWarning, NotRemembered, NowInSight, OtherAccountNote, useOneAtATime } from './Confirmation';
 import { importProblem } from './problems';
 import { ReadingTable } from './ReadingTable';
 import { Step } from './Step';
@@ -88,13 +88,16 @@ export function ColumnsStep({
   statement,
   account,
   preview,
+  importConfirmed,
   onImporting,
   onImported,
 }: {
   statement: Statement;
   /** The one the file is for. */
-  account?: Pick<Account, 'name' | 'type'>;
+  account: Pick<Account, 'name' | 'type'>;
   preview: ImportPreview;
+  /** The import in another account that she confirmed before asking to choose the columns again. */
+  importConfirmed?: string;
   onImporting: (importing: boolean) => void;
   onImported: (result: ImportResult) => void;
 }) {
@@ -110,11 +113,15 @@ export function ColumnsStep({
     ofFile: preview.proposed_mapping?.positive_is_spending,
     asked: preview.sign_undecided,
   }));
+  /** Another column of amounts has cleared the sign that was in sight. */
+  const [signCleared, setSignCleared] = useState(false);
   const [reading, setReading] = useState<Reading>(() => readingOf(preview));
   /** What the last answer says besides the rows. */
   const [latest, setLatest] = useState(preview);
   const { importing, refused, confirmed, answerTo, forget, submit } = useImport({
     statement,
+    found: latest.found_in_other_account,
+    importConfirmed,
     onImporting,
     onImported,
     onUnconfirmed: (what) =>
@@ -174,15 +181,33 @@ export function ColumnsStep({
   }
   function choose(role: Role, column: string) {
     setChanged(role);
+    if (role === 'amount') {
+      const wasInSight = sign.asked ? chosenSign !== undefined : chosenSign === true;
+      setSignCleared(wasInSight || (signCleared && !signProposed));
+    }
     // Another column of amounts has a sign of its own.
     change({ ...choice, [role]: column }, role === 'amount' ? { asked: sign.asked } : sign);
   }
-  const chooseSign = (hers: boolean) => change(choice, { ...sign, hers });
+  function chooseSign(hers: boolean) {
+    setSignCleared(false);
+    change(choice, { ...sign, hers });
+  }
 
   const wrong = repeatedRole(choice, changed);
   const mostlyMoneyIn = 'rows' in reading && reading.mostlyMoneyIn;
   const { found_in_other_account: found, mapping_not_remembered: notRemembered } = latest;
-  const unconfirmed = [mostlyMoneyIn && !confirmed.moneyIn, found && !confirmed.otherAccount].filter(Boolean).length;
+  const { held, opened } = useOneAtATime(preview.found_in_other_account, confirmed.otherAccount);
+  const unconfirmed = [
+    mostlyMoneyIn && !held && !confirmed.moneyIn,
+    found?.confirmation_required && !confirmed.otherAccount,
+  ].filter(Boolean).length;
+  const elsewhere = found && (
+    <OtherAccountNote
+      found={found}
+      chosen={account.name}
+      answer={answerTo('otherAccount', reading.state === 'asking')}
+    />
+  );
   // Duplicates are recognised by the date of the movement.
   const dateBefore = remembered?.date_column;
   const otherDate =
@@ -197,12 +222,16 @@ export function ColumnsStep({
         ? copy.sign.proposed
         : undefined;
   /** The other side of a card: it can be one, and is more often the wrong account. */
-  const likeChecking = ofFile === false && account?.type === 'credit_card' ? account : undefined;
-  const signNoted = signSaid !== undefined || likeChecking !== undefined;
-  return (
-    <Step heading={copy.heading}>
+  const likeChecking = ofFile === false && account.type === 'credit_card' ? account : undefined;
+  const signProposed = signSaid !== undefined || likeChecking !== undefined;
+  // Until the reading is back the file can still propose a sign, and say so.
+  const signToSay = signCleared && !signProposed && reading.state !== 'asking';
+  const signNoted = signProposed || signToSay;
+  const rest = (
+    <>
       <Reason preview={preview} remapping={remapping} />
-      {found && <OtherAccountWarning found={found} {...answerTo('otherAccount', reading.state === 'asking')} />}
+      {/* It stops nothing: after what does. */}
+      {!found?.confirmation_required && elsewhere}
       {preview.ignored_line_count > 0 && (
         <p className="note">
           {formatCounted(preview.ignored_line_count, copy.ignored, { row: String(preview.header_row) })}
@@ -237,8 +266,18 @@ export function ColumnsStep({
           </Fragment>
         ))}
       </div>
-      {sign.asked ? (
-        <div className="sign sign--proposed">
+      <div className={sign.asked || signNoted ? 'sign sign--proposed' : 'sign'}>
+        {/* Always there, so that what comes into it is announced. */}
+        <div className="sign__said" id={signId} role="status">
+          {signSaid && <p>{signSaid}</p>}
+          {likeChecking && (
+            <p>
+              <FilledText text={copy.sign.likeChecking} values={{ account: <bdi>{likeChecking.name}</bdi> }} />
+            </p>
+          )}
+          {signToSay && <p>{copy.sign.otherColumn}</p>}
+        </div>
+        {sign.asked ? (
           <ChoiceField
             label={copy.sign.question}
             hint={copy.sign.why}
@@ -247,19 +286,7 @@ export function ColumnsStep({
             disabled={importing}
             onChoose={(value) => chooseSign(value === 'spending')}
           />
-        </div>
-      ) : (
-        <div className={signNoted ? 'sign sign--proposed' : 'sign'}>
-          {signNoted && (
-            <div className="sign__said" id={signId} role="status">
-              {signSaid && <p>{signSaid}</p>}
-              {likeChecking && (
-                <p>
-                  <FilledText text={copy.sign.likeChecking} values={{ account: <bdi>{likeChecking.name}</bdi> }} />
-                </p>
-              )}
-            </div>
-          )}
+        ) : (
           <CheckboxField
             label={copy.sign.label}
             describedBy={signNoted ? signId : undefined}
@@ -267,8 +294,8 @@ export function ColumnsStep({
             disabled={importing}
             onChange={({ target }) => chooseSign(target.checked)}
           />
-        </div>
-      )}
+        )}
+      </div>
       {reading.state === 'failed' && (
         <>
           <Message kind="danger">
@@ -298,6 +325,13 @@ export function ColumnsStep({
       )}
       {notRemembered && <NotRemembered reason={notRemembered} />}
       <RawTable preview={preview} choice={choice} />
+    </>
+  );
+  return (
+    <Step heading={copy.heading}>
+      {found?.confirmation_required && elsewhere}
+      <NowInSight shown={opened} />
+      {!held && rest}
       {refused && (
         <Message kind="danger">
           <p>{refused}</p>
@@ -315,7 +349,7 @@ export function ColumnsStep({
           {copy.submit}
         </Button>
         {/* The warning can be out of sight, above or below this bar. */}
-        {sign.asked && chosenSign === undefined ? (
+        {!held && sign.asked && chosenSign === undefined ? (
           <p className="note">{copy.sign.missing}</p>
         ) : (
           unconfirmed > 0 && <p className="note">{formatCounted(unconfirmed, copy.pending)}</p>

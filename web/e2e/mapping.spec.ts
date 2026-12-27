@@ -1,6 +1,7 @@
 // SP-007 and the import of SP-011 on the real program: the account remembers
 // how its files are read, and a card file is never read the wrong way unseen.
 import type { Page } from '@playwright/test';
+import { formatMoney } from '../src/format';
 import { messages } from '../src/messages';
 import { expectAccessible, inEveryLook } from './checks';
 import { button, copy, expect, expectResult, read, reading, resultCopy, select, step, tabTo, test } from './importing';
@@ -155,34 +156,126 @@ test('SP-011/TC-3: the same card file in a checking account: nothing is proposed
   await expectAccessible(page);
 });
 
-test('QA 1: a file of the checking account sent to the card: stopped and explained @a11y', async ({
+/** Of a checking account, with enough rows for its sign to be told, also in a card account. */
+const SENT_TWICE = [
+  ['31', 'TRF ORDENADO EMPRESA X', '1500.00'],
+  ...['30', '29', '28', '27', '26'].map((day) => [day, `COMPRA ${day}`, '-12.30'] as const),
+] as const;
+const ORDEM = bankExport(SENT_TWICE);
+const accountField = (page: Page) => select(page, messages.import.file.account);
+const CHECKING = 'Conta à ordem CGD';
+const elsewhere = (page: Page) => page.getByRole('checkbox', { name: messages.import.otherAccount.confirm });
+
+test('SP-019/TC-4: a file of the checking account sent to the card: only that is said, until she confirms @a11y', async ({
   importing: page,
   createAccount,
 }) => {
   await createAccount({ name: CARD, type: 'credit_card' });
   await page.reload();
-  const account = select(page, messages.import.file.account);
-  await account.selectOption('Conta à ordem CGD');
-  await read(page, inMemory('ordem.csv', FILE));
+  await accountField(page).selectOption(CARD);
+  await read(page, inMemory('cartao.csv', cardExport()));
   await button(page, copy.submit).click();
-  await expectResult(page, '3 movimentos importados.');
+  await expectResult(page, '5 movimentos importados.');
   await button(page, resultCopy.again).click();
-  await account.selectOption(CARD);
-  await read(page, inMemory('ordem.csv', FILE));
-  const box = page.getByRole('checkbox', { name: messages.import.otherAccount.confirm });
+  await accountField(page).selectOption(CHECKING);
+  await read(page, inMemory('ordem.csv', ORDEM));
+  await button(page, copy.submit).click();
+  await expectResult(page, '6 movimentos importados.');
+
+  // The card remembers other columns: the format changed too, and it is not said yet.
+  await button(page, resultCopy.again).click();
+  await accountField(page).selectOption(CARD);
+  await read(page, inMemory('ordem.csv', ORDEM));
+  await expect(step(page, copy.heading)).toBeFocused();
+  const box = elsewhere(page);
   await expect(box).toHaveAccessibleDescription(
-    /Este ficheiro parece ser da conta «Conta à ordem CGD»\..*3 das 3 linhas do ficheiro já estão nessa conta/,
+    /As linhas deste ficheiro já estão na conta «Conta à ordem CGD»\..*6 das 6 linhas entraram com o ficheiro «ordem\.csv»/,
   );
+  await expect(page.getByText(copy.layoutChanged)).toHaveCount(0);
+  await expect(select(page, copy.date)).toHaveCount(0);
+  await expect(page.getByRole('table')).toHaveCount(0);
   await expect(button(page, copy.submit)).toBeDisabled();
   await inEveryLook(page, () => expect(box).not.toBeChecked());
   await page.setViewportSize({ width: 1280, height: 800 });
-  // The way out that the message gives.
-  await account.selectOption('Conta à ordem CGD');
-  await read(page, inMemory('ordem.csv', FILE));
+
+  // By keyboard: after the link to "Histórico", the box.
+  await step(page, copy.heading).focus();
+  await tabTo(page, box);
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('status').filter({ hasText: messages.import.otherAccount.opened })).toHaveCount(1);
+  await expect(box).toBeFocused();
+  await expect(page.getByText(copy.layoutChanged)).toBeVisible();
+  await expect(select(page, copy.date)).toBeVisible();
+  await expect(page.getByRole('table', { name: copy.reading })).toBeVisible();
+  await inEveryLook(page, () => expect(box).toBeChecked());
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // The other way out that the message gives.
+  await accountField(page).selectOption(CHECKING);
+  await read(page, inMemory('ordem.csv', ORDEM));
   await expect(mappingStep(page)).toBeFocused();
   await expect(box).toHaveCount(0);
   await button(page, copy.submit).click();
   await expectResult(page, resultCopy.nothingNew);
+});
+
+test('SP-019/TC-1: a file that went to the wrong account: led to "Histórico", deleted there, and each movement counted once @a11y', async ({
+  importing: page,
+  createAccount,
+}) => {
+  await createAccount({ name: CARD, type: 'credit_card' });
+  await page.reload();
+  // The mistake.
+  await accountField(page).selectOption(CARD);
+  await read(page, inMemory('ordem.csv', ORDEM));
+  await button(page, copy.submit).click();
+  await expectResult(page, '6 movimentos importados.');
+
+  // The right account, after it.
+  await button(page, resultCopy.again).click();
+  await accountField(page).selectOption(CHECKING);
+  await read(page, inMemory('ordem.csv', ORDEM));
+  const warning = page.locator('.confirmation');
+  await expect(warning).toContainText('As linhas deste ficheiro já estão na conta «Cartão CGD».');
+  await expect(warning).toContainText(/entraram com o ficheiro «ordem\.csv», importado em \d\d\/\d\d\/\d{4}\./);
+  await expect(warning).toContainText(
+    'Se este ficheiro é de «Conta à ordem CGD», o engano foi nessa importação: elimine-a primeiro no Histórico',
+  );
+  // Nothing says that the file is of the card.
+  await expect(page.getByText('parece ser da conta')).toHaveCount(0);
+  await page.getByRole('link', { name: messages.import.otherAccount.history }).click();
+  await page.getByRole('button', { name: /^Eliminar a importação do ficheiro «ordem\.csv»/ }).click();
+  await button(page, messages.history.deletion.submit).click();
+  await expect(page.getByText('6 movimentos removidos.')).toBeVisible();
+
+  await page.getByRole('navigation').getByRole('link', { name: messages.navigation.entries.import, exact: true }).click();
+  await accountField(page).selectOption(CHECKING);
+  await read(page, inMemory('ordem.csv', ORDEM));
+  await expect(step(page, copy.heading)).toBeFocused();
+  await expect(elsewhere(page)).toHaveCount(0);
+  await expect(moneyIn(page)).toHaveCount(0);
+  await button(page, copy.submit).click();
+  await expectResult(page, '6 movimentos importados.');
+  await page.getByRole('link', { name: resultCopy.transactions }).click();
+  await expect(page.getByText('6 movimentos', { exact: true })).toBeVisible();
+  const cents = SENT_TWICE.map(([, , amount]) => Math.round(Number(amount) * 100));
+  const total = cents.reduce((sum, amount) => sum + amount, 0);
+  await expect(page.locator('.figure--featured .figure__value')).toHaveText(formatMoney(total));
+});
+
+test('SP-019/TC-5: another amount column clears "os valores positivos são despesas", and says so @a11y', async ({
+  importing: page,
+}) => {
+  await read(page, inMemory('marco.csv', FILE));
+  await signBox(page).check();
+  const said = page.getByRole('status').filter({ hasText: copy.sign.otherColumn });
+  await expect(page.getByText('Nestas linhas: 1 saída e 2 entradas.')).toBeVisible();
+  await select(page, copy.amount).selectOption('Saldo');
+  await expect(said).toBeVisible();
+  await expect(signBox(page)).not.toBeChecked();
+  await expect(signBox(page)).toHaveAccessibleDescription(copy.sign.otherColumn);
+  await inEveryLook(page, () => expect(said).toBeVisible());
+  await signBox(page).check();
+  await expect(said).toHaveCount(0);
 });
 
 test('a file of a checking account never imported before, sent to the card: she is told what it looks like @a11y', async ({

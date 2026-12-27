@@ -1,5 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test as base, type Page } from '@playwright/test';
+import { pressTab } from '../e2e/keyboard';
 
 /** Fails on any request to another origin and on any error in the page. */
 const test = base.extend<{ clean: void }>({
@@ -48,6 +49,7 @@ const VIEWS = [
   'import-other-date',
   'import-other-account',
   'import-other-account-remembered',
+  'import-some-in-other-account',
   'import-sign',
   'import-like-checking',
   'import-card',
@@ -72,6 +74,10 @@ const VIEWS = [
   'transactions-held-back',
   'transactions-filtered',
   'transactions-all-categorized',
+  'transactions-behind-category',
+  'transactions-behind-group',
+  'transactions-group-gone',
+  'transactions-any-card',
   'rule',
   'rule-held-back',
   'rule-alone',
@@ -88,6 +94,33 @@ const VIEWS = [
   'history-none',
   'history-loading',
   'history-failed',
+  'month-columns',
+  'report-totals',
+  'report',
+  'report-halfway',
+  'report-dwarfed',
+  'report-one-month',
+  'report-empty-month',
+  'report-empty-account',
+  'report-none',
+  'report-loading',
+  'report-failed',
+  'evolution',
+  'evolution-category',
+  'evolution-halfway',
+  'evolution-dwarfed',
+  'evolution-unfinished',
+  'evolution-unfinished-category',
+  'evolution-halfway-category',
+  'evolution-halfway-income',
+  'evolution-two-cards',
+  'evolution-one-month',
+  'evolution-two-months',
+  'evolution-sixty',
+  'evolution-empty-account',
+  'evolution-none',
+  'evolution-loading',
+  'evolution-failed',
 ];
 /** By `confirm`: only the dialog, what follows it, or (null) a button that asks nothing. What opens on top of "Regras" and "Histórico", and what is said afterwards. */
 const TASKS: readonly [view: string, opener: RegExp, confirm?: string | null][] = [
@@ -181,7 +214,7 @@ test('a dialog holds the focus, closes with Escape and gives the focus back', as
   await page.keyboard.press('Enter');
   const dialog = page.getByRole('alertdialog', { name: 'Eliminar esta importação?' });
   await expect(dialog.getByRole('button', { name: 'Cancelar' })).toBeFocused();
-  await page.keyboard.press('Tab');
+  await pressTab(page);
   await expect(dialog.getByRole('button', { name: 'Eliminar importação' })).toBeFocused();
   // Nothing behind the dialog can take the focus.
   await opener.evaluate((element: HTMLElement) => element.focus());
@@ -200,6 +233,8 @@ test('first run with the keyboard only: order, visible focus, error', async ({ p
     page.getByRole('link', { name: 'Classificador Bancário' }),
     page.getByRole('link', { name: 'Movimentos' }),
     page.getByRole('link', { name: 'Importar' }),
+    page.getByRole('link', { name: 'Relatório' }),
+    page.getByRole('link', { name: 'Evolução' }),
     page.getByRole('link', { name: 'Regras' }),
     page.getByRole('link', { name: 'Contas' }),
     page.getByRole('link', { name: 'Histórico' }),
@@ -210,7 +245,7 @@ test('first run with the keyboard only: order, visible focus, error', async ({ p
   // A key pressed before the screen is there goes nowhere.
   await expect(field).toBeVisible();
   for (const stop of order) {
-    await page.keyboard.press('Tab');
+    await pressTab(page);
     await expect(stop).toBeFocused();
     await expect(stop).toBeInViewport();
     // The box around a radio button shows the focus, and not the dot.
@@ -309,13 +344,13 @@ test('SP-006: the proposal by keyboard: the text, the choice with the arrows, th
   // Shortening starts at the end.
   await page.keyboard.press('Backspace');
   await expect(field).toHaveValue('GINASIO INVENTAD');
-  await page.keyboard.press('Tab');
+  await pressTab(page);
   await expect(page.getByRole('radio', { name: 'Saídas' })).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(page.getByRole('radio', { name: 'Ambas' })).toBeChecked();
-  await page.keyboard.press('Tab');
+  await pressTab(page);
   await expect(page.getByRole('button', { name: 'Não criar regra' })).toBeFocused();
-  await page.keyboard.press('Tab');
+  await pressTab(page);
   await expect(page.getByRole('button', { name: 'Criar regra', exact: true })).toBeFocused();
 });
 
@@ -330,7 +365,7 @@ test('SP-006: a message about a rule stays in sight down the list, and never cov
     expect((await notice.boundingBox())!.height).toBeLessThanOrEqual(0.4 * 720 + 1);
     // Going back up, what takes the focus is not left under it.
     for (let times = 0; times < 12; times += 1) {
-      await page.keyboard.press('Shift+Tab');
+      await pressTab(page, 'back');
       const [select, message] = await Promise.all([page.locator(':focus').boundingBox(), notice.boundingBox()]);
       expect(select!.y).toBeGreaterThanOrEqual(message!.y + message!.height);
     }
@@ -390,7 +425,7 @@ test('SP-010: far down a long list, changing and deleting keep the place', async
   await expect(change(150)).toHaveCount(0);
   await expect(page.getByRole('heading', { level: 2, name: 'Lista de regras' })).toBeFocused();
   expect(Math.abs((await change(151).boundingBox())!.y - place)).toBeLessThan(80);
-  await page.keyboard.press('Tab');
+  await pressTab(page);
   await expect(change(151)).toBeFocused();
 });
 

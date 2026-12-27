@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { checkSession, importStatement, listAccounts, listTransactions, onImportStored, onSessionLost } from './client';
+import { checkSession, getEvolution, importStatement, listAccounts, listMonths, listTransactions, onImportStored, onSessionLost } from './client';
 
 const TOKEN = 'a1'.repeat(32);
 const fetchMock = vi.fn<typeof fetch>();
@@ -91,6 +91,18 @@ test('a page of the movements is asked for with its numbers in the address, and 
   fetchMock.mockResolvedValue(new Response('{}'));
   await listTransactions({ limit: 50, offset: 100 });
   expect(askedAddresses()).toEqual(['/api/transactions?limit=50&offset=100']);
+});
+
+test('SP-012 Behavior 7: the limits of a list travel by name; one that is not given does not', async () => {
+  fetchMock.mockImplementation(async () => new Response('{}'));
+  await listTransactions({ limit: 50, offset: 0, from: '2026-03', to: '2026-03', counted_as: 'spending', fixed_commitment: false, group_id: undefined });
+  await getEvolution({ category_id: 'c' });
+  await listMonths();
+  expect(askedAddresses()).toEqual([
+    '/api/transactions?limit=50&offset=0&from=2026-03&to=2026-03&counted_as=spending&fixed_commitment=false',
+    '/api/reports/evolution?category_id=c',
+    '/api/reports/months',
+  ]);
 });
 
 test('SP-004 Behavior 10: an import that ends tells whoever listens; one refused does not', async () => {

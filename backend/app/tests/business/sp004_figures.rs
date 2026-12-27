@@ -101,6 +101,10 @@ async fn s001_ac6_the_figures_equal_the_file_to_the_cent() {
             line.as_object_mut().unwrap().remove("category_id").unwrap();
         }
     }
+    for group in summary["top_spending_groups"].as_array_mut().unwrap() {
+        group.as_object_mut().unwrap().remove("group_id").unwrap();
+    }
+    let group = |name: &str, total: i64| json!({ "name": name, "transaction_count": 1, "total_cents": total });
     let line = |name: &str, total: i64, share: i64, count: u32, fixed: bool| {
         let kind = match name {
             "Salário" => "income",
@@ -133,7 +137,11 @@ async fn s001_ac6_the_figures_equal_the_file_to_the_cent() {
             "internal_transfers":
                 { "transaction_count": 1, "in_cents": 0, "out_cents": 30_001 },
             "uncategorized": { "transaction_count": 2, "in_cents": 77, "out_cents": 999 },
-            "top_spending_groups": []
+            "top_spending_groups": [
+                group("COMPRA CONTINENTE", 4_510),
+                group("DD MEO", 4_207),
+                group("COMPRA LOJA INVENTADA", 999),
+            ]
         })
     );
     // What is not in the balance is only the payment of the card.

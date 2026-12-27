@@ -21,6 +21,7 @@ import {
   type Row,
 } from './movements';
 import { expect } from './test';
+import { listsAreOfTheSystem, pressTab } from './keyboard';
 
 const { list: listCopy } = messages.transactions;
 const FUEL = 'Transportes e combustível';
@@ -246,14 +247,14 @@ test('the whole correction with the keyboard only, one movement after another @a
   await page.getByRole('link', { name: 'Categorizar estes movimentos' }).press('Enter');
   await expect(rows(page)).toHaveCount(5);
   await expect(step(page, listCopy.heading)).toBeFocused();
-  await page.keyboard.press('Tab');
+  await pressTab(page);
   await expect(page.getByRole('link', { name: listCopy.showAll })).toBeFocused();
-  await page.keyboard.press('Tab');
+  await pressTab(page);
   await expect(page.getByRole('combobox', { name: messages.transactions.order.label })).toBeFocused();
 
   // The first one: letters, Enter for the category, Enter for the rule.
   const first = 'COMPRA 4821 GINASIO FITUP PORTO';
-  await page.keyboard.press('Tab');
+  await pressTab(page);
   await expect(categoryOf(page, first)).toBeFocused();
   await page.keyboard.type('laz');
   await expect(chosen(page, first)).toHaveText(LEISURE);
@@ -269,27 +270,38 @@ test('the whole correction with the keyboard only, one movement after another @a
 
   // One Tab goes on to the one that took its place.
   const second = 'COMPRA 1234 GINASIO FITUP MAIA';
-  await page.keyboard.press('Tab');
+  await pressTab(page);
   await expect(categoryOf(page, second)).toBeFocused();
-  // An arrow alone saves nothing, and Escape goes back.
-  await page.keyboard.press('ArrowUp');
+  // A key alone saves nothing, and Escape goes back. An arrow where it changes
+  // the choice; on a Mac it opens the list, and a letter does it.
+  await page.keyboard.press(listsAreOfTheSystem(page) ? 's' : 'ArrowUp');
   await expect(chosen(page, second)).not.toHaveText(UNCATEGORIZED);
   await page.keyboard.press('Escape');
   await expect(chosen(page, second)).toHaveText(UNCATEGORIZED);
   await expect(dialog(page)).toHaveCount(0);
-  await page.keyboard.type('laz');
+  // Letters typed close together are one search: it starts again only after a pause.
+  await expect(async () => {
+    await page.keyboard.type('laz');
+    await expect(chosen(page, second)).toHaveText(LEISURE, { timeout: 200 });
+  }).toPass({ intervals: [1500] });
   await page.keyboard.press('Enter');
   await expect(ruleText(page)).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(rows(page)).toHaveCount(2);
   const third = 'COMPRA 0000 LOJA INVENTADA';
-  await page.keyboard.press('Tab');
+  await pressTab(page);
   await expect(categoryOf(page, third)).toBeFocused();
   // With the list open, the choice is saved at once.
-  await page.keyboard.press('Space');
-  // As fast as a person: what follows a key at once is taken for a closed list.
-  await page.keyboard.type('laz', { delay: 60 });
-  await page.keyboard.press('Enter');
+  if (listsAreOfTheSystem(page)) {
+    // NOT VERIFIED here with keys: the list is drawn by the system, which the
+    // test cannot type into. The choice itself is made as the list makes it.
+    await categoryOf(page, third).selectOption(LEISURE);
+  } else {
+    await page.keyboard.press('Space');
+    // As fast as a person: what follows a key at once is taken for a closed list.
+    await page.keyboard.type('laz', { delay: 60 });
+    await page.keyboard.press('Enter');
+  }
   await expect(ruleText(page)).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(rows(page)).toHaveCount(1);
@@ -321,7 +333,7 @@ test('the place in the list is kept, one correction after another far down', asy
     await expect(step(page, listCopy.heading)).toBeFocused();
     // The next one is where the corrected one was, and one Tab away.
     expect(Math.abs((await place(order[index + 1]!)) - before)).toBeLessThan(10);
-    await page.keyboard.press('Tab');
+    await pressTab(page);
     await expect(categoryOf(page, order[index + 1]!)).toBeFocused();
     await expect(categoryOf(page, order[index + 1]!)).toBeInViewport({ ratio: 1 });
   }

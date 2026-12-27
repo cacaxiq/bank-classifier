@@ -24,15 +24,17 @@ const ACCOUNT_LINES = [
 export const FOOTER = 'Banco Inventado, sociedade de lado nenhum';
 export const HEADER = ['Data lançamento', 'Data valor', 'Descrição', 'Montante', 'Tipo', 'Saldo'];
 
-/** Day of March 2026, description and amount, as the bank writes them. */
+/** Day of March 2026 or a whole date, description and amount, as the bank writes them. */
 export const MOVEMENTS = [
   ['28', 'COMPRA 4821 GINASIO   INVENTADO  ', '-29.90'],
   ['05', 'FARMÁCIA SÃO JOÃO', '-1234.56'],
   ['02', 'TRF ORDENADO EMPRESA X ', '1500.00'],
 ];
 export const ROW_BALANCE = '4321.01';
+/** `05` is of March 2026; `05-04-2026` says it all. */
+const dateOf = (day) => (day.length > 2 ? day : `${day}-03-2026`);
 const bankRow = ([day, description, amount]) => [
-  `${day}-03-2026`,
+  dateOf(day),
   '01-04-2026',
   description,
   amount,
@@ -74,7 +76,7 @@ export function cardExport(movements = CARD_MOVEMENTS) {
   ];
   const header = 'Data de lançamento ;Data valor;Descrição;Rede;Montante';
   const rows = movements.map(([day, description, amount]) =>
-    [`${day}-03-2026`, `${day}-03-2026`, description, amount.startsWith('-') ? '-' : 'Visa', amount].join(';'),
+    [dateOf(day), dateOf(day), description, amount.startsWith('-') ? '-' : 'Visa', amount].join(';'),
   );
   return Buffer.from([...above, header, ...rows, '', FOOTER, ''].join('\r\n'), 'utf16le');
 }

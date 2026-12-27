@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { formatCounted, formatFileSize, formatCount, formatDate, formatDateTime, formatMoney, formatMonth, formatShare } from './index';
+import { formatCounted, formatFileSize, formatCount, formatDate, formatDateTime, formatDayOf, formatMoney, formatMonth, formatShare, formatShares } from './index';
 
 /** Every space of a number is a no-break space. */
 const fixed = (text: string) => text.replaceAll(' ', '\u00a0');
@@ -63,7 +63,34 @@ test('shares read at a glance, and a small one is never nothing', () => {
   );
 });
 
+test.each([
+  ['one line', [10_000], ['100%']],
+  ['99 one by one', [3333, 3333, 3334], ['33%', '33%', '34%']],
+  ['101 one by one', [3350, 3350, 3300], ['34%', '33%', '33%']],
+  ['a very small one', [9960, 40], ['100%', '<1%']],
+  ['many very small ones', [9800, 50, 50, 50, 50], ['98%', '1%', '1%', '<1%', '<1%']],
+  ['a line below zero', [10_350, -350], ['104%', '-4%']],
+  ['a line just below zero', [10_020, -20], ['100%', '0%']],
+])('SP-012/TC-3: percentages that add up to 100: %s', (_what, shares, texts) => {
+  expect(formatShares(shares)).toEqual(texts);
+});
+
+test('SP-012/TC-3: whatever the shares, what is shown adds up to 100; a side of zero has none', () => {
+  let seed = 7;
+  const random = (below: number) => (seed = (seed * 48_271) % 2_147_483_647) % below;
+  for (let round = 0; round < 500; round += 1) {
+    const some = Array.from({ length: random(14) }, () => random(1500) - 200);
+    const shares = [...some, 10_000 - some.reduce((total, share) => total + share, 0)];
+    const shown = formatShares(shares)!.map((text) => (text === '<1%' ? 0 : Number(text.replace('%', ''))));
+    expect(shown.reduce((total, share) => total + share, 0)).toBe(100);
+    shown.forEach((share, index) => expect(Math.abs(share * 100 - shares[index]!)).toBeLessThan(100));
+  }
+  expect(formatShares([0, 0])).toBeUndefined();
+  expect(formatShares([])).toBeUndefined();
+});
+
 test('a moment is written in the time of where she is, whatever the zone it was stored in', () => {
   expect(formatDateTime(new Date(2026, 2, 5, 9, 7).toISOString())).toBe('05/03/2026\u00a009:07');
   expect(formatDateTime(new Date(2026, 11, 31, 23, 59).toISOString())).toBe('31/12/2026\u00a023:59');
+  expect(formatDayOf(new Date(2026, 11, 31, 23, 59).toISOString())).toBe('31/12/2026');
 });

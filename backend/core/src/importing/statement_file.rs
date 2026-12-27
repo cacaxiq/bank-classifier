@@ -1,6 +1,8 @@
 //! Reading a statement file with a mapping (SP-003, Behaviors 4a to 6).
 //! Nothing here touches the store.
 
+use time::Date;
+
 use super::account::AccountType;
 use super::mapping::{ColumnMapping, NotRemembered};
 use super::money_in::{is_mostly_money_in, side, sign_shown};
@@ -10,6 +12,7 @@ use super::table::{
     find_table, fit_mapping, not_remembered, ColumnNameSource, StatementTable, TableRefused,
 };
 use super::use_cases::AccountReading;
+use crate::ports::Clock;
 use crate::shared::Direction;
 
 const SAMPLE_ROWS: usize = 10;
@@ -85,6 +88,7 @@ pub struct InterpretedRow {
 pub struct PreviewStatementFile<'a> {
     pub reader: &'a dyn StatementReader,
     pub column_names: &'a dyn ColumnNameSource,
+    pub clock: &'a dyn Clock,
 }
 
 impl PreviewStatementFile<'_> {
@@ -94,6 +98,7 @@ impl PreviewStatementFile<'_> {
         sent: Option<&ColumnMapping>,
         account: &AccountReading,
     ) -> Result<StatementPreview, StatementRefused> {
+        let today = self.clock.now().date();
         let lines = self.reader.read(file)?;
         let remembered = account.remembered();
         let fitting = remembered.and_then(|mapping| fit_mapping(&lines, mapping));
@@ -106,7 +111,7 @@ impl PreviewStatementFile<'_> {
             (_, None) => table.proposed_mapping.clone(),
         };
         let proposed_mapping = to_complete
-            .map(|mapping| with_sign(&table, mapping, account.account_type))
+            .map(|mapping| with_sign(&table, mapping, account.account_type, today))
             .transpose()?;
         let applied = known
             .filter(|mapping| mapping.positive_is_spending.is_some())
@@ -114,7 +119,7 @@ impl PreviewStatementFile<'_> {
         let sign_undecided = applied.is_some_and(|mapping| mapping.positive_is_spending.is_none());
         let not_remembered = applied.and_then(|mapping| not_remembered(&table.header, mapping));
         let readings = applied
-            .map(|mapping| read_table(&table, mapping))
+            .map(|mapping| read_table(&table, mapping, today))
             .transpose()?
             .unwrap_or_default();
         let is_read = applied.is_some() && !sign_undecided;
@@ -175,6 +180,7 @@ pub struct RejectedRow {
 pub struct ReadStatementFile<'a> {
     pub reader: &'a dyn StatementReader,
     pub column_names: &'a dyn ColumnNameSource,
+    pub clock: &'a dyn Clock,
 }
 
 impl ReadStatementFile<'_> {
@@ -191,6 +197,7 @@ impl ReadStatementFile<'_> {
             return Err(StatementRefused::SignRequired);
         }
         let names = self.column_names.column_names();
+        let today = self.clock.now().date();
         let lines = self.reader.read(file)?;
         let is_mapping_sent = sent.is_some();
         let fitting = if is_mapping_sent {
@@ -206,7 +213,7 @@ impl ReadStatementFile<'_> {
         let table = find_table(lines, &names, Some(mapping.header_row))?;
         let mut rows = Vec::new();
         let mut rejected = Vec::new();
-        for (line, reading) in table.rows.iter().zip(read_table(&table, &mapping)?) {
+        for (line, reading) in table.rows.iter().zip(read_table(&table, &mapping, today)?) {
             match reading {
                 Ok(row) => rows.push(row),
                 Err(reason) => rejected.push(RejectedRow {
@@ -239,10 +246,11 @@ fn with_sign(
     table: &StatementTable,
     mapping: ColumnMapping,
     account_type: AccountType,
+    today: Date,
 ) -> Result<ColumnMapping, StatementRefused> {
     let positive_is_spending = match account_type {
         AccountType::Checking => Some(false),
-        AccountType::CreditCard => sign_shown(read_table(table, &mapping)?.iter().flatten()),
+        AccountType::CreditCard => sign_shown(read_table(table, &mapping, today)?.iter().flatten()),
     };
     Ok(ColumnMapping {
         positive_is_spending,
@@ -274,6 +282,7 @@ fn rows_to_show(row_count: usize, readings: &[Result<StatementRow, RejectReason>
 fn read_table(
     table: &StatementTable,
     mapping: &ColumnMapping,
+    today: Date,
 ) -> Result<Vec<Result<StatementRow, RejectReason>>, StatementRefused> {
     let position = |name: &str| {
         table
@@ -288,7 +297,7 @@ fn read_table(
         amount: position(&mapping.amount_column)?,
         count: table.columns.len(),
     };
-    let mut readings = read_rows(&table.rows, positions);
+    let mut readings = read_rows(&table.rows, positions, today);
     if mapping.positive_is_spending == Some(true) {
         for row in readings.iter_mut().flatten() {
             *row = row.inverted();
@@ -313,6 +322,10 @@ fn cells(line: &StatementLine, column_count: usize) -> Vec<String> {
 mod tests {
     use super::super::table::ColumnNames;
     use super::*;
+
+    fn today() -> Date {
+        Date::from_calendar_date(2026, time::Month::December, 27).unwrap()
+    }
 
     fn names() -> ColumnNames {
         let list = |name: &str| vec![name.to_string()];
@@ -340,7 +353,9 @@ mod tests {
     fn sign(amounts: &[&str], account_type: AccountType) -> Option<bool> {
         let table = table(amounts);
         let proposed = table.proposed_mapping.clone().unwrap();
-        let proposed = with_sign(&table, proposed, account_type).ok().unwrap();
+        let proposed = with_sign(&table, proposed, account_type, today())
+            .ok()
+            .unwrap();
         proposed.positive_is_spending
     }
 
@@ -353,7 +368,7 @@ mod tests {
                 positive_is_spending: Some(positive_is_spending),
                 ..table.proposed_mapping.clone().unwrap()
             };
-            let rows = read_table(&table, &mapping).ok().unwrap();
+            let rows = read_table(&table, &mapping, today()).ok().unwrap();
             rows.into_iter()
                 .map(|row| row.map(|row| row.amount.cents()).ok())
                 .collect()

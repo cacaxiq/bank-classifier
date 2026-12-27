@@ -1,31 +1,18 @@
 import type { CategoryTotal, Summary } from '../../api/client';
 import { ButtonLink } from '../../components/Button';
-import { CategoryTotals, type CategoryTotalLine } from '../../components/CategoryTotals';
+import { CategoryTotals } from '../../components/CategoryTotals';
 import { Figures } from '../../components/Figures';
+import { MissingPurchases } from '../../components/MissingPurchases';
 import { Panel } from '../../components/Panel';
-import { fillText, formatCounted, formatDate, formatMoney, formatShare } from '../../format';
+import { fillText, formatCounted, formatDate, formatMoney } from '../../format';
 import { messages } from '../../messages';
 import { movementsOf } from './address';
+import { categoryLines } from './categoryLines';
 import { InternalTransfers, type CardPurchases } from './InternalTransfers';
 
 const copy = messages.transactions.summary;
 
 type Side = 'spending' | 'income';
-
-function linesOf(totals: readonly CategoryTotal[], accountId: string | undefined): CategoryTotalLine[] {
-  const largest = Math.max(...totals.map(({ total_cents }) => total_cents));
-  // A side whose total is zero has no shares.
-  const hasShares = totals.some(({ share_basis_points }) => share_basis_points !== 0);
-  return totals.map(({ category_id, category_name, category_kind, total_cents, share_basis_points }) => ({
-    id: category_id,
-    name: category_name,
-    kind: category_kind,
-    to: movementsOf({ categoryId: category_id, accountId }),
-    total: formatMoney(total_cents),
-    share: hasShares ? formatShare(share_basis_points) : undefined,
-    size: largest > 0 ? total_cents / largest : 0,
-  }));
-}
 
 /** The dates of the oldest and of the newest movement. */
 function periodOf({ first_movement_date: from, last_movement_date: to }: Partial<Summary>): string | undefined {
@@ -64,7 +51,7 @@ export function SummaryPanel({
       caption={caption}
       headers={{ category: messages.transactions.list.category, total: copy.total }}
       loading={!lines}
-      lines={lines ? linesOf(lines, accountId) : []}
+      lines={lines ? categoryLines(lines, { accountId }) : []}
       empty={empty}
     />
   );
@@ -89,6 +76,12 @@ export function SummaryPanel({
             cardPurchases={cardPurchases}
             older={summary.older_card_payments}
           />
+        )}
+        {/* A card whose own movements have no payment: its purchases are missing all the same. */}
+        {summary?.internal_transfers.transaction_count === 0 && summary.older_card_payments && (
+          <div className="notes">
+            <MissingPurchases payments={summary.older_card_payments} />
+          </div>
         )}
         {uncategorized > 0 && (
           <div className="notes notes__action">

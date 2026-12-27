@@ -28,6 +28,35 @@ impl Month {
             number: u8::from(date.month()),
         })
     }
+
+    /// The month after this one; nothing after the last that can be written.
+    pub fn next(self) -> Option<Self> {
+        Month::at(self.position() + 1)
+    }
+
+    /// The month this many before, or the first that can be written.
+    pub fn months_before(self, count: u32) -> Self {
+        Month::at(self.position().saturating_sub(count)).unwrap_or(self)
+    }
+
+    /// How many months there are from this one to another, both included; none
+    /// when the other is earlier.
+    pub fn months_to(self, last: Self) -> u32 {
+        (last.position() + 1).saturating_sub(self.position())
+    }
+
+    /// Months since January of the year 0.
+    fn position(self) -> u32 {
+        u32::from(self.year) * 12 + u32::from(self.number) - 1
+    }
+
+    fn at(position: u32) -> Option<Self> {
+        let year = u16::try_from(position / 12)
+            .ok()
+            .filter(|year| *year <= 9999)?;
+        let number = u8::try_from(position % 12 + 1).ok()?;
+        Some(Month { year, number })
+    }
 }
 
 impl fmt::Display for Month {
@@ -93,6 +122,33 @@ mod tests {
         assert_eq!(Month::of(date), Some("2026-03".parse().unwrap()));
         let before = Date::from_calendar_date(-1, time::Month::March, 31).unwrap();
         assert_eq!(Month::of(before), None);
+    }
+
+    #[test]
+    fn sp013_the_months_around_a_month() {
+        let month = |text: &str| text.parse::<Month>().unwrap();
+        assert_eq!(month("2025-12").next(), Some(month("2026-01")));
+        assert_eq!(month("2026-01").next(), Some(month("2026-02")));
+        assert_eq!(month("9999-12").next(), None);
+        for (count, before) in [
+            (0, "2026-03"),
+            (2, "2026-01"),
+            (3, "2025-12"),
+            (11, "2025-04"),
+        ] {
+            let found = month("2026-03").months_before(count);
+            assert_eq!(found, month(before), "{count}");
+        }
+        assert_eq!(month("0000-05").months_before(11), month("0000-01"));
+        for (first, last, count) in [
+            ("2026-03", "2026-03", 1),
+            ("2025-04", "2026-03", 12),
+            ("2026-03", "2026-02", 0),
+            ("2026-03", "2020-01", 0),
+        ] {
+            let found = month(first).months_to(month(last));
+            assert_eq!(found, count, "{first} {last}");
+        }
     }
 
     #[test]

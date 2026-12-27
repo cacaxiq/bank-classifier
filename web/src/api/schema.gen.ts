@@ -108,6 +108,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/reports/evolution": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The figures of each month of a range, and of one category; without a range, of the last twelve months with data */
+        get: operations["getEvolution"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/reports/months": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The months that have transactions, the newest first */
+        get: operations["listMonthsWithData"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/reports/summary": {
         parameters: {
             query?: never;
@@ -234,9 +268,19 @@ export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
         Account: {
+            /**
+             * Format: date
+             * @description Of the oldest movement of the account; absent when it has none.
+             */
+            first_movement_date?: string;
             /** @description Whether the way to read the account's statement files is remembered. */
             has_mapping: boolean;
             id: string;
+            /**
+             * Format: date
+             * @description Of the newest movement of the account; absent when it has none.
+             */
+            last_movement_date?: string;
             name: string;
             /** Format: int32 */
             transaction_count: number;
@@ -343,11 +387,71 @@ export interface components {
         CountedAs: "income" | "spending" | "counted" | "internal_transfer";
         /** @enum {string} */
         Direction: "in" | "out";
+        Evolution: {
+            /** @description As it was asked. */
+            category_id?: string;
+            /**
+             * Format: date
+             * @description Of the oldest transaction in the range and account, internal transfers
+             *     included; absent when there is none.
+             */
+            first_movement_date?: string;
+            /**
+             * Format: date
+             * @description Of the newest transaction in the range and account, internal transfers
+             *     included; absent when there is none.
+             */
+            last_movement_date?: string;
+            /** @description As in `Summary`, for the range. */
+            older_card_payments?: components["schemas"]["OlderCardPayments"];
+            /**
+             * @description Every month of the range, the oldest first, those without transactions
+             *     at zero. Empty when there is no data and no range was asked.
+             */
+            points: components["schemas"]["EvolutionPoint"][];
+        };
+        /** @description The first three figures are those of the summary of the month. */
+        EvolutionPoint: {
+            /**
+             * Format: int64
+             * @description Income minus spending.
+             */
+            balance_cents: number;
+            /**
+             * Format: int64
+             * @description The change in the size of the total before; absent when that is zero.
+             */
+            category_change_basis_points?: number;
+            /**
+             * Format: int64
+             * @description Against the point before; absent in the first one.
+             */
+            category_change_cents?: number;
+            /**
+             * Format: int64
+             * @description Of the category asked, positive in the sense of its kind; absent when
+             *     none was asked.
+             */
+            category_total_cents?: number;
+            /** Format: int64 */
+            income_cents: number;
+            month: components["schemas"]["Month"];
+            /**
+             * Format: int64
+             * @description As a positive amount.
+             */
+            spending_cents: number;
+        };
         /** @enum {string} */
         FileKind: "csv";
         FoundInOtherAccount: {
             account_id: string;
             account_name: string;
+            /**
+             * @description Three or more, and more than half of the file: the import needs
+             *     `other_account_confirmed`. Otherwise it goes on without it.
+             */
+            confirmation_required: boolean;
             /**
              * Format: int32
              * @description All the rows of the file that can be read.
@@ -355,9 +459,48 @@ export interface components {
             file_row_count: number;
             /**
              * Format: int32
+             * @description How many imports of that account hold any of those rows, this one
+             *     included: more than one when each has a part of them.
+             */
+            import_count: number;
+            import_file_name: string;
+            /**
+             * @description The import of that account that holds most of those rows; of two that
+             *     hold as many, the newest.
+             */
+            import_id: string;
+            /**
+             * Format: int32
+             * @description How many of `row_count` came with that import: from 1 to all of them.
+             */
+            import_row_count: number;
+            /** Format: date-time */
+            imported_at: string;
+            /**
+             * Format: int32
              * @description Rows of the file that are in that account and not in this one.
              */
             row_count: number;
+        };
+        /**
+         * @description The transactions of one place: those whose descriptions differ only in case,
+         *     accents, spaces and numbers.
+         */
+        Group: {
+            /**
+             * @description Opaque: the id of its most recent transaction. `listTransactions`
+             *     takes it as `group_id`.
+             */
+            group_id: string;
+            /** @description The description of that transaction without its numbers. */
+            name: string;
+            /**
+             * Format: int64
+             * @description As a positive amount.
+             */
+            total_cents: number;
+            /** Format: int32 */
+            transaction_count: number;
         };
         Health: {
             status: components["schemas"]["HealthStatus"];
@@ -406,8 +549,9 @@ export interface components {
             columns: string[];
             file_kind: components["schemas"]["FileKind"];
             /**
-             * @description Most rows of the file are in another account and not in this one, so
-             *     the import needs `other_account_confirmed`.
+             * @description Rows of the file are in another account and not in this one: three or
+             *     more, or more than half of the file. Of several accounts, the one that
+             *     has most.
              */
             found_in_other_account?: components["schemas"]["FoundInOtherAccount"];
             /**
@@ -499,6 +643,10 @@ export interface components {
         MappingNotRemembered: "column_without_name" | "column_name_repeated" | "column_name_like_data";
         /** @description A calendar month, `YYYY-MM`. */
         Month: string;
+        MonthsWithData: {
+            /** @description Those with at least one transaction of any kind, the newest first. */
+            months: components["schemas"]["Month"][];
+        };
         MovementTotals: {
             /** Format: int64 */
             in_cents: number;
@@ -511,18 +659,21 @@ export interface components {
             transaction_count: number;
         };
         /**
-         * @description Payments of the card, made from checking accounts, that are older than the
-         *     first movement of the card and have no other side on it: the purchases they
-         *     paid were never imported.
+         * @description Payments of a card, made from checking accounts, that have no other side on
+         *     any credit card account: the purchases they paid may not be here. Those of
+         *     the last days of the cards are left out, because their other side can still
+         *     come. The three fields of the card come together, and only when there is no
+         *     doubt that the payments are of it: it is the only credit card account and
+         *     all of them are older than its first movement.
          */
         OlderCardPayments: {
-            card_account_id: string;
-            card_account_name: string;
+            card_account_id?: string;
+            card_account_name?: string;
             /**
              * Format: date
              * @description Of the first movement of the card, whatever the period asked.
              */
-            card_first_movement_date: string;
+            card_first_movement_date?: string;
             /**
              * Format: int64
              * @description As a positive amount.
@@ -530,8 +681,8 @@ export interface components {
             total_cents: number;
             /**
              * Format: int32
-             * @description Of the period and the account asked; of the card, when that is the
-             *     account.
+             * @description Of the period and the account asked. With a credit card account asked,
+             *     of every checking account.
              */
             transaction_count: number;
         };
@@ -763,7 +914,7 @@ export interface components {
              *     when there is none.
              */
             last_movement_date?: string;
-            /** @description Only when there are any, and there is exactly one credit card account. */
+            /** @description Only when there are any. */
             older_card_payments?: components["schemas"]["OlderCardPayments"];
             /** Format: int64 */
             other_spending_cents: number;
@@ -776,8 +927,12 @@ export interface components {
             spending_cents: number;
             /** @description As it was asked. */
             to?: components["schemas"]["Month"];
-            /** @description Always empty until the groups exist (SP-009). */
-            top_spending_groups: Record<string, never>[];
+            /**
+             * @description The groups with the highest total of money out, internal transfers
+             *     apart, the largest first, then by name. The list behind one has its
+             *     `group_id`, `direction=out` and `counted_as=counted`.
+             */
+            top_spending_groups: components["schemas"]["Group"][];
             uncategorized: components["schemas"]["MovementTotals"];
         };
         Transaction: {
@@ -1034,6 +1189,69 @@ export interface operations {
             404: components["responses"]["ProblemResponse"];
         };
     };
+    getEvolution: {
+        parameters: {
+            query?: {
+                /**
+                 * @description The first month, included. When absent, eleven months before the last
+                 *     one or, when it is later, the earliest month with data.
+                 */
+                from?: components["schemas"]["Month"];
+                /**
+                 * @description The last month, included: 60 months at most. When absent, the most
+                 *     recent month with data.
+                 */
+                to?: components["schemas"]["Month"];
+                account_id?: string;
+                /**
+                 * @description Of kind income or spending; another one is refused. It does not change
+                 *     the range.
+                 */
+                category_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One point for each month */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Evolution"];
+                };
+            };
+            401: components["responses"]["ProblemResponse"];
+            422: components["responses"]["ProblemResponse"];
+        };
+    };
+    listMonthsWithData: {
+        parameters: {
+            query?: {
+                account_id?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The months */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonthsWithData"];
+                };
+            };
+            401: components["responses"]["ProblemResponse"];
+            422: components["responses"]["ProblemResponse"];
+        };
+    };
     getSummary: {
         parameters: {
             query?: {
@@ -1227,6 +1445,12 @@ export interface operations {
                 /** @description Of the category of the transaction. */
                 fixed_commitment?: boolean;
                 counted_as?: components["schemas"]["CountedAs"];
+                /**
+                 * @description The id of any transaction, such as `group_id` of a `Group`: only the
+                 *     transactions of the same place, whatever numbers their descriptions
+                 *     have. Unknown: `404`.
+                 */
+                group_id?: string;
                 /** @description `newest` when absent. */
                 order?: components["schemas"]["TransactionOrder"];
                 limit?: number;
@@ -1248,6 +1472,7 @@ export interface operations {
                 };
             };
             401: components["responses"]["ProblemResponse"];
+            404: components["responses"]["ProblemResponse"];
             422: components["responses"]["ProblemResponse"];
         };
     };

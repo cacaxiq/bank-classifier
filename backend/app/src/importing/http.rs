@@ -8,7 +8,7 @@ use axum::{Json, Router};
 use bank_classifier_core::importing::{self, CreateAccount, CreateAccountError, ListAccounts};
 use serde::{Deserialize, Serialize};
 
-use crate::platform::application::Application;
+use crate::platform::application::{date_text, Application};
 use crate::platform::http::{read_json, ApiError};
 
 pub fn routes() -> Router<Application> {
@@ -44,6 +44,14 @@ pub struct Account {
     /// Whether the way to read the account's statement files is remembered.
     has_mapping: bool,
     transaction_count: u32,
+    /// Of the oldest movement of the account; absent when it has none.
+    #[cfg_attr(feature = "test-support", schema(format = Date, nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    first_movement_date: Option<String>,
+    /// Of the newest movement of the account; absent when it has none.
+    #[cfg_attr(feature = "test-support", schema(format = Date, nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_movement_date: Option<String>,
 }
 
 #[cfg_attr(feature = "test-support", utoipa::path(
@@ -117,12 +125,15 @@ impl From<CreateAccountError> for ApiError {
 
 impl From<importing::AccountSummary> for Account {
     fn from(account: importing::AccountSummary) -> Self {
+        let (first, last) = account.movement_dates.unzip();
         Account {
             id: account.id,
             name: account.name,
             account_type: account.account_type.into(),
             has_mapping: account.has_mapping,
             transaction_count: account.transaction_count,
+            first_movement_date: first.map(date_text),
+            last_movement_date: last.map(date_text),
         }
     }
 }

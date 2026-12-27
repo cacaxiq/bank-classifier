@@ -7,6 +7,7 @@ import { Button } from './Button';
 import { FilledText } from './FilledText';
 import { Icon } from './Icon';
 import { Message } from './Message';
+import { watchPresses } from './presses';
 import { navigation as wholeNavigation, type NavigationGroup } from './navigation';
 
 const FocusMain = createContext<() => void>(() => {});
@@ -52,6 +53,8 @@ export function Shell({
       focusMain();
     }
   }, [pathname, focusMain]);
+
+  useEffect(watchPresses, []);
 
   const groups = navigation
     .map(({ label, entries }) => ({ label, entries: entries.filter(({ ready }) => ready) }))

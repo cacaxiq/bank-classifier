@@ -4,7 +4,7 @@ title: Build and test on Windows and Mac
 spec: SP-017
 story:
 owner: infra
-status: in-review       # pending | in-progress | in-review | in-qa | done | blocked
+status: done
 depends_on: [T-066, T-067]
 date: 2026-12-27
 ---

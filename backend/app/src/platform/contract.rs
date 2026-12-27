@@ -62,7 +62,9 @@ impl Modify for StartupTokenScheme {
         rules::change_rule,
         rules::delete_rule,
         reporting::list_transactions,
-        reporting::get_summary
+        reporting::list_months_with_data,
+        reporting::get_summary,
+        reporting::get_evolution
     ),
     components(
         schemas(
@@ -114,7 +116,11 @@ impl Modify for StartupTokenScheme {
             reporting::CategoryTotal,
             reporting::MovementTotals,
             reporting::OlderCardPayments,
-            reporting::Summary
+            reporting::Group,
+            reporting::Summary,
+            reporting::MonthsWithData,
+            reporting::Evolution,
+            reporting::EvolutionPoint
         ),
         responses(ProblemResponse)
     ),

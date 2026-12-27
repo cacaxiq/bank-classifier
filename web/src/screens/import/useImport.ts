@@ -6,6 +6,7 @@ import {
   tellImportFailed,
   type ColumnMapping,
   type Confirmed,
+  type FoundInOtherAccount,
   type ImportResult,
   type ProblemCode,
   type Statement,
@@ -24,11 +25,17 @@ const MISSING: Partial<Record<ProblemCode, keyof Confirmed>> = {
  */
 export function useImport({
   statement,
+  found,
+  importConfirmed,
   onImporting,
   onImported,
   onUnconfirmed,
 }: {
   statement: Statement;
+  /** What the last reading found in another account. */
+  found: FoundInOtherAccount | undefined;
+  /** The import she has already confirmed for this file, in the step before. */
+  importConfirmed?: string;
   onImporting: (importing: boolean) => void;
   onImported: (result: ImportResult) => void;
   /** The application says that this is still to confirm: shows its warning. */
@@ -36,7 +43,12 @@ export function useImport({
 }) {
   const [importing, setImporting] = useState(false);
   const [refused, setRefused] = useState<string>();
-  const [confirmed, setConfirmed] = useState<Confirmed>({});
+  const [moneyIn, setMoneyIn] = useState(false);
+  /** The import whose movements she said are others: with another one, it is another question. */
+  const [otherImport, setOtherImport] = useState(importConfirmed);
+  const confirmed: Confirmed = { moneyIn, otherAccount: found !== undefined && found.import_id === otherImport };
+  const confirm = (what: keyof Confirmed, yes: boolean) =>
+    what === 'moneyIn' ? setMoneyIn(yes) : setOtherImport(yes ? found?.import_id : undefined);
   /** The box of each warning: it takes the focus when it is what is missing. */
   const moneyInBox = useRef<HTMLInputElement>(null);
   const otherAccountBox = useRef<HTMLInputElement>(null);
@@ -71,7 +83,7 @@ export function useImport({
         }
         // The button pressed is disabled now: the focus goes to what is missing.
         flushSync(() => {
-          setConfirmed((last) => ({ ...last, [missing]: false }));
+          confirm(missing, false);
           busy(false);
         });
         (missing === 'moneyIn' ? moneyInBox : otherAccountBox).current?.focus();
@@ -82,16 +94,16 @@ export function useImport({
     busy(false);
   }
 
-  /** Another reading is another thing to confirm; the account is still the same. */
+  /** Another reading is another thing to confirm; an import found in another account can be the same. */
   function forget() {
     setRefused(undefined);
-    setConfirmed(({ otherAccount }) => ({ otherAccount }));
+    setMoneyIn(false);
   }
   const answerTo = (what: keyof Confirmed, disabled: boolean) => ({
     ref: what === 'moneyIn' ? moneyInBox : otherAccountBox,
     confirmed: confirmed[what] ?? false,
     disabled: importing || disabled,
-    onConfirm: (yes: boolean) => setConfirmed((last) => ({ ...last, [what]: yes })),
+    onConfirm: (yes: boolean) => confirm(what, yes),
   });
   return { importing, refused, confirmed, answerTo, forget, submit };
 }

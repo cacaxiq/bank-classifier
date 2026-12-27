@@ -5,6 +5,7 @@ import { messages } from '../src/messages';
 import { readToken } from './harness.mjs';
 import { filesFolder, type FilesFolder } from './statement.mjs';
 import { expect, testOnFreshData } from './test';
+import { pressTab } from './keyboard';
 
 export { expect };
 
@@ -63,7 +64,7 @@ export async function expectResult(page: Page, text: string) {
 /** Presses Tab until the element has the focus, which must be in sight. */
 export async function tabTo(page: Page, target: Locator) {
   for (let presses = 0; presses < 12; presses += 1) {
-    await page.keyboard.press('Tab');
+    await pressTab(page);
     if (await target.evaluate((element) => element === document.activeElement)) {
       await expect(target).toBeInViewport();
       return;

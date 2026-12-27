@@ -7,6 +7,7 @@ import { expectAccessible } from './checks';
 import { button, copy as columnsCopy, expect, expectResult, read, resultCopy, select, step, tabTo, test } from './importing';
 import { count, notice, rows } from './movements';
 import { bankExport, cardExport, inMemory } from './statement.mjs';
+import { pressTab } from './keyboard';
 
 const { accounts, transactions, history, import: importCopy } = messages;
 const CHECKING = 'Conta à ordem CGD';
@@ -116,7 +117,7 @@ test('the first month with the card: two accounts, four files, the bill counted 
   await tabTo(page, button(page, accounts.create));
   await page.keyboard.press('Enter');
   await page.keyboard.type(CARD);
-  await page.keyboard.press('Tab');
+  await pressTab(page);
   await page.keyboard.press('ArrowRight');
   await expectAccessible(page);
   await page.keyboard.press('Enter');

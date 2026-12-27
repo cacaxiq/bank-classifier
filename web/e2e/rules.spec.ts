@@ -20,6 +20,7 @@ import {
   type Row,
 } from './movements';
 import { expect } from './test';
+import { pressTab } from './keyboard';
 
 const { rules: copy, transactions } = messages;
 const HEALTH = 'Saúde';
@@ -277,7 +278,7 @@ test('the whole of "Regras" with the keyboard only @a11y', async ({ importing: p
   await expect(form(page, 'Alterar regra').getByRole('textbox')).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(button(page, 'Alterar a regra «ginasio»')).toBeFocused();
-  await page.keyboard.press('Tab');
+  await pressTab(page);
   await expect(button(page, 'Eliminar a regra «ginasio»')).toBeFocused();
   // Enter twice deletes nothing: the second one is "Cancelar".
   await page.keyboard.press('Enter');
@@ -286,7 +287,7 @@ test('the whole of "Regras" with the keyboard only @a11y', async ({ importing: p
   await expect(page.getByRole('alertdialog')).toHaveCount(0);
   await expect(ruleRows(page)).toHaveCount(1);
   await page.keyboard.press('Enter');
-  await page.keyboard.press('Tab');
+  await pressTab(page);
   await expect(button(page, copy.deletion.submit)).toBeFocused();
   // Until the number is there the button does nothing: she reads it first.
   await expect(page.getByRole('alertdialog').getByRole('status')).toHaveText('Neste momento decide 3 movimentos.');
@@ -396,7 +397,7 @@ test('thirty corrections by keyboard: the focus is on the next movement after ea
     await page.keyboard.press('Enter');
     await expect(rows(page)).toHaveCount(31 - index);
     await expect(step(page, transactions.list.heading)).toBeFocused();
-    await page.keyboard.press('Tab');
+    await pressTab(page);
     await expect(categoryOf(page, order[index + 1]!)).toBeInViewport({ ratio: 1 });
   }
   await openRules(page);
@@ -543,4 +544,27 @@ test('SP-018: a double click on what destroys sends one request: a rule undone, 
   await expect(notice(page)).toContainText('4 movimentos removidos.');
   await expect(page.getByText(messages.history.empty)).toBeVisible();
   expect(sent).toEqual(['/api/rules/', '/api/rules/', '/api/imports/']);
+});
+
+test('SP-018: the second click of a double click never reaches what is under a question that is gone', async ({
+  importing: page,
+}) => {
+  await importAndShow(page, 'marco.csv', GYM);
+  await page.getByRole('link', { name: messages.navigation.entries.history, exact: true }).click();
+  await page.getByRole('button', { name: /^Eliminar a importação/ }).click();
+  const box = (await button(page, messages.history.deletion.submit).boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.up();
+  // The program can answer before the finger is down again.
+  await expect(notice(page)).toContainText('4 movimentos removidos.');
+  // Under the finger now is the link to import.
+  expect(
+    await page.evaluate(([left, top]) => document.elementFromPoint(left!, top!)?.closest('a')?.getAttribute('href'), [x, y]),
+  ).toBe('/importar');
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  await expect(page.getByRole('heading', { level: 1, name: messages.history.title })).toBeVisible();
+  await expect(notice(page)).toContainText('4 movimentos removidos.');
 });

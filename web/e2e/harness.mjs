@@ -123,6 +123,11 @@ async function answeringOrigin(folder) {
   }
 }
 
+/** `darwin`, `linux` or `win32`. */
+export const SYSTEM = process.platform;
+
+export const START_LIMIT_MS = 60_000;
+
 /** The environment of the process: the system chooses its port and address. */
 function environmentFor(folder, env) {
   const passed = { ...env, BANK_CLASSIFIER_DATA_DIR: folder };
@@ -177,7 +182,9 @@ export async function startApplication({
     removeFolder();
   };
 
-  const deadline = Date.now() + 10_000;
+  // It ends as soon as it answers or stops. The limit is for a machine that
+  // starts many at once under an antivirus, not a time the product may take.
+  const deadline = Date.now() + START_LIMIT_MS;
   while (!hasEnded() && Date.now() < deadline) {
     const origin = await answeringOrigin(folder);
     // An answer after the end would be of another instance on this folder.
@@ -186,7 +193,10 @@ export async function startApplication({
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  const reason = hasEnded() ? `it ended with code ${child.exitCode}` : 'it did not answer in 10 seconds';
+  const written = existsSync(path.join(folder, 'session.address')) ? 'its address is written' : 'it wrote no address';
+  const reason = hasEnded()
+    ? `it ended with code ${child.exitCode}`
+    : `it did not answer in ${START_LIMIT_MS / 1000} seconds, and ${written}`;
   await stop();
   throw new Error(`The application did not start: ${reason}.`);
 }

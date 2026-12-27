@@ -1,9 +1,9 @@
 import { useId } from 'react';
 import type { Summary } from '../../api/client';
 import { CategoryMark } from '../../components/Category';
-import { FilledText } from '../../components/FilledText';
 import { Icon } from '../../components/Icon';
-import { formatCount, formatCounted, formatDate, formatMoney } from '../../format';
+import { MissingPurchases } from '../../components/MissingPurchases';
+import { formatCount, formatMoney } from '../../format';
 import { messages } from '../../messages';
 
 const copy = messages.transactions.summary.internalTransfers;
@@ -58,17 +58,7 @@ export function InternalTransfers({
       <div className="apart__why">
         <p>{copy.why}</p>
         {cardPurchases && <p>{cardPurchases === 'missing' ? copy.cardMissing : copy.cardThere}</p>}
-        {older && (
-          <p>
-            <FilledText
-              text={formatCounted(older.transaction_count, copy.older, {
-                total: formatMoney(older.total_cents),
-                date: formatDate(older.card_first_movement_date),
-              })}
-              values={{ card: <bdi>{older.card_account_name}</bdi> }}
-            />
-          </p>
-        )}
+        <MissingPurchases payments={older} />
       </div>
     </section>
   );

@@ -372,6 +372,32 @@ async fn s001_ac8_a_file_with_too_many_lines_fields_or_characters_is_too_large()
     app.assert_nothing_stored();
 }
 
+// Security of cycle 08, C22: one such date hid the real months and filled the
+// lists of months.
+#[tokio::test]
+async fn sp003_a_row_with_a_date_that_no_statement_has_is_left_out() {
+    let app = Importing::start().await;
+    let file = "Data;Descrição;Montante\n01-01-0001;LOJA;-1,00\n31-12-1989;LOJA;-1,00\n\
+                01-01-1990;LOJA;-2,00\n05-03-2026;LOJA;-3,00\n31-12-9999;LOJA;-1,00\n";
+    let chosen = mapping(1, "Data", "Descrição", "Montante");
+    let preview = app.preview(file.into(), Some(&chosen)).await;
+    let reasons: Vec<_> = preview["interpreted_rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|row| row["reject_reason"].as_str())
+        .collect();
+    let refused = Some("date_unreadable");
+    assert_eq!(reasons, [refused, refused, None, None, refused]);
+    let result = app.import(file.into(), &chosen).await;
+    assert_eq!(result["import"]["added_count"], 2);
+    let rejected = result["rejected_rows"].as_array().unwrap();
+    let told = |row: &Value| row["reason"] == "date_unreadable";
+    assert!(rejected.len() == 3 && rejected.iter().all(told));
+    let months = body(&app.running.get("/api/reports/months").await);
+    assert_eq!(months, json!({ "months": ["2026-03", "1990-01"] }));
+}
+
 // S-001/AC-9
 #[tokio::test]
 async fn s001_ac9_accents_in_windows_1252_are_intact() {

@@ -130,8 +130,9 @@ pub struct ImportPreview {
     #[cfg_attr(feature = "test-support", schema(nullable = false))]
     #[serde(skip_serializing_if = "Option::is_none")]
     mapping_not_remembered: Option<MappingNotRemembered>,
-    /// Most rows of the file are in another account and not in this one, so
-    /// the import needs `other_account_confirmed`.
+    /// Rows of the file are in another account and not in this one: three or
+    /// more, or more than half of the file. Of several accounts, the one that
+    /// has most.
     #[cfg_attr(feature = "test-support", schema(nullable = false))]
     #[serde(skip_serializing_if = "Option::is_none")]
     found_in_other_account: Option<FoundInOtherAccount>,
@@ -172,6 +173,22 @@ pub struct FoundInOtherAccount {
     row_count: u32,
     /// All the rows of the file that can be read.
     file_row_count: u32,
+    /// Three or more, and more than half of the file: the import needs
+    /// `other_account_confirmed`. Otherwise it goes on without it.
+    confirmation_required: bool,
+    /// The import of that account that holds most of those rows; of two that
+    /// hold as many, the newest.
+    import_id: String,
+    import_file_name: String,
+    #[cfg_attr(feature = "test-support", schema(format = DateTime))]
+    imported_at: String,
+    /// How many of `row_count` came with that import: from 1 to all of them.
+    #[cfg_attr(feature = "test-support", schema(minimum = 1))]
+    import_row_count: u32,
+    /// How many imports of that account hold any of those rows, this one
+    /// included: more than one when each has a part of them.
+    #[cfg_attr(feature = "test-support", schema(minimum = 1))]
+    import_count: u32,
 }
 
 #[derive(Debug, Serialize)]
@@ -299,11 +316,13 @@ async fn preview(
     let reader = CsvReader {
         limits: application.statement_limits,
     };
+    let clock = application.clock;
     let account_id = upload.account_id.clone();
     let mut preview = contained(move || {
         PreviewStatementFile {
             reader: &reader,
             column_names: &EmbeddedColumnNames,
+            clock: &clock,
         }
         .run(&upload.file, sent.as_ref(), &account)
     })
@@ -372,10 +391,12 @@ async fn import(
     let reader = CsvReader {
         limits: application.statement_limits,
     };
+    let clock = application.clock;
     let statement = contained(move || {
         ReadStatementFile {
             reader: &reader,
             column_names: &EmbeddedColumnNames,
+            clock: &clock,
         }
         .run(&file, sent, &account, money_in_confirmed)
     })
@@ -609,6 +630,12 @@ impl From<FoundElsewhere> for FoundInOtherAccount {
             account_name: found.account_name,
             row_count: count(found.row_count),
             file_row_count: count(found.file_row_count),
+            confirmation_required: found.needs_confirmation,
+            import_id: found.import_id,
+            import_file_name: found.import_file_name,
+            imported_at: instant_text(found.imported_at),
+            import_row_count: count(found.import_row_count),
+            import_count: count(found.import_count),
         }
     }
 }

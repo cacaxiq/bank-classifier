@@ -4,7 +4,8 @@ use std::ops::RangeInclusive;
 use bank_classifier_core::categorization::{TransactionLookup, TransactionText};
 use bank_classifier_core::importing::{
     Account, AccountName, AccountReading, AccountRepository, AccountSummary, AccountType,
-    ColumnMapping, Import, ImportPage, ImportRepository, MovementKey, StoredImport, Transaction,
+    ColumnMapping, HeldByImport, Import, ImportPage, ImportRepository, MovementKey, StoredImport,
+    Transaction,
 };
 use bank_classifier_core::ports::StoreFailure;
 use bank_classifier_core::shared::{Money, OwnerId, Page};
@@ -188,7 +189,11 @@ impl AccountRepository for UnitOfWork<'_> {
                      (SELECT count(*) FROM transactions
                       WHERE owner_id = ?1 AND account_id = accounts.id),
                      header_row, date_column, description_column, amount_column,
-                     positive_is_spending
+                     positive_is_spending,
+                     (SELECT min(movement_date) FROM transactions
+                      WHERE owner_id = ?1 AND account_id = accounts.id),
+                     (SELECT max(movement_date) FROM transactions
+                      WHERE owner_id = ?1 AND account_id = accounts.id)
                  FROM accounts LEFT JOIN column_mappings ON account_id = id
                  WHERE owner_id = ?1
                  ORDER BY normalized_name",
@@ -196,7 +201,13 @@ impl AccountRepository for UnitOfWork<'_> {
             .and_then(|mut statement| {
                 statement
                     .query_map([owner.as_str()], |row| {
+                        let first: Option<String> = row.get(9)?;
+                        let movement_dates = match first {
+                            Some(_) => Some((stored_date(row, 9)?, stored_date(row, 10)?)),
+                            None => None,
+                        };
                         Ok(AccountSummary {
+                            movement_dates,
                             id: row.get(0)?,
                             name: row.get(1)?,
                             account_type: account_type(row, 2)?,
@@ -280,6 +291,65 @@ impl ImportRepository for UnitOfWork<'_> {
                     })?
                     .collect()
             })
+            .map_err(failure)
+    }
+
+    fn held_by_import(
+        &self,
+        owner: &OwnerId,
+        account_id: &str,
+        dates: RangeInclusive<Date>,
+    ) -> Result<Vec<HeldByImport>, StoreFailure> {
+        let read = || -> rusqlite::Result<Vec<HeldByImport>> {
+            let (first, last) = (date_text(*dates.start()), date_text(*dates.end()));
+            let mut statement = self.connection().prepare(
+                "SELECT import_id, file_name, imported_at, movement_date, amount_cents,
+                     description, count(*)
+                 FROM transactions JOIN imports ON imports.id = import_id
+                 WHERE transactions.owner_id = ?1 AND transactions.account_id = ?2
+                     AND movement_date BETWEEN ?3 AND ?4
+                 GROUP BY import_id, movement_date, amount_cents, description
+                 ORDER BY imported_at DESC, imports.rowid DESC",
+            )?;
+            let mut rows = statement.query([owner.as_str(), account_id, &first, &last])?;
+            let mut found: Vec<HeldByImport> = Vec::new();
+            while let Some(row) = rows.next()? {
+                let import_id: String = row.get(0)?;
+                if found.last().is_none_or(|last| last.import_id != import_id) {
+                    found.push(HeldByImport {
+                        import_id,
+                        file_name: row.get(1)?,
+                        imported_at: stored_instant(row, 2)?,
+                        held: HashMap::new(),
+                    });
+                }
+                let key = MovementKey {
+                    movement_date: stored_date(row, 3)?,
+                    amount: Money::from_cents(row.get(4)?),
+                    description: row.get(5)?,
+                };
+                if let Some(import) = found.last_mut() {
+                    import.held.insert(key, row.get(6)?);
+                }
+            }
+            Ok(found)
+        };
+        read().map_err(failure)
+    }
+
+    fn last_instant(
+        &self,
+        owner: &OwnerId,
+        account_id: &str,
+    ) -> Result<Option<OffsetDateTime>, StoreFailure> {
+        self.connection()
+            .query_row(
+                "SELECT imported_at FROM imports WHERE owner_id = ?1 AND account_id = ?2
+                 ORDER BY imported_at DESC LIMIT 1",
+                [owner.as_str(), account_id],
+                |row| stored_instant(row, 0),
+            )
+            .optional()
             .map_err(failure)
     }
 

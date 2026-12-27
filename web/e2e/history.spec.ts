@@ -19,6 +19,7 @@ import {
 } from './movements';
 import { bankExport, inMemory } from './statement.mjs';
 import { expect } from './test';
+import { pressTab } from './keyboard';
 
 const { history: copy, transactions } = messages;
 const ACCOUNT = 'Conta à ordem CGD';
@@ -161,7 +162,7 @@ test('SP-016: the deletion with the keyboard only; an import that added nothing;
   await page.keyboard.press('Enter');
   await expect(notice(page)).toContainText('Importação eliminada. Não tinha movimentos.');
   await expect(step(page, copy.heading)).toBeFocused();
-  await page.keyboard.press('Tab');
+  await pressTab(page);
   await expect(deletionOf(page, 'marco.csv')).toBeFocused();
 
   await deletionOf(other, 'outra-vez.csv').click();

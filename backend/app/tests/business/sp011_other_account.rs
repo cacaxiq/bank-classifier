@@ -49,8 +49,11 @@ async fn sp011_a_checking_file_in_the_card_account_is_stopped_until_confirmed() 
     import(&mut app, &checking, &file).await;
 
     let shown = preview(&mut app, &card, &file).await;
+    let import = &body(&app.running.get(IMPORT).await)["items"][0];
     let found = json!({ "account_id": checking, "account_name": "Conta à ordem",
-                        "row_count": 6, "file_row_count": 6 });
+                        "row_count": 6, "file_row_count": 6, "confirmation_required": true,
+                        "import_id": import["id"], "import_file_name": "extrato março.csv",
+                        "imported_at": import["imported_at"], "import_row_count": 6, "import_count": 1 });
     assert_eq!(shown[FOUND], found);
     let chosen = mapping_shown(&shown).clone();
     let form = || app.form(file.clone(), Some(&chosen));
@@ -165,10 +168,14 @@ async fn sp011_half_of_the_rows_in_another_account_is_not_enough() {
         ("18-03-2026", "LOJA A", -1_000),
     ]);
     let half = written(Statement::checking(), &rows);
-    assert!(preview(&mut app, &second, &half).await.get(FOUND).is_none());
+    // Told since SP-019, and still not stopped.
+    let shown = preview(&mut app, &second, &half).await;
+    assert_eq!(shown[FOUND]["row_count"], 3);
+    assert_eq!(shown[FOUND]["confirmation_required"], false);
     rows.push(MARCH[4]);
     let more = written(Statement::checking(), &rows);
     let shown = preview(&mut app, &second, &more).await;
     assert_eq!(shown[FOUND]["row_count"], 4);
     assert_eq!(shown[FOUND]["file_row_count"], 7);
+    assert_eq!(shown[FOUND]["confirmation_required"], true);
 }
