@@ -1,7 +1,7 @@
 ---
 id: S-006
 title: Group transactions by merchant or description
-status: pending          # pending | in progress | accepted
+status: accepted
 priority: 6
 mvp: true
 change:

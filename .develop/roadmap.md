@@ -41,6 +41,8 @@ Left out on purpose while building, each with its reason in [[plan]] or in the A
 - Updates of the libraries and of the machines of GitHub: with the team stopped nobody follows them. The program does not go on the network, which lowers the risk; the files it reads are the way in.
 - A pass with a real screen reader and a person who uses one.
 
+**Left by the last gate (all low):** a test that sees a wrong bar in "Relatório"; tests that prove the whole of S-001/AC-1, S-001/AC-10, S-003/AC-6 and S-005/AC-7 under their own name; a watch on connections that sees one shorter than a second, on Windows and Mac; after a rule that is right, a message that does not advise to change the older one; the program saying which account has no movements in a month when two banks end on different days.
+
 ## Later — only if the product proves its value
 
 - Import of PDF statements.

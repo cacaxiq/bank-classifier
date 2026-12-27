@@ -1,7 +1,7 @@
 ---
 id: S-005
 title: Checking account and credit card without double counting
-status: pending          # pending | in progress | accepted
+status: accepted
 priority: 5
 mvp: true
 change:

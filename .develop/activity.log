@@ -364,3 +364,12 @@
 2026-12-27T21:24:38Z|team|user|SP-022|The last cycle is committed; the final version is being built and tested
 2026-12-27T21:46:14Z|deploy|user|SP-009|Published: groups by place, Excel and other files
 2026-12-27T21:55:36Z|deploy|team|SP-022|Final version: Windows green; on the Apple Mac three tests corrected, the product unchanged
+2026-12-27T23:12:16Z|team|qa|SP-022|The last gate begins: eight lines, on the file that is delivered
+2026-12-27T23:20:09Z|qa|infra|SP-022|Finding 88 (medium): The guide does not say how to correct a category that the program itself gave wrong, and nine smaller places
+2026-12-27T23:20:10Z|qa|team|SP-022|Somebody with only the guide did everything; figures equal to the cent; ten places to improve
+2026-12-27T23:29:52Z|infra|team|SP-022|The guide corrected in ten places; a second reader begins
+2026-12-27T23:36:06Z|qa|team|SP-022|Second reader did everything; two places still misled
+2026-12-27T23:38:32Z|deploy|user|SP-017|Version 2026-12-27-b1eeca8 green on Windows and both Macs, every limit met
+2026-12-27T23:38:44Z|team|||Finding 88 resolved
+2026-12-27T23:40:16Z|qa|team|SP-022|Second reader, again: nothing stopped them, one shop put right
+2026-12-27T23:50:26Z|qa|team|SP-022|The last gate: approved on its eight lines

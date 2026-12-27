@@ -1,7 +1,7 @@
 ---
 id: S-004
 title: Manage categories and rules
-status: pending          # pending | in progress | accepted
+status: accepted
 priority: 4
 mvp: true
 change:

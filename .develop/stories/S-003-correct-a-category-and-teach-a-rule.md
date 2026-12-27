@@ -1,7 +1,7 @@
 ---
 id: S-003
 title: Correct a category and teach a rule
-status: pending          # pending | in progress | accepted
+status: accepted
 priority: 3
 mvp: true
 change:

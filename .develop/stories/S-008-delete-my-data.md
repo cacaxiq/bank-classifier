@@ -1,7 +1,7 @@
 ---
 id: S-008
 title: Delete an import or all my data
-status: pending          # pending | in progress | accepted
+status: accepted
 priority: 8
 mvp: true
 change:

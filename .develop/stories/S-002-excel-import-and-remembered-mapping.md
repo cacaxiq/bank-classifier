@@ -1,7 +1,7 @@
 ---
 id: S-002
 title: Import Excel files, remember the mapping and skip duplicates
-status: pending          # pending | in progress | accepted
+status: accepted
 priority: 2
 mvp: true
 change:

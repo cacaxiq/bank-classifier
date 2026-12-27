@@ -1,7 +1,7 @@
 ---
 id: S-007
 title: Monthly report and evolution over time
-status: pending          # pending | in progress | accepted
+status: accepted
 priority: 7
 mvp: true
 change:

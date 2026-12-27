@@ -33,7 +33,7 @@ For other banks you tell the application which line has the column names and whi
 
 ## Your data
 
-- **Nothing real is in this repository.** The exports used to learn the format stay outside it. No account number, name, description, amount or balance from them was copied here; every test file is synthetic.
+- **Nothing real is in this repository.** The exports used to learn the format stay outside it. No account number, name, amount or balance from them was copied here, nor anything that says who, where or how much; the only texts in common are the bank's own wording. Every test file is synthetic.
 - Never attach a real statement to an issue or a pull request. Describe the format instead, or change every name and value first.
 - Statement files and samples are kept out by `.gitignore` and by the secret scan that runs before each delivery.
 

@@ -1,7 +1,7 @@
 ---
 id: S-001
 title: Import a CSV statement and see totals by category
-status: pending          # pending | in progress | accepted
+status: accepted
 priority: 1
 mvp: true
 change:                  # the change record that introduced it, e.g. C-001

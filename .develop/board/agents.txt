@@ -3,9 +3,9 @@ dev-ux|idle|
 architect|idle|
 reviewer|idle|
 security|idle|
-qa|idle|
 dev-backend|idle|
 dev-database|idle|
 dev-frontend|idle|
-infra|idle|
-deploy|done|
+deploy|idle|
+infra|done|
+qa|done|

@@ -85,3 +85,4 @@
 85|closed|reviewer|dev-backend|high|SP-009|A group can propose the city or the payment method instead of the shop
 86|closed|reviewer|dev-backend|high|SP-005|A comma CSV with unquoted decimals loses the cents in silence
 87|closed|qa|dev-backend|medium|SP-009|A group with a name of three letters proposes it alone: BAR takes BARBEARIA
+88|closed|qa|infra|medium|SP-022|The guide does not say how to correct a category that the program itself gave wrong, and nine smaller places

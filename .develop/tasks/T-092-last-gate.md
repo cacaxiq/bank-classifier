@@ -4,7 +4,7 @@ title: The last gate
 spec: SP-022
 story:
 owner: qa
-status: pending         # pending | in-progress | in-review | in-qa | done | blocked
+status: done
 depends_on: [T-085, T-088, T-090, T-091]
 date: 2026-12-27
 ---
