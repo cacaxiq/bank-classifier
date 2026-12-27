@@ -18,3 +18,6 @@ Append-only. One line per accepted change, newest last. Never rewrite a line; a 
 | 2026-12-27 | C-015 | feature | — | Corrections after the card | e05724b | local |
 | 2026-12-27 | C-016 | feature | S-007 | Monthly report | e05724b | local |
 | 2026-12-27 | C-017 | feature | S-007 | Evolution over time | e05724b | local |
+| 2026-12-27 | C-018 | feature | — | Months that look complete and are not | 3cab093 | local |
+| 2026-12-27 | C-019 | feature | S-004 | Manage categories | 3cab093 | local |
+| 2026-12-27 | C-020 | feature | S-008 | Delete an account or all data | 3cab093 | local |

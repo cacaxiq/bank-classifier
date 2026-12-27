@@ -1,6 +1,5 @@
 po|done|
 dev-ux|idle|
-deploy|idle|
 reviewer|idle|
 security|idle|
 qa|idle|
@@ -9,3 +8,4 @@ dev-backend|working|T-086 contract, groups
 dev-database|working|T-015, T-051 Excel and formats
 dev-frontend|working|T-089, T-017 screens
 infra|working|T-091 criteria check
+deploy|done|

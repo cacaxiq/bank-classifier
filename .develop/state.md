@@ -2,7 +2,7 @@
 
 - **Current phase:** implementation
 - **Cycle:** 10, the last
-- **Spec:** SP-021, SP-009, SP-005 and SP-022 (the last gate). After it the team stops: what is not built is in `roadmap.md`, "Next". The owner uses version 2026-12-27-120b005; the build of 61cabb1 (cycle 09) is being tested on GitHub
+- **Spec:** SP-021, SP-009, SP-005 and SP-022 (the last gate). After it the team stops: what is not built is in `roadmap.md`, "Next". The owner uses version 2026-12-27-120b005; the build of 3cab093 (cycle 09) is being tested on GitHub
 - **Foundation closed:** yes
 - **Updated at:** 2026-12-26
 

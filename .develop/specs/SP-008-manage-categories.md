@@ -2,7 +2,7 @@
 id: SP-008
 title: Manage categories
 type: feature
-status: in progress
+status: accepted
 order: 17
 wave: 12
 depends_on: [SP-006, SP-010, SP-019]

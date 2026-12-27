@@ -2,7 +2,7 @@
 id: SP-014
 title: Delete an account or all data
 type: feature
-status: in progress
+status: accepted
 order: 18
 wave: 13
 depends_on: [SP-008, SP-011, SP-016]

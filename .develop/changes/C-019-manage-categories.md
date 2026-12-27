@@ -2,16 +2,16 @@
 id: C-019
 type: feature
 title: Manage categories
-status: in-progress
+status: accepted
 requested: 2026-12-27
-closed:
+closed: 2026-12-27
 spec: SP-008
 story: S-004
 cycles: [09]
-commits: []
+commits: [3cab093]
 branch:                  # empty when committed straight to the base branch
 pull_request:            # its address, once open
-published:               # environment and version, once live
+published: local @ 3cab093
 ---
 
 # C-019 Manage categories
@@ -26,25 +26,25 @@ Part of the approved plan.
 <!-- what is included; what was explicitly left out -->
 
 ## What was done
-<!-- filled in when closing: the behavior delivered, in plain language -->
+A person creates, renames, joins and deletes categories, seeing first what moves and where. Joining two keeps the rules of both. After every change the reports still equal their movements.
 
 ## Trace
-- Spec: [[SP-000-title]]
-- Story: [[S-000-title]]
-- Tasks: [[T-000-title]]
-- Decisions: [[0000-title]]
-- Reports: cycles/NN/verify.md, review.md, security.md, qa.md, deploy.md
+- Spec: [[SP-008-manage-categories]]
+- Tasks: T-022, T-023, T-078, T-079
+- Reports: cycles/09/verify.md, review.md, security.md, qa.md, deploy.md
 
 ## Verification
 | Check | Result |
 |---|---|
-| verify | |
-| review | |
-| security | |
-| QA in the running product | |
-| published and smoke-tested | |
+| verify | passed: 577 Rust and 677 web unit tests, 109 end-to-end in Chromium, 179 scan tests |
+| review | approved |
+| security | approved |
+| QA in the running product | approved |
+| published and smoke-tested | yes, local |
 
 ## Not verified
+
+A real phone, a screen reader, a power cut. Firefox, WebKit, Windows and macOS run on GitHub (SP-017).
 
 ## Skipped or deviated
 

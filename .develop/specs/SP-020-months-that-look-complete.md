@@ -2,7 +2,7 @@
 id: SP-020
 title: Months that look complete and are not
 type: fix
-status: in progress
+status: accepted
 order: 16
 wave: 12
 depends_on: [SP-012, SP-013, SP-019]
