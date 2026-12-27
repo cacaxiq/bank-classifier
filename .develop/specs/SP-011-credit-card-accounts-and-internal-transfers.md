@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 1
 estimate: M
 change: C-014
-version: 7
+version: 8
 external:
 date: 2026-12-26
 ---
@@ -113,3 +113,8 @@ No contract task: every operation and field exists. T-029 works in "Contas" and 
 - **Version 6 — 2026-12-27.** What changed: only the place in the sequence (order 10, wave 8). It comes after SP-016 on purpose, so that a card file read the wrong way can be deleted; it does not depend on it. Content is the same.
 
 - **Version 7 — 2026-12-27.** What changed: order 12, in the same cycle as SP-007, whose tasks come first. The tasks of both pass one gate: if SP-007 is sent back, so is this one. Added: the categories of the summary lead to their movements (Behavior 5, TC-5; QA, second look of cycle 06), here because T-029 changes that panel; the journey end to end (T-072 new). No story criterion changed. Tasks updated: T-028, T-029, T-057. Change record: to be opened by the orchestrator. The spec had not started.
+
+- **Version 8 — 2026-12-27.** After the checks of cycle 07; where this differs from the behavior above, this wins:
+  - The sign of a card file is proposed only with 5 or more amounts and at least 3 in 4 on one side. Otherwise neither side is chosen and the import waits for the person's choice (`sign_undecided`, `422 sign_required`). A proposed sign that differs from the remembered one is said.
+  - When most rows of a file already exist in another account, the preview says which and how many, and the import waits for a confirmation (`409 found_in_other_account`, `other_account_confirmed`). A checking file that is in no account yet is not noticed this way.
+  - The sentence about older card bills appears only when there are any, with their number and sum (`older_card_payments`), and only with one card account. Decided by the team under the owner's autonomy grant.

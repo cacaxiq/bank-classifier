@@ -13,6 +13,7 @@ use serde_json::{json, Value};
 use tempfile::TempDir;
 
 use crate::process::{command, data_folder, logged, RunningProcess};
+use crate::sp003_import::mapping_shown;
 use crate::sp003_upload::ROUTES;
 
 const PREVIEW: &str = ROUTES[0];
@@ -56,7 +57,8 @@ impl Private {
         let (status, preview) = self.send(PREVIEW, file, "");
         assert_eq!(status, 200);
         let answer: Value = serde_json::from_str(&preview).unwrap();
-        let (status, result) = self.send(IMPORT, file, &answer["proposed_mapping"].to_string());
+        let mapping = mapping_shown(&answer).to_string();
+        let (status, result) = self.send(IMPORT, file, &mapping);
         assert_eq!(status, 201);
         [preview, result]
     }
@@ -203,6 +205,9 @@ fn sp003_tc2_the_log_has_only_identifiers_counts_and_codes() {
     assert_eq!(app.send(PREVIEW, b"\0MARCADOR", "").0, 422);
     assert_eq!(app.send(IMPORT, &valid, "{\"MARCADOR\":1}").0, 422);
     assert_eq!(app.send(IMPORT, &valid, "MARCADOR").0, 422);
+    // The remembered mapping holds names of columns; the log never does.
+    let other_layout = "MARCADOR SETE;Texto;Quantia\n05-03-2026;LOJA;-1,00\n";
+    assert_eq!(app.send(IMPORT, other_layout.as_bytes(), "").0, 409);
     let unknown = [("account_id", &b"MARCADOR"[..]), ("file", &valid[..])];
     assert_eq!(app.process.post_statement(IMPORT, &unknown).0, 404);
 
@@ -255,6 +260,7 @@ fn sp003_tc2_the_log_has_only_identifiers_counts_and_codes() {
             refused("file_not_text"),
             refused("mapping_invalid"),
             refused("mapping_invalid"),
+            refused("layout_changed"),
             json!({ "event": "import_refused", "cause": "not_found" }),
         ]
     );

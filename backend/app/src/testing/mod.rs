@@ -6,9 +6,10 @@
 
 pub mod statements;
 
+use std::io;
 use std::net::{Ipv4Addr, TcpListener};
 use std::path::{Path, PathBuf};
-use std::process::ExitCode;
+use std::process::{Command, ExitCode};
 
 use axum::Router;
 use bank_classifier_core::importing::StatementReader;
@@ -18,7 +19,7 @@ use crate::platform::settings::{
     default_data_dir, Platform, Settings, StatementLimits, DATA_DIR_VARIABLE,
 };
 use crate::platform::store::Store;
-use crate::platform::Prepared;
+use crate::platform::{Prepared, Window};
 
 /// The application on a temporary folder. It holds the folder like a running
 /// instance does; dropping it releases the lock and removes the session files.
@@ -68,7 +69,7 @@ fn start(
         data_dir: temporary_folder.to_path_buf(),
         statement_limits,
     };
-    let prepared = crate::platform::prepare(&settings, extra)
+    let prepared = crate::platform::prepare(&settings, false, extra)
         .unwrap_or_else(|refusal| panic!("the test application did not start: {refusal:?}"));
     TestApp {
         router: prepared.router.clone(),
@@ -82,9 +83,20 @@ fn start(
 /// Runs the whole process, signals and exit code included, with routes that
 /// exist only in the test. For a child process: it reads the environment.
 pub fn run_process_with(extra: impl FnOnce(&Store) -> Router) -> ExitCode {
+    assert_temporary_data_folder();
+    crate::platform::run_with(Window::of_this_system(), extra)
+}
+
+fn assert_temporary_data_folder() {
     let folder = std::env::var_os(DATA_DIR_VARIABLE).expect("a test sets the data folder");
     assert_temporary(Path::new(&folder));
-    crate::platform::run_with(extra)
+}
+
+/// The same, as if the process ran on `platform`. `run` gets the command that
+/// opens a page, instead of the system.
+pub fn run_process_on(platform: Platform, run: fn(Command) -> io::Result<()>) -> ExitCode {
+    assert_temporary_data_folder();
+    crate::platform::run_with(Window { platform, run }, |_| Router::new())
 }
 
 /// Panics unless `folder` is inside the system's temporary folder and is not

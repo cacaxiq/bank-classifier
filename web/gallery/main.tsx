@@ -6,18 +6,32 @@ import '../src/styles.css';
 import { Components } from './Components';
 import './gallery.css';
 import {
+  ImportCardRememberedSample,
+  ImportCardSample,
+  ImportCardWrongSample,
   ImportColumnsSample,
+  ImportFailedElsewhereSample,
   ImportFileSample,
+  ImportLayoutChangedSample,
+  ImportLikeCheckingSample,
   ImportMoneyInSample,
   ImportNothingNewSample,
+  ImportOtherAccountRememberedSample,
+  ImportOtherAccountSample,
+  ImportOtherDateSample,
+  ImportRememberedSample,
   ImportResultSample,
+  ImportSignSample,
   ImportUnknownSample,
 } from './import-samples';
-import { AccountsSample, FirstRunSample } from './samples';
+import { ACCOUNTS, AccountsSample, FirstRunSample } from './samples';
 import {
   AllCategorizedSample,
+  CardAccountSample,
+  CardSample,
   CorrectedSample,
   EarlierRuleSample,
+  EmptyAccountSample,
   FailedPageSample,
   FilteredSample,
   HeldBackSample,
@@ -40,14 +54,42 @@ import { undoViews } from './undo-samples';
 const views = {
   components: { path: '/', view: <Components /> },
   'first-run': { path: '/', view: <FirstRunSample /> },
-  accounts: { path: '/', view: <AccountsSample /> },
+  accounts: { path: '/contas', view: <AccountsSample accounts={ACCOUNTS} /> },
+  'accounts-start': {
+    path: '/contas',
+    view: <AccountsSample accounts={ACCOUNTS.map((one) => ({ ...one, transaction_count: 0 })).slice(0, 2)} />,
+  },
+  'accounts-refused': { path: '/contas', view: <AccountsSample accounts={ACCOUNTS} mode="failing" /> },
+  'accounts-loading': { path: '/contas', view: <AccountsSample accounts={ACCOUNTS} mode="loading" /> },
+  'accounts-failed': { path: '/contas', view: <AccountsSample accounts={ACCOUNTS} mode="failed" /> },
   'import-file': { path: '/importar', view: <ImportFileSample /> },
   'import-columns': { path: '/importar', view: <ImportColumnsSample /> },
   'import-unknown': { path: '/importar', view: <ImportUnknownSample /> },
   'import-money-in': { path: '/importar', view: <ImportMoneyInSample /> },
+  'import-remembered': { path: '/importar', view: <ImportRememberedSample /> },
+  'import-layout-changed': { path: '/importar', view: <ImportLayoutChangedSample /> },
+  'import-other-date': { path: '/importar', view: <ImportOtherDateSample /> },
+  'import-other-account': { path: '/importar', view: <ImportOtherAccountSample /> },
+  'import-other-account-remembered': { path: '/importar', view: <ImportOtherAccountRememberedSample /> },
+  'import-sign': { path: '/importar', view: <ImportSignSample /> },
+  'import-like-checking': { path: '/importar', view: <ImportLikeCheckingSample /> },
+  'import-card': { path: '/importar', view: <ImportCardSample /> },
+  'import-card-wrong-sign': { path: '/importar', view: <ImportCardWrongSample /> },
+  'import-card-remembered': { path: '/importar', view: <ImportCardRememberedSample /> },
+  'import-failed-elsewhere': {
+    path: '/contas',
+    view: (
+      <ImportFailedElsewhereSample>
+        <AccountsSample accounts={ACCOUNTS} />
+      </ImportFailedElsewhereSample>
+    ),
+  },
   'import-nothing-new': { path: '/importar', view: <ImportNothingNewSample /> },
   'import-result': { path: '/importar', view: <ImportResultSample /> },
   transactions: { path: '/movimentos', view: <MonthSample /> },
+  'transactions-card': { path: '/movimentos', view: <CardSample /> },
+  'transactions-card-account': { path: '/movimentos', view: <CardAccountSample /> },
+  'transactions-empty-account': { path: '/movimentos', view: <EmptyAccountSample /> },
   'transactions-year': { path: '/movimentos', view: <YearSample /> },
   'transactions-uncategorized': { path: '/movimentos', view: <UncategorizedSample /> },
   'transactions-empty': { path: '/movimentos', view: <NoTransactionsSample /> },

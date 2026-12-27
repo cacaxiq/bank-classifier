@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
-import { listAccounts, onImportStored, type Account } from '../api/client';
-import { Failure } from '../components/Failure';
-import { Page } from '../components/Page';
-import { useFocusMain } from '../components/Shell';
+import { listAccounts, onImportStored, type Account } from '../../api/client';
+import { Failure } from '../../components/Failure';
+import { Page } from '../../components/Page';
+import { useFocusMain } from '../../components/Shell';
+
+/** The order of the application: by name. */
+const byName = (one: Account, other: Account) => one.name.localeCompare(other.name, 'pt');
 
 /** The person's accounts, for a screen that starts from them. */
 export function useAccounts() {
@@ -45,7 +48,14 @@ export function useAccounts() {
     setAccounts('loading');
   }, [focusMain]);
 
-  return [accounts, reload] as const;
+  /** One just created: it is there at once, without reading the others again. */
+  const add = useCallback(
+    (created: Account) =>
+      setAccounts((last) => (typeof last === 'string' ? 'loading' : [...last, created].sort(byName))),
+    [],
+  );
+
+  return [accounts, reload, add] as const;
 }
 
 /** In place of a screen whose accounts could not be read. */

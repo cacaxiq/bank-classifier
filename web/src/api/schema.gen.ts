@@ -66,7 +66,7 @@ export interface paths {
         /** The files imported, the newest first, one that added nothing included */
         get: operations["listImports"];
         put?: never;
-        /** Imports the file with the mapping sent */
+        /** Imports the file with the mapping sent, or with the remembered one when none is sent */
         post: operations["importStatementFile"];
         delete?: never;
         options?: never;
@@ -313,8 +313,12 @@ export interface components {
              * @description Line number of the header in the file; the lines above it are ignored.
              */
             header_row: number;
-            /** @description Positive amounts in the file are money out. Only `false` is accepted. */
-            positive_is_spending: boolean;
+            /**
+             * @description Positive amounts in the file are money out: every amount changes sign
+             *     when it is read. Absent when nobody has decided it: to import it is
+             *     required, and without it the answer is `sign_required`.
+             */
+            positive_is_spending?: boolean;
         };
         /** @description The transaction as it is now, and the rule to offer. */
         Correction: {
@@ -341,6 +345,20 @@ export interface components {
         Direction: "in" | "out";
         /** @enum {string} */
         FileKind: "csv";
+        FoundInOtherAccount: {
+            account_id: string;
+            account_name: string;
+            /**
+             * Format: int32
+             * @description All the rows of the file that can be read.
+             */
+            file_row_count: number;
+            /**
+             * Format: int32
+             * @description Rows of the file that are in that account and not in this one.
+             */
+            row_count: number;
+        };
         Health: {
             status: components["schemas"]["HealthStatus"];
         };
@@ -388,6 +406,11 @@ export interface components {
             columns: string[];
             file_kind: components["schemas"]["FileKind"];
             /**
+             * @description Most rows of the file are in another account and not in this one, so
+             *     the import needs `other_account_confirmed`.
+             */
+            found_in_other_account?: components["schemas"]["FoundInOtherAccount"];
+            /**
              * Format: int32
              * @description Line number of the header in the file.
              */
@@ -398,28 +421,56 @@ export interface components {
              */
             ignored_line_count: number;
             /**
-             * @description How the rows of `sample_rows` will be read. Present when a mapping
-             *     applies: the one sent, otherwise the proposed one.
+             * @description How the rows of `sample_rows` will be read, one for one. Present when a
+             *     mapping applies: the one sent, otherwise the remembered one that fits
+             *     the file, otherwise the proposed one.
              */
             interpreted_rows?: components["schemas"]["InterpretedRow"][];
             /** @description A remembered mapping exists and a mapped column is missing. */
             layout_changed: boolean;
             /**
+             * @description Why the mapping that applies will not be remembered with the import;
+             *     one remembered before is then forgotten. Absent when it will be.
+             */
+            mapping_not_remembered?: components["schemas"]["MappingNotRemembered"];
+            /**
              * @description More than half of the amounts of the whole file that are not zero are
-             *     money in, so the import needs `money_in_confirmed`. Present with
-             *     `interpreted_rows`.
+             *     money in, as the mapping that applies reads them, so the import needs
+             *     `money_in_confirmed`. Present with `interpreted_rows`.
              */
             mostly_money_in?: boolean;
-            /** @description Present when the names of the three columns are recognised. */
+            /**
+             * @description Present when the names of the three columns are recognised and no
+             *     remembered mapping fits the file; or, when a mapping without
+             *     `positive_is_spending` is sent, that one completed. For a credit card
+             *     the sign comes from the amounts of the whole file, and is absent when
+             *     they do not tell: see `sign_undecided`.
+             */
             proposed_mapping?: components["schemas"]["ColumnMapping"];
             /**
-             * @description The first 10 rows as text. A row has at least one cell per column, and
-             *     more when the file has.
+             * @description Present when the account has one, also when another is sent. Its
+             *     `header_row` is the line with its columns in this file; when the layout
+             *     changed, the line in the last file it was sent with.
+             */
+            remembered_mapping?: components["schemas"]["ColumnMapping"];
+            /**
+             * @description The first 10 rows as text. When the columns are known and they have no
+             *     money out, or no money in, the first row of the file that has it comes
+             *     after them: 12 rows at most, in the order of the file. A row has at least
+             *     one cell per column, and more when the file has.
              */
             sample_rows: string[][];
+            /**
+             * @description The file does not show whether its positive amounts are spending: few
+             *     rows, or no clear majority. Nothing is read until a mapping with
+             *     `positive_is_spending` is sent.
+             */
+            sign_undecided: boolean;
         };
         ImportResult: {
             import: components["schemas"]["Import"];
+            /** @description Why it was not remembered. Absent when it was. */
+            mapping_not_remembered?: components["schemas"]["MappingNotRemembered"];
             mapping_used: components["schemas"]["ColumnMapping"];
             /** @description Told once and never stored. */
             rejected_rows: components["schemas"]["RejectedRow"][];
@@ -439,6 +490,13 @@ export interface components {
              */
             row_number: number;
         };
+        /**
+         * @description A mapped column that cannot be recognised in another file: it has no name in
+         *     the header, or shares it with another column, or its name has digits or is
+         *     too long, like data and not like a name.
+         * @enum {string}
+         */
+        MappingNotRemembered: "column_without_name" | "column_name_repeated" | "column_name_like_data";
         /** @description A calendar month, `YYYY-MM`. */
         Month: string;
         MovementTotals: {
@@ -450,6 +508,31 @@ export interface components {
              */
             out_cents: number;
             /** Format: int32 */
+            transaction_count: number;
+        };
+        /**
+         * @description Payments of the card, made from checking accounts, that are older than the
+         *     first movement of the card and have no other side on it: the purchases they
+         *     paid were never imported.
+         */
+        OlderCardPayments: {
+            card_account_id: string;
+            card_account_name: string;
+            /**
+             * Format: date
+             * @description Of the first movement of the card, whatever the period asked.
+             */
+            card_first_movement_date: string;
+            /**
+             * Format: int64
+             * @description As a positive amount.
+             */
+            total_cents: number;
+            /**
+             * Format: int32
+             * @description Of the period and the account asked; of the card, when that is the
+             *     account.
+             */
             transaction_count: number;
         };
         /**
@@ -468,7 +551,7 @@ export interface components {
          * @description The stable codes the interface translates. Later specs add theirs.
          * @enum {string}
          */
-        ProblemCode: "session_required" | "request_refused" | "not_found" | "validation_failed" | "name_taken" | "file_too_large" | "file_not_readable" | "file_type_not_accepted" | "mapping_required" | "mapping_invalid" | "no_readable_rows" | "money_in_unconfirmed" | "rule_text_too_short" | "unexpected_error";
+        ProblemCode: "session_required" | "request_refused" | "not_found" | "validation_failed" | "name_taken" | "file_too_large" | "file_not_readable" | "file_type_not_accepted" | "layout_changed" | "mapping_required" | "mapping_invalid" | "no_readable_rows" | "money_in_unconfirmed" | "sign_required" | "found_in_other_account" | "rule_text_too_short" | "unexpected_error";
         /**
          * @description Why a row is not imported.
          * @enum {string}
@@ -626,13 +709,23 @@ export interface components {
              * @description CSV, at most 10 MB.
              */
             file: string;
-            /** @description JSON text of a ColumnMapping. Required to import. */
+            /**
+             * @description JSON text of a ColumnMapping. Without it the remembered mapping of the
+             *     account is used. To import, one of the two is required, and the one
+             *     sent becomes the remembered one.
+             */
             mapping?: string;
             /**
              * @description To import only: the person confirmed a file that is mostly money in.
              *     Without it such a file is refused with `money_in_unconfirmed`.
              */
             money_in_confirmed?: boolean;
+            /**
+             * @description To import only: the person confirmed the account of a file whose rows
+             *     are mostly in another one. Without it such a file is refused with
+             *     `found_in_other_account`.
+             */
+            other_account_confirmed?: boolean;
         };
         /**
          * @description Internal transfers are in no total. What is uncategorized is in the totals,
@@ -670,6 +763,8 @@ export interface components {
              *     when there is none.
              */
             last_movement_date?: string;
+            /** @description Only when there are any, and there is exactly one credit card account. */
+            older_card_payments?: components["schemas"]["OlderCardPayments"];
             /** Format: int64 */
             other_spending_cents: number;
             /** @description Only categories with transactions, the largest total first. */

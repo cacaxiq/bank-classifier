@@ -25,6 +25,7 @@ const PREVIEW: ImportPreview = {
   sample_rows: [['05-03-2026', 'LOJA INVENTADA', '1.00']],
   ignored_line_count: 0,
   layout_changed: false,
+  sign_undecided: false,
   mostly_money_in: true,
   proposed_mapping: {
     header_row: 1,
@@ -67,7 +68,7 @@ test('SP-004/TC-4: what is sent as confirmed is what she confirmed, not what the
   await userEvent.click(screen.getByRole('button', { name: copy.submit }));
   expect(sent).toEqual([null]);
   expect(imported).not.toHaveBeenCalled();
-  await userEvent.click(screen.getByRole('checkbox', { name: copy.moneyIn.confirm }));
+  await userEvent.click(screen.getByRole('checkbox', { name: messages.import.moneyIn.confirm }));
   await userEvent.click(screen.getByRole('button', { name: copy.submit }));
   expect(sent).toEqual([null, 'true']);
   expect(imported).toHaveBeenCalledTimes(1);

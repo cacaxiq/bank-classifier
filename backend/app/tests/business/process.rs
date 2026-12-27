@@ -1,6 +1,8 @@
 //! Runs the real process on a temporary folder and captures what it writes.
 //! For what cannot be seen from inside: exit codes, standard output and
 //! standard error, the files left after a stop.
+// Most of the tests that use it exist only on systems with Unix signals.
+#![cfg_attr(not(unix), allow(dead_code, unused_mut))]
 
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpStream};
@@ -11,6 +13,8 @@ use std::time::{Duration, Instant};
 use bank_classifier::testing::assert_temporary;
 use serde_json::{json, Value};
 use tempfile::TempDir;
+
+use crate::sp003_import::mapping_shown;
 
 /// A new temporary folder for the owner only, like the one the product makes.
 pub fn data_folder() -> TempDir {
@@ -45,6 +49,21 @@ pub fn command_after(preparation: &str, data_dir: &Path) -> Command {
     command
 }
 
+/// The executable that the system ends (`SIGXFSZ`) when it writes in a file
+/// after `bytes`: a kill in the middle of a commit, at the same place each
+/// time. Under coverage the profile would not fit, so none is written.
+#[cfg(unix)]
+pub fn command_killed_after(bytes: u64, data_dir: &Path) -> Command {
+    let blocks = bytes / 512;
+    let mut command = command_after(&format!("ulimit -c 0; ulimit -f {blocks}"), data_dir);
+    command.env("LLVM_PROFILE_FILE", "/dev/null");
+    command
+}
+
+/// The signal that ends it.
+#[cfg(unix)]
+pub const FILE_TOO_LARGE: i32 = 25;
+
 /// The executable with a terminal as its output, made by the `script` command
 /// of the system, which must be installed. Lines end as in a terminal, `\r\n`.
 #[cfg(target_os = "linux")]
@@ -54,6 +73,27 @@ pub fn command_in_terminal(data_dir: &Path) -> Command {
         .args(["-qec", "exec \"$PRODUCT\"", "/dev/null"])
         .env("SHELL", "/bin/sh")
         .env("PRODUCT", env!("CARGO_BIN_EXE_bank-classifier"));
+    command
+}
+
+/// `child_command` with a terminal as its output. For what depends on the
+/// system the product is opened on, and so that no test opens a browser: the
+/// child says which system that is and what opening a page does. The arguments
+/// of `script` are not the same on macOS.
+#[cfg(unix)]
+pub fn child_in_terminal(name: &str, data_dir: &Path) -> Command {
+    const RUN: &str = "exec \"$PRODUCT\" \"$CHILD_TEST\" --exact --nocapture";
+    let mut command = isolated(Command::new("script"), data_dir);
+    if cfg!(target_os = "macos") {
+        command.args(["-q", "/dev/null", "sh", "-c", RUN]);
+    } else {
+        command.args(["-qec", RUN, "/dev/null"]);
+    }
+    command
+        .env("SHELL", "/bin/sh")
+        .env("PRODUCT", std::env::current_exe().unwrap())
+        .env("CHILD_TEST", name)
+        .env(CHILD, "1");
     command
 }
 
@@ -169,12 +209,11 @@ impl RunningProcess {
         answer.get(9..12).map(str::to_string)
     }
 
+    /// Reading waits for the answer or for the end of the process, without a
+    /// limit: how long a large file takes depends on what else the computer is
+    /// doing, and a client that gives up cancels its own import.
     pub fn connect(&self) -> TcpStream {
-        let stream = TcpStream::connect((Ipv4Addr::LOCALHOST, self.port)).unwrap();
-        stream
-            .set_read_timeout(Some(Duration::from_secs(10)))
-            .unwrap();
-        stream
+        TcpStream::connect((Ipv4Addr::LOCALHOST, self.port)).unwrap()
     }
 
     /// Sends raw bytes, so a test controls exactly what is on the wire.
@@ -193,6 +232,15 @@ impl RunningProcess {
     /// Sends a form with a statement file as the interface does. Returns the
     /// status and the body of the answer.
     pub fn post_statement(&self, route: &str, parts: &[(&str, &[u8])]) -> (u16, String) {
+        self.try_post_statement(route, parts).expect("an answer")
+    }
+
+    /// The same; nothing when the process ended before it answered.
+    pub fn try_post_statement(
+        &self,
+        route: &str,
+        parts: &[(&str, &[u8])],
+    ) -> Option<(u16, String)> {
         const EDGE: &str = "----edge-of-the-form";
         let mut body = Vec::new();
         for (name, content) in parts {
@@ -218,12 +266,12 @@ impl RunningProcess {
              Content-Length: {}\r\nConnection: close\r\n\r\n",
             body.len()
         );
-        stream.write_all(head.as_bytes()).unwrap();
-        stream.write_all(&body).unwrap();
+        stream.write_all(head.as_bytes()).ok()?;
+        stream.write_all(&body).ok()?;
         let mut answer = String::new();
-        stream.read_to_string(&mut answer).unwrap();
-        let (head, body) = answer.split_once("\r\n\r\n").unwrap();
-        (head[9..12].parse().unwrap(), body.to_string())
+        stream.read_to_string(&mut answer).ok()?;
+        let (head, body) = answer.split_once("\r\n\r\n")?;
+        Some((head[9..12].parse().unwrap(), body.to_string()))
     }
 
     /// Sends JSON as the interface does; `Null` is no body. Returns the status
@@ -251,7 +299,7 @@ impl RunningProcess {
         (head[9..12].parse().unwrap(), body)
     }
 
-    /// Previews a file and imports it as proposed. A failure tells only the
+    /// Previews a file and imports it with the mapping shown. A failure tells only the
     /// status.
     pub fn import(&self, account: &str, file: &[u8]) -> Value {
         let parts = [("account_id", account.as_bytes()), ("file", file)];
@@ -260,7 +308,7 @@ impl RunningProcess {
         let read = |text: &str| -> Value {
             serde_json::from_str(text).unwrap_or_else(|_| panic!("the answer is no JSON"))
         };
-        let mapping = read(&preview)["proposed_mapping"].to_string();
+        let mapping = mapping_shown(&read(&preview)).to_string();
         let parts = [parts[0], parts[1], ("mapping", mapping.as_bytes())];
         let (status, result) = self.post_statement("/api/imports", &parts);
         assert!(status == 201, "the import is refused: {status}");
@@ -269,9 +317,6 @@ impl RunningProcess {
 
     fn try_send(&self, head: &str) -> Option<String> {
         let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, self.port)).ok()?;
-        stream
-            .set_read_timeout(Some(Duration::from_secs(10)))
-            .unwrap();
         stream
             .write_all(format!("{head}\r\nConnection: close\r\n\r\n").as_bytes())
             .ok()?;

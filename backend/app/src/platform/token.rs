@@ -19,7 +19,7 @@ impl StartupToken {
         ))
     }
 
-    /// The token itself. Only for the token file, the terminal line and the
+    /// The token itself. Only for the session files, the text of the window and the
     /// test helper — never for a log.
     pub fn expose(&self) -> &str {
         &self.0

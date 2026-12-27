@@ -12,6 +12,11 @@ impl Money {
         self.0
     }
 
+    /// The same amount on the other side.
+    pub const fn inverted(self) -> Self {
+        Money(-self.0)
+    }
+
     /// Negative is money out, otherwise money in — in every account type.
     pub const fn direction(self) -> Direction {
         if self.0 < 0 {
@@ -39,6 +44,13 @@ mod tests {
             assert_eq!(Money::from_cents(cents).cents(), cents);
         }
         assert!(Money::from_cents(-1) < Money::from_cents(0));
+    }
+
+    #[test]
+    fn an_inverted_amount_is_on_the_other_side() {
+        for cents in [-4510, 0, 123_456] {
+            assert_eq!(Money::from_cents(cents).inverted().cents(), -cents);
+        }
     }
 
     #[test]

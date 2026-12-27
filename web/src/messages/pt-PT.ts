@@ -7,6 +7,8 @@ export const ptPT = {
     skip: 'Saltar para o conteúdo',
     menu: 'Menu',
     navigation: 'Navegação principal',
+    importFailed:
+      'Não foi possível importar o ficheiro «{file}». Tente de novo: os movimentos que já existirem não são repetidos.',
   },
   navigation: {
     groups: {
@@ -37,6 +39,7 @@ export const ptPT = {
   money: {
     in: 'Entrada:',
     out: 'Saída:',
+    named: { in: 'Entrada', out: 'Saída' },
   },
   table: {
     loading: '(a carregar…)',
@@ -52,7 +55,7 @@ export const ptPT = {
   },
   errors: {
     unexpected:
-      'Não foi possível concluir a operação. Tente de novo; se o problema continuar, feche a aplicação, inicie-a outra vez e abra o novo endereço.',
+      'Não foi possível concluir a operação. Tente de novo; se o problema continuar, feche a janela do programa e abra-o outra vez com duplo clique: abre-se uma página nova.',
     retry: 'Tentar de novo',
   },
   loading: 'A carregar…',
@@ -73,19 +76,16 @@ export const ptPT = {
   firstRun: {
     title: 'Bem-vindo ao Classificador Bancário',
     lede: 'Para importar um extrato, crie primeiro a conta a que ele pertence.',
-    name: 'Nome da conta',
-    nameHint: 'por exemplo, "Conta à ordem CGD"',
-    type: 'Tipo de conta',
-    submit: 'Criar conta',
-    submitting: 'A criar…',
-    nameMissing: 'Indique um nome para a conta.',
-    nameTooLong: 'O nome da conta pode ter até 80 caracteres.',
-    nameTaken: 'Já existe uma conta com esse nome.',
   },
   transactions: {
     title: 'Movimentos',
     import: 'Importar ficheiro',
     empty: 'Ainda não há movimentos. Importe um ficheiro de extrato.',
+    account: {
+      label: 'Conta',
+      all: 'Todas as contas',
+      unknown: 'Conta desconhecida',
+    },
     summary: {
       heading: 'Resumo',
       balance: 'Receitas menos despesas',
@@ -94,9 +94,18 @@ export const ptPT = {
       income: 'Total de receitas',
       spending: 'Total de despesas',
       internalTransfers: {
-        one: '1 movimento não conta nos totais: é um pagamento do cartão ou dinheiro entre as suas contas. As compras com o cartão ainda não aparecem aqui.',
-        other:
-          '{count} movimentos não contam nos totais: são pagamentos do cartão ou dinheiro entre as suas contas. As compras com o cartão ainda não aparecem aqui.',
+        heading: 'Transferências internas (não contabilizadas)',
+        count: 'Movimentos',
+        in: 'Entradas',
+        out: 'Saídas',
+        why: 'É dinheiro entre as suas contas, ou o pagamento do cartão: não conta como receita nem como despesa.',
+        cardMissing: 'As compras com o cartão só aparecem aqui depois de importar o extrato do cartão.',
+        cardThere: 'As compras do cartão já contam, uma a uma, na conta do cartão. Contar também o pagamento seria contá-las duas vezes.',
+        older: {
+          one: '1 pagamento do cartão, de {total}, é anterior a {date}, o primeiro dia de «{card}». As compras que ele pagou ainda não foram importadas, por isso as despesas dessa altura estão incompletas. Para as completar, importe um extrato mais antigo do cartão.',
+          other:
+            '{count} pagamentos do cartão, no total de {total}, são anteriores a {date}, o primeiro dia de «{card}». As compras que eles pagaram ainda não foram importadas, por isso as despesas dessa altura estão incompletas. Para as completar, importe um extrato mais antigo do cartão.',
+        },
       },
       uncategorized: {
         one: '1 movimento ainda não tem categoria. Já conta nos totais.',
@@ -116,20 +125,26 @@ export const ptPT = {
       description: 'Descrição',
       amount: 'Montante',
       category: 'Categoria',
+      account: 'Conta',
+      notCounted: 'Não contabilizado',
       only: 'Só a categoria «{category}»',
       showAll: 'Mostrar todos os movimentos',
       allCategorized: 'Todos os movimentos têm categoria.',
+      allCategorizedInAccount: 'Todos os movimentos desta conta têm categoria.',
       noneInCategory: 'Não há movimentos nesta categoria.',
+      noneInCategoryAndAccount: 'Não há movimentos desta categoria nesta conta.',
+      noneInAccount: 'Ainda não há movimentos nesta conta.',
     },
     order: {
       label: 'Ordenar por',
       most_repeated: 'Mais repetidos primeiro',
       newest: 'Mais recentes primeiro',
     },
-    startedAgain: {
+    takenBack: {
       reordered:
-        'As suas correções mudaram a ordem da lista, por isso voltámos à primeira página, onde estão os mais repetidos que faltam.',
-      changedHere:
+        'As suas correções mudaram a ordem da lista. Voltámos atrás, aos movimentos que ainda não viu.',
+      changedHere: 'As suas correções mudaram a lista. Voltámos atrás, aos movimentos que ainda não viu.',
+      longList:
         'As suas correções mudaram a lista, por isso voltámos à primeira página, para que não lhe escape nenhum movimento.',
       changedElsewhere:
         'A lista mudou entretanto. Voltámos à primeira página para que não lhe escape nenhum movimento.',
@@ -345,10 +360,16 @@ export const ptPT = {
   },
   accounts: {
     title: 'Contas',
+    lede: 'Uma conta por cada extrato do banco: a conta à ordem e cada cartão de crédito.',
+    create: 'Nova conta',
     import: 'Importar ficheiro',
     name: 'Nome',
     type: 'Tipo',
-    transactions: 'Movimentos',
+    transactions: 'N.º de movimentos',
+    mapping: 'Mapeamento guardado',
+    mappingHint: 'Importa sem escolher as colunas',
+    yes: 'Sim',
+    no: 'Não',
     noTransactions: {
       title: 'Ainda não há movimentos.',
       text: 'Importe o extrato que descarregou do seu banco para ver para onde vai o dinheiro.',
@@ -356,6 +377,27 @@ export const ptPT = {
     types: {
       checking: 'Conta à ordem',
       credit_card: 'Cartão de crédito',
+    },
+    form: {
+      title: 'Nova conta',
+      name: 'Nome da conta',
+      nameHint: {
+        checking: 'por exemplo, "Conta à ordem CGD"',
+        credit_card: 'por exemplo, "Cartão CGD"',
+      },
+      type: 'Tipo de conta',
+      typeHint: 'O extrato do cartão de crédito fica numa conta só dele, separada da conta à ordem.',
+      submit: 'Criar conta',
+      submitting: 'A criar…',
+      nameMissing: 'Indique um nome para a conta.',
+      nameTooLong: 'O nome da conta pode ter até 80 caracteres.',
+      nameTaken: 'Já existe uma conta com esse nome.',
+    },
+    created: 'Conta «{name}» criada.',
+    next: {
+      checking: 'Importe agora o extrato desta conta.',
+      credit_card:
+        'Importe agora o extrato deste cartão. As compras contam como despesas; o pagamento do cartão não conta outra vez.',
     },
   },
   import: {
@@ -377,6 +419,29 @@ export const ptPT = {
       heading: '2. Colunas',
       recognised: 'Reconhecemos as colunas deste ficheiro. Confirme ou altere antes de importar.',
       unknown: 'Indique as colunas do ficheiro.',
+      layoutChanged:
+        'O formato do ficheiro mudou em relação ao último que importou nesta conta. Indique de novo as colunas.',
+      remapping: 'Escolha de novo as colunas. Ao importar, esta escolha substitui a que estava guardada.',
+      otherDate:
+        'Na última importação desta conta, a data veio da coluna «{column}». Com outra coluna, movimentos que já importou podem entrar outra vez.',
+      sign: {
+        label: 'Neste ficheiro, os valores positivos são despesas',
+        proposed:
+          'Neste ficheiro a maioria dos valores é positiva: vão ser lidos como despesas. Confirme na pré-visualização.',
+        question: 'Neste ficheiro, os valores positivos são',
+        why: 'Este ficheiro não mostra se os valores positivos são compras ou dinheiro recebido. Procure em baixo, nas primeiras linhas do ficheiro, uma compra que conheça: se o valor dela não tem sinal menos, escolha «Despesas».',
+        spending: 'Despesas',
+        received: 'Dinheiro recebido',
+        missing: 'Para importar, escolha primeiro o que são os valores positivos.',
+        likeChecking:
+          'Neste ficheiro a maioria dos valores é negativa, como num extrato da conta à ordem. Confirme que é mesmo o extrato de «{account}»; se não for, troque a conta em «1. Ficheiro», em cima.',
+        otherThanBefore: {
+          spending:
+            'Na última importação desta conta, os valores positivos eram dinheiro recebido. Neste ficheiro parecem ser despesas. Confirme na pré-visualização.',
+          received:
+            'Na última importação desta conta, os valores positivos eram despesas. Neste ficheiro parecem ser dinheiro recebido. Confirme na pré-visualização.',
+        },
+      },
       ignored: {
         one: 'A tabela começa na linha {row}. 1 linha fora da tabela (dados da conta e rodapé) foi ignorada e não é guardada.',
         other:
@@ -389,17 +454,54 @@ export const ptPT = {
       raw: 'Primeiras linhas do ficheiro',
       unnamed: 'Sem coluna',
       reading: 'Como vai ser lido',
+      sides: 'Nestas linhas: {out} e {in}.',
+      out: { one: '1 saída', other: '{count} saídas' },
+      in: { one: '1 entrada', other: '{count} entradas' },
       leftOut: '{reason}: a linha {row} não vai ser importada.',
-      moneyIn: {
-        title: 'A maioria destes movimentos vai entrar como dinheiro recebido.',
-        card: 'Não importe se for um extrato de cartão de crédito: ainda não é possível lê-lo corretamente e as compras seriam contadas como receitas.',
-        debits: 'Não importe se escolheu só a coluna dos débitos: as despesas seriam contadas como receitas.',
-        right: 'Confirme só se for mesmo dinheiro que entrou nesta conta, como um ordenado. Se se enganar, pode eliminar a importação no Histórico.',
-        confirm: 'Confirmo que são entradas de dinheiro nesta conta',
-        pending: 'Para importar, leia primeiro o aviso e confirme.',
+      pending: {
+        one: 'Para importar, leia primeiro o aviso e confirme.',
+        other: 'Para importar, leia primeiro os {count} avisos e confirme cada um.',
       },
       submit: 'Importar',
       submitting: 'A importar…',
+    },
+    moneyIn: {
+      title: 'A maioria destes movimentos vai entrar como dinheiro recebido.',
+      card: {
+        box: 'Se for um extrato de cartão de crédito, importe-o numa conta do tipo «Cartão de crédito» com «Neste ficheiro, os valores positivos são despesas» escolhido: sem isso, as compras seriam contadas como receitas.',
+        choice:
+          'Se for um extrato de cartão de crédito, importe-o numa conta do tipo «Cartão de crédito» com «Despesas» escolhido em «Neste ficheiro, os valores positivos são»: sem isso, as compras seriam contadas como receitas.',
+        remembered:
+          'Se for um extrato de cartão de crédito, importe-o numa conta do tipo «Cartão de crédito». Se já é essa a conta, o sinal guardado não serve para este ficheiro: prima «Mapear de novo», em baixo, e corrija-o. Sem isso, as compras seriam contadas como receitas.',
+      },
+      debits: 'Não importe se escolheu só a coluna dos débitos: as despesas seriam contadas como receitas.',
+      right: 'Confirme só se for mesmo dinheiro que entrou nesta conta, como um ordenado. Se se enganar, pode eliminar a importação no Histórico.',
+      confirm: 'Confirmo que são entradas de dinheiro nesta conta',
+    },
+    otherAccount: {
+      title: 'Este ficheiro parece ser da conta «{account}».',
+      rows: {
+        one: '1 das {total} linhas do ficheiro já está nessa conta, e não na que escolheu.',
+        other: '{count} das {total} linhas do ficheiro já estão nessa conta, e não na que escolheu.',
+      },
+      twice: 'Se as importar aqui, ficam contadas duas vezes. Se se enganou na conta, troque-a em «1. Ficheiro», em cima.',
+      confirm: 'Confirmo que o ficheiro é da conta que escolhi',
+    },
+    notRemembered: {
+      column_without_name:
+        'As colunas não ficam guardadas para a próxima vez, porque uma das que escolheu não tem nome no ficheiro. No próximo ficheiro desta conta, volta a escolhê-las.',
+      column_name_repeated:
+        'As colunas não ficam guardadas para a próxima vez, porque o ficheiro tem mais do que uma coluna com o mesmo nome. No próximo ficheiro desta conta, volta a escolhê-las.',
+      column_name_like_data:
+        'As colunas não ficam guardadas para a próxima vez, porque o nome de uma delas parece um dado do extrato, e não um nome. No próximo ficheiro desta conta, volta a escolhê-las.',
+    },
+    remembered: {
+      heading: '2. A usar o mapeamento guardado para esta conta',
+      headerRow: 'Linha de cabeçalho',
+      sign: 'Sinal',
+      positive: 'Os valores positivos são despesas',
+      negative: 'Os valores negativos são despesas',
+      remap: 'Mapear de novo',
     },
     row: {
       date: 'Data',
@@ -476,13 +578,13 @@ export const ptPT = {
     gone: 'Esta importação já não existe.',
   },
   openFromStart: {
-    title: 'Abra a aplicação a partir do endereço mostrado no arranque.',
-    hint: 'O endereço completo é mostrado no terminal pelo comando que inicia a aplicação (scripts/start). Muda sempre que a aplicação é iniciada.',
+    title: 'Abra a aplicação a partir do programa.',
+    hint: 'Abra o Classificador-Bancario com duplo clique. Se ele já estiver aberto, abre-se uma página nova. O endereço completo também está na janela do programa e muda em cada arranque.',
   },
   notResponding: {
     title: 'A aplicação deixou de responder.',
-    newAddress:
-      'Inicie-a de novo e abra o endereço que aparece no terminal. O endereço muda em cada arranque, por isso esta página já não volta a funcionar: pode fechá-la.',
+    openAgain:
+      'Abra o Classificador-Bancario outra vez: abre-se uma página nova. Esta já não volta a funcionar: pode fechá-la.',
     importing:
       'Se estava a importar um ficheiro, confirme se os movimentos já entraram antes de o importar outra vez.',
   },

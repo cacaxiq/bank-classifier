@@ -137,21 +137,29 @@ export function CheckboxField({
  */
 export function ChoiceField<Value extends string>({
   label,
+  hint,
   options,
   value,
   disabled,
   onChoose,
 }: {
   label: string;
+  hint?: string;
   options: readonly { value: Value; label: string }[];
-  value: Value;
+  /** Undefined while she has not chosen. */
+  value: Value | undefined;
   disabled?: boolean;
   onChoose: (value: Value) => void;
 }) {
   const name = useId();
   return (
-    <fieldset className="field choice" disabled={disabled}>
+    <fieldset className="field choice" disabled={disabled} aria-describedby={hint && `${name}-hint`}>
       <legend className="field__label">{label}</legend>
+      {hint && (
+        <p className="field__hint" id={`${name}-hint`}>
+          {hint}
+        </p>
+      )}
       <div className="choice__options">
         {options.map((option) => (
           <label key={option.value} className="choice__option">

@@ -1,11 +1,19 @@
 // The steps of the import with invented data and nothing behind them.
-import type { ReactNode } from 'react';
-import type { Account, ImportPreview, ImportResult, InterpretedRow, RejectedRow } from '../src/api/client';
+import { useEffect, type ReactNode } from 'react';
+import {
+  tellImportFailed,
+  type Account,
+  type ImportPreview,
+  type ImportResult,
+  type InterpretedRow,
+  type RejectedRow,
+} from '../src/api/client';
 import { Page } from '../src/components/Page';
 import { Shell } from '../src/components/Shell';
 import { messages } from '../src/messages';
 import { ColumnsStep } from '../src/screens/import/ColumnsStep';
 import { FileStep } from '../src/screens/import/FileStep';
+import { RememberedStep } from '../src/screens/import/RememberedStep';
 import { ResultStep } from '../src/screens/import/ResultStep';
 
 const nothing = () => {};
@@ -49,6 +57,7 @@ const PREVIEW: ImportPreview = {
   ],
   ignored_line_count: 11,
   layout_changed: false,
+  sign_undecided: false,
   proposed_mapping: {
     header_row: 13,
     date_column: 'Data lançamento',
@@ -129,6 +138,112 @@ export const ImportMoneyInSample = () => (
     />
   </Frame>
 );
+
+const CHECKING = PREVIEW.proposed_mapping!;
+const remembered = (preview: ImportPreview, mapping = CHECKING): ImportPreview => ({
+  ...preview,
+  proposed_mapping: undefined,
+  remembered_mapping: mapping,
+});
+export const ImportRememberedSample = ({ preview = remembered(PREVIEW) }) => (
+  <Frame>
+    <File1 done />
+    <RememberedStep
+      statement={STATEMENT}
+      preview={preview}
+      mapping={preview.remembered_mapping!}
+      onRemap={nothing}
+      onImporting={nothing}
+      onImported={nothing}
+    />
+  </Frame>
+);
+const Columns = ({ preview, account }: { preview: ImportPreview; account?: Pick<Account, 'name' | 'type'> }) => (
+  <Frame>
+    <File1 done />
+    <ColumnsStep statement={STATEMENT} account={account} preview={preview} onImporting={nothing} onImported={nothing} />
+  </Frame>
+);
+export const ImportLayoutChangedSample = () => (
+  <Columns
+    preview={{
+      ...PREVIEW,
+      layout_changed: true,
+      remembered_mapping: { ...CHECKING, date_column: 'Data', amount_column: 'Valor' },
+    }}
+  />
+);
+/** She does it again, with the other date chosen. */
+export const ImportOtherDateSample = () => (
+  <Columns preview={{ ...PREVIEW, remembered_mapping: { ...CHECKING, date_column: 'Data valor' } }} />
+);
+
+const CARD_ROWS: [number, string, number][] = [
+  [28, 'COMPRA 0000 LIVRARIA INVENTADA', 3450],
+  [23, 'RESTAURANTE DE LADO NENHUM', 4210],
+  [21, 'SUPERMERCADO INVENTADO MATOSINHOS', 7725],
+  [19, 'POSTO DE COMBUSTIVEL INVENTADO', 5500],
+  [16, 'CINEMA INVENTADO', 1430],
+  [12, 'PAGAMENTO CARTAO DE CREDITO', -30000],
+  [8, 'STREAMING INVENTADO', 1099],
+];
+const CARD_MAPPING = { ...CHECKING, header_row: 11, date_column: 'Data de lançamento', positive_is_spending: true };
+const cardPreview = (positiveIsSpending: boolean): ImportPreview => ({
+  ...PREVIEW,
+  header_row: 11,
+  columns: ['Data de lançamento', 'Data valor', 'Descrição', 'Rede', 'Montante'],
+  sample_rows: CARD_ROWS.map(([date, text, cents]) => [
+    `${day(date)}-03-2026`,
+    `${day(date)}-03-2026`,
+    text,
+    cents < 0 ? '-' : 'Visa',
+    point(cents),
+  ]),
+  proposed_mapping: { ...CARD_MAPPING, positive_is_spending: positiveIsSpending },
+  mostly_money_in: !positiveIsSpending,
+  interpreted_rows: CARD_ROWS.map(([date, description, cents], index) => ({
+    row_number: 12 + index,
+    movement_date: `2026-03-${day(date)}`,
+    description,
+    amount_cents: positiveIsSpending ? -cents : cents,
+    direction: positiveIsSpending === cents > 0 ? 'out' : 'in',
+  })),
+});
+export const ImportCardSample = () => <Columns preview={cardPreview(true)} />;
+export const ImportCardWrongSample = () => <Columns preview={cardPreview(false)} />;
+export const ImportCardRememberedSample = () => (
+  <ImportRememberedSample preview={remembered(cardPreview(true), CARD_MAPPING)} />
+);
+const FOUND = { account_id: '1', account_name: ACCOUNTS[0]!.name, row_count: 42, file_row_count: 45 };
+export const ImportOtherAccountSample = () => (
+  <Columns preview={{ ...PREVIEW, found_in_other_account: FOUND, mapping_not_remembered: 'column_name_repeated' }} />
+);
+export const ImportOtherAccountRememberedSample = () => (
+  <ImportRememberedSample
+    preview={{ ...remembered(cardPreview(false), CARD_MAPPING), found_in_other_account: { ...FOUND, account_name: LONG } }}
+  />
+);
+export const ImportSignSample = () => (
+  <Columns
+    preview={{
+      ...cardPreview(true),
+      proposed_mapping: { ...CARD_MAPPING, positive_is_spending: undefined },
+      interpreted_rows: undefined,
+      mostly_money_in: undefined,
+      sign_undecided: true,
+    }}
+  />
+);
+export const ImportLikeCheckingSample = () => (
+  <Columns
+    preview={{ ...PREVIEW, layout_changed: true, remembered_mapping: CARD_MAPPING }}
+    account={{ name: 'Cartão CGD', type: 'credit_card' }}
+  />
+);
+export function ImportFailedElsewhereSample({ children }: { children: ReactNode }) {
+  useEffect(() => tellImportFailed(`movimentos_${'ABCDEFGHIJ'.repeat(5)}_março.csv`), []);
+  return children;
+}
 
 const result = (added: number, skipped: number, fileName: string, rejected: RejectedRow[]): ImportResult => ({
   import: {

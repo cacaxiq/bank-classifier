@@ -4,15 +4,21 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ALL_ENGINES = ['chromium', 'firefox', 'webkit'];
-const EXECUTABLE = fileURLToPath(
-  new URL(
-    `../../backend/target/release/bank-classifier${process.platform === 'win32' ? '.exe' : ''}`,
-    import.meta.url,
-  ),
-);
+
+/**
+ * The program under test: the release one of this folder, or the file named
+ * in BANK_CLASSIFIER_E2E_PROGRAM, for example the one that is delivered.
+ */
+export function programPath(env = process.env, platform = process.platform) {
+  if (env.BANK_CLASSIFIER_E2E_PROGRAM) {
+    return path.resolve(env.BANK_CLASSIFIER_E2E_PROGRAM);
+  }
+  const name = `bank-classifier${platform === 'win32' ? '.exe' : ''}`;
+  return fileURLToPath(new URL(`../../backend/target/release/${name}`, import.meta.url));
+}
 
 /**
  * The engines to run: all three, or those named in
@@ -36,13 +42,14 @@ export function selectedEngines(env = process.env) {
 export function defaultDataDir(env = process.env, platform = process.platform) {
   const set = (name) => (env[name]?.trim() ? env[name] : undefined);
   const home = set('HOME') ?? homedir();
+  const { join } = platform === 'win32' ? path.win32 : path.posix;
   switch (platform) {
     case 'win32':
-      return path.join(set('LOCALAPPDATA') ?? path.join(home, 'AppData', 'Local'), 'bank-classifier');
+      return join(set('LOCALAPPDATA') ?? join(home, 'AppData', 'Local'), 'bank-classifier');
     case 'darwin':
-      return path.join(home, 'Library', 'Application Support', 'bank-classifier');
+      return join(home, 'Library', 'Application Support', 'bank-classifier');
     default:
-      return path.join(set('XDG_DATA_HOME') ?? path.join(home, '.local', 'share'), 'bank-classifier');
+      return join(set('XDG_DATA_HOME') ?? join(home, '.local', 'share'), 'bank-classifier');
   }
 }
 
@@ -69,13 +76,23 @@ export function newDataDir() {
   return mkdtempSync(path.join(tmpdir(), 'bank-classifier-e2e-'));
 }
 
+/**
+ * On Windows a file can still be held for a moment after its program ended,
+ * by the system or by an antivirus: it is tried again for about two seconds.
+ */
 export function removeDataDir(folder) {
-  rmSync(folder, { recursive: true, force: true });
+  rmSync(folder, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 });
 }
 
 /** Reads the token the way the person's own programs can: from its file. */
 export function readToken(folder) {
   return readFileSync(path.join(folder, 'session.token'), 'utf8');
+}
+
+/** The page the program opens in the browser (SP-017): its address as a file, and what it has. */
+export function openingPage(folder) {
+  const file = path.join(folder, 'session.html');
+  return { address: pathToFileURL(file).href, content: readFileSync(file, 'utf8') };
 }
 
 /** The instance started by the global set-up, for the tests that share it. */
@@ -126,6 +143,7 @@ export async function startApplication({
   dataDir = env.BANK_CLASSIFIER_E2E_DATA_DIR ?? null,
 } = {}) {
   const folder = dataDir ?? newDataDir();
+  const program = programPath(env);
   const removeFolder = () => {
     if (dataDir === null) {
       removeDataDir(folder);
@@ -133,9 +151,10 @@ export async function startApplication({
   };
   try {
     assertNotDefaultDataDir(folder, env);
-    if (launch === spawn && !existsSync(EXECUTABLE)) {
+    if (launch === spawn && !existsSync(program)) {
       throw new Error(
-        'The release executable is missing. Build it: pnpm --dir web build && ' +
+        `The release executable is missing: ${program}. ` +
+          'Build it: pnpm --dir web build && ' +
           'cargo build --manifest-path backend/Cargo.toml --release',
       );
     }
@@ -144,7 +163,7 @@ export async function startApplication({
     throw error;
   }
 
-  const child = launch(EXECUTABLE, [], { env: environmentFor(folder, env), stdio: 'ignore' });
+  const child = launch(program, [], { env: environmentFor(folder, env), stdio: 'ignore' });
   const hasEnded = () => child.exitCode !== null || child.signalCode !== null;
   const ended = new Promise((resolve) => child.once('exit', resolve));
   const stop = async () => {

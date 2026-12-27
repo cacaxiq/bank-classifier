@@ -248,7 +248,8 @@ async fn sp004_the_preview_judges_the_whole_file_with_the_mapping_in_use() {
         file.movement("10-03-2026", "ENTRADA", 100)
     });
     let preview = app.preview(file.exported(), None).await;
-    assert_eq!(preview["interpreted_rows"].as_array().unwrap().len(), 10);
+    // The first row of money in comes after them (SP-011, Behavior 2a).
+    assert_eq!(preview["interpreted_rows"].as_array().unwrap().len(), 11);
     assert_eq!(preview["mostly_money_in"], true);
 
     let unknown = "Dia;Texto;Quantia\n05-03-2026;ENTRADA;1,00\n";

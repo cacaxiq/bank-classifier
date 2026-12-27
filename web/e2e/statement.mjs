@@ -41,15 +41,15 @@ const bankRow = ([day, description, amount]) => [
 ];
 
 /** The export of the checking account: the table begins at line 13. */
-export function bankExport(movements = MOVEMENTS, extraRows = []) {
-  const table = [HEADER, ...movements.map(bankRow), ...extraRows].map((cells) => cells.join(';'));
+export function bankExport(movements = MOVEMENTS, extraRows = [], header = HEADER) {
+  const table = [header, ...movements.map(bankRow), ...extraRows].map((cells) => cells.join(';'));
   const text = [...ACCOUNT_LINES, ...table, '', FOOTER, ''].join('\r\n');
   // UTF-16 little endian without a byte-order mark.
   return Buffer.from(text, 'utf16le');
 }
 
 /**
- * The export of a credit card: the account data above, no balance column,
+ * The export of a credit card, with enough purchases for its sign to be told: the account data above, no balance column,
  * purchases positive and the payment negative.
  */
 export const CARD_MOVEMENTS = [
@@ -57,8 +57,9 @@ export const CARD_MOVEMENTS = [
   ['14', 'RESTAURANTE DE LADO NENHUM', '34.80'],
   ['10', 'PAGAMENTO RECEBIDO', '-94.70'],
   ['03', 'CAFE CENTRAL', '1.20'],
+  ['02', 'PADARIA INVENTADA', '2.40'],
 ];
-export function cardExport() {
+export function cardExport(movements = CARD_MOVEMENTS) {
   const above = [
     'Banco Inventado, Rua de Lado Nenhum',
     'EXTRATO DA CONTA CARTÃO ;-',
@@ -72,7 +73,7 @@ export function cardExport() {
     '',
   ];
   const header = 'Data de lançamento ;Data valor;Descrição;Rede;Montante';
-  const rows = CARD_MOVEMENTS.map(([day, description, amount]) =>
+  const rows = movements.map(([day, description, amount]) =>
     [`${day}-03-2026`, `${day}-03-2026`, description, amount.startsWith('-') ? '-' : 'Visa', amount].join(';'),
   );
   return Buffer.from([...above, header, ...rows, '', FOOTER, ''].join('\r\n'), 'utf16le');
@@ -104,6 +105,7 @@ export function filesFolder() {
       writeFileSync(file, content);
       return file;
     },
-    remove: () => rmSync(folder, { recursive: true, force: true }),
+    // The browser can still hold a file it was given, on Windows.
+    remove: () => rmSync(folder, { recursive: true, force: true, maxRetries: 6, retryDelay: 100 }),
   };
 }

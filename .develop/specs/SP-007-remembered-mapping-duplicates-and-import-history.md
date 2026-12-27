@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 2
 estimate: M
 change: C-013
-version: 8
+version: 9
 external:
 date: 2026-12-26
 ---
@@ -108,3 +108,8 @@ It does not need SP-005: the store already has every field of a mapping, and the
 - **Version 7 — 2026-12-27.** What changed: the import history, with S-002/AC-10 and T-056, moves to SP-016, which deletes an import from it. Order 9, wave 7. This spec now carries S-002/AC-4 and AC-5. The file keeps its name. Tasks updated: T-055, T-020, T-021. Change record: to be opened by the orchestrator. The spec had not started.
 
 - **Version 8 — 2026-12-27.** What changed: order 11; built in the same cycle as SP-011. **The whole spec comes along**: the card needs the remembered mapping, with its choice of sign, and nearly everything here is that; what it does not need (Behavior 5a and 5b) is two messages on the screen that T-021 is changing anyway. Content is the same. Tasks updated: T-055, T-020, T-021 (files shared with other tasks). Change record: to be opened by the orchestrator. The spec had not started.
+
+- **Version 9 — 2026-12-27.** After the checks of cycle 07; where this differs from the behavior above, this wins:
+  - A mapping is remembered, and reused, only when each mapped column has its own header text, different from every other, with no digit in it. Otherwise the person maps the columns each time and is told why (`mapping_not_remembered`: `column_without_name`, `column_name_repeated`, `column_name_like_data`), and importing forgets the earlier mapping. Reason: a generated or repeated name fits a file whose columns moved, and the balance would be read as spending.
+  - Deleting the last import that used a mapping forgets the mapping.
+  - Accepted: a bank whose headers hold digits ("Descrição 1") is mapped every time. Decided by the team under the owner's autonomy grant.

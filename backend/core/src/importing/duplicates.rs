@@ -25,21 +25,21 @@ impl MovementKey {
     }
 }
 
-/// The rows to add, in the order of the file. Of the rows equal to each other,
-/// as many as the account already holds are skipped, the first ones.
-pub(super) fn rows_to_add(
+/// The rows that are held already and the others, each in the order of the
+/// file. Of the rows equal to each other, as many as are held, the first ones.
+pub(super) fn divide(
     rows: &[StatementRow],
     mut held: HashMap<MovementKey, u32>,
-) -> Vec<&StatementRow> {
+) -> (Vec<StatementRow>, Vec<StatementRow>) {
     rows.iter()
-        .filter(|row| match held.get_mut(&MovementKey::of(row)) {
+        .cloned()
+        .partition(|row| match held.get_mut(&MovementKey::of(row)) {
             Some(count) if *count > 0 => {
                 *count -= 1;
-                false
+                true
             }
-            _ => true,
+            _ => false,
         })
-        .collect()
 }
 
 #[cfg(test)]
@@ -60,10 +60,7 @@ mod tests {
             .iter()
             .map(|(row, count)| (MovementKey::of(row), *count))
             .collect();
-        rows_to_add(rows, held)
-            .iter()
-            .map(|row| row.number)
-            .collect()
+        divide(rows, held).1.iter().map(|row| row.number).collect()
     }
 
     #[test]

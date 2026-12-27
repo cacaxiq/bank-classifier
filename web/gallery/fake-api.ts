@@ -1,6 +1,6 @@
 // Stands for the application in the gallery: the answers of the contract,
 // from invented data kept in this page. Nothing is sent anywhere.
-import type { Category, HeldBack, Import, Rule, RuleChange, RuleInput } from '../src/api/client';
+import type { Account, AccountInput, Category, HeldBack, Import, Rule, RuleChange, RuleInput } from '../src/api/client';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 const problem = (status: number, code: string) => json({ type: 'about:blank', title: '', status, code }, status);
@@ -10,15 +10,17 @@ export type FakeData = {
   rules?: Rule[];
   categories?: Category[];
   imports?: Import[];
+  accounts?: Account[];
   /** What an older rule keeps, in every answer about a rule. */
   heldBack?: HeldBack[];
   /** `loading` answers nothing; `failing` refuses what changes something; `failed` refuses all. */
   mode?: 'loading' | 'failing' | 'failed';
 };
 
-export function answerWith({ rules = [], categories = [], imports = [], heldBack = [], mode }: FakeData) {
+export function answerWith({ rules = [], categories = [], imports = [], accounts = [], heldBack = [], mode }: FakeData) {
   let theRules = rules;
   let theImports = imports;
+  let theAccounts = accounts;
   const page = (items: readonly unknown[], query: URLSearchParams) => {
     const offset = Number(query.get('offset') ?? 0);
     return json({ items: items.slice(offset, offset + Number(query.get('limit') ?? 50)), total_count: items.length });
@@ -52,6 +54,15 @@ export function answerWith({ rules = [], categories = [], imports = [], heldBack
     if (mode === 'failing' && method !== 'GET') return problem(500, 'unexpected_error');
     const [, , resource, id] = pathname.split('/').map(decodeURIComponent);
     switch (`${method} ${resource}`) {
+      case 'GET accounts':
+        return json(theAccounts);
+      case 'POST accounts': {
+        const input = body as AccountInput;
+        if (theAccounts.some(({ name }) => name === input.name)) return problem(409, 'name_taken');
+        const created: Account = { ...input, id: `nova-${theAccounts.length}`, has_mapping: false, transaction_count: 0 };
+        theAccounts = [...theAccounts, created];
+        return json(created, 201);
+      }
       case 'GET categories':
         return json(categories);
       case 'GET rules':

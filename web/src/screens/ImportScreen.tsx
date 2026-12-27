@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { Navigate, useLocation } from 'react-router';
+import { Navigate, useLocation, useSearchParams } from 'react-router';
 import type { Account, ImportPreview, ImportResult, Statement } from '../api/client';
 import { Loading } from '../components/Loading';
 import { Page } from '../components/Page';
 import { useFocusMain } from '../components/Shell';
 import { messages } from '../messages';
-import { AccountsFailed, useAccounts } from './accounts';
+import { AccountsFailed, useAccounts } from './accounts/useAccounts';
 import { ColumnsStep } from './import/ColumnsStep';
 import { FileStep } from './import/FileStep';
+import { RememberedStep } from './import/RememberedStep';
 import { ResultStep } from './import/ResultStep';
+import { ACCOUNT_PARAMETER } from './transactions/address';
 
 const copy = messages.import;
 
@@ -65,18 +67,42 @@ function Steps({
   onImported: (result: ImportResult) => void;
 }) {
   const [read, setRead] = useState<{ statement: Statement; preview: ImportPreview }>();
+  const [address] = useSearchParams();
   const [importing, setImporting] = useState(false);
+  /** She wants to choose the columns, though the account remembers them. */
+  const [remapping, setRemapping] = useState(false);
+  const remembered = read && !read.preview.layout_changed ? read.preview.remembered_mapping : undefined;
 
   return (
     <>
       <FileStep
         accounts={accounts}
+        accountId={address.get(ACCOUNT_PARAMETER) ?? undefined}
         done={read !== undefined}
         disabled={importing}
         onChange={() => setRead(undefined)}
-        onRead={(statement, preview) => setRead({ statement, preview })}
+        onRead={(statement, preview) => {
+          setRemapping(false);
+          setRead({ statement, preview });
+        }}
       />
-      {read && <ColumnsStep {...read} onImporting={setImporting} onImported={onImported} />}
+      {read && remembered && !remapping && (
+        <RememberedStep
+          {...read}
+          mapping={remembered}
+          onRemap={() => setRemapping(true)}
+          onImporting={setImporting}
+          onImported={onImported}
+        />
+      )}
+      {read && (!remembered || remapping) && (
+        <ColumnsStep
+          {...read}
+          account={accounts.find(({ id }) => id === read.statement.accountId)}
+          onImporting={setImporting}
+          onImported={onImported}
+        />
+      )}
     </>
   );
 }

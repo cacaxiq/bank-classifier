@@ -3,19 +3,42 @@ use std::ops::RangeInclusive;
 
 use bank_classifier_core::categorization::{TransactionLookup, TransactionText};
 use bank_classifier_core::importing::{
-    Account, AccountName, AccountRepository, AccountSummary, AccountType, Import, ImportPage,
-    ImportRepository, MovementKey, StoredImport, Transaction,
+    Account, AccountName, AccountReading, AccountRepository, AccountSummary, AccountType,
+    ColumnMapping, Import, ImportPage, ImportRepository, MovementKey, StoredImport, Transaction,
 };
 use bank_classifier_core::ports::StoreFailure;
 use bank_classifier_core::shared::{Money, OwnerId, Page};
-use rusqlite::{params, OptionalExtension};
-use time::Date;
+use rusqlite::{params, OptionalExtension, Row};
+use time::{Date, OffsetDateTime};
 
 use crate::platform::application::{date_text, instant_text};
 use crate::platform::store::{failure, stored_date, stored_instant, UnitOfWork};
 
 const CHECKING: &str = "checking";
 const CREDIT_CARD: &str = "credit_card";
+
+/// The schema allows only the two types.
+fn account_type(row: &Row<'_>, index: usize) -> rusqlite::Result<AccountType> {
+    Ok(match row.get_ref(index)?.as_str()? {
+        CREDIT_CARD => AccountType::CreditCard,
+        _ => AccountType::Checking,
+    })
+}
+
+/// The columns from `index` on: header row, date, description, amount and sign;
+/// nothing when the account has no mapping.
+fn column_mapping(row: &Row<'_>, index: usize) -> rusqlite::Result<Option<ColumnMapping>> {
+    let Some(header_row) = row.get(index)? else {
+        return Ok(None);
+    };
+    Ok(Some(ColumnMapping {
+        header_row,
+        date_column: row.get(index + 1)?,
+        description_column: row.get(index + 2)?,
+        amount_column: row.get(index + 3)?,
+        positive_is_spending: Some(row.get(index + 4)?),
+    }))
+}
 
 impl AccountRepository for UnitOfWork<'_> {
     fn is_name_taken(&self, owner: &OwnerId, name: &AccountName) -> Result<bool, StoreFailure> {
@@ -62,14 +85,111 @@ impl AccountRepository for UnitOfWork<'_> {
             .map_err(failure)
     }
 
+    fn find_reading(
+        &self,
+        owner: &OwnerId,
+        id: &str,
+    ) -> Result<Option<AccountReading>, StoreFailure> {
+        self.connection()
+            .query_row(
+                "SELECT header_row, date_column, description_column, amount_column,
+                     positive_is_spending, type
+                 FROM accounts LEFT JOIN column_mappings ON account_id = id
+                 WHERE owner_id = ?1 AND id = ?2",
+                params![owner.as_str(), id],
+                |row| {
+                    Ok(AccountReading {
+                        account_type: account_type(row, 5)?,
+                        mapping: column_mapping(row, 0)?,
+                    })
+                },
+            )
+            .optional()
+            .map_err(failure)
+    }
+
+    fn remember_mapping(
+        &self,
+        owner: &OwnerId,
+        account_id: &str,
+        mapping: &ColumnMapping,
+        now: OffsetDateTime,
+    ) -> Result<(), StoreFailure> {
+        self.connection()
+            .execute(
+                "INSERT INTO column_mappings
+                     (account_id, header_row, date_column, description_column, amount_mode,
+                      amount_column, positive_is_spending, updated_at)
+                 SELECT id, ?3, ?4, ?5, 'signed', ?6, ?7, ?8
+                 FROM accounts WHERE owner_id = ?1 AND id = ?2
+                 ON CONFLICT (account_id) DO UPDATE SET
+                     updated_at = CASE
+                         WHEN date_column = excluded.date_column
+                             AND description_column = excluded.description_column
+                             AND amount_column = excluded.amount_column
+                             AND positive_is_spending = excluded.positive_is_spending
+                         THEN updated_at ELSE excluded.updated_at END,
+                     header_row = excluded.header_row,
+                     date_column = excluded.date_column,
+                     description_column = excluded.description_column,
+                     amount_mode = excluded.amount_mode,
+                     amount_column = excluded.amount_column,
+                     debit_column = NULL,
+                     credit_column = NULL,
+                     positive_is_spending = excluded.positive_is_spending",
+                params![
+                    owner.as_str(),
+                    account_id,
+                    mapping.header_row,
+                    mapping.date_column,
+                    mapping.description_column,
+                    mapping.amount_column,
+                    mapping.positive_is_spending,
+                    instant_text(now),
+                ],
+            )
+            .map(|_| ())
+            .map_err(failure)
+    }
+
+    fn forget_mapping(&self, owner: &OwnerId, account_id: &str) -> Result<(), StoreFailure> {
+        self.connection()
+            .execute(
+                "DELETE FROM column_mappings WHERE account_id =
+                     (SELECT id FROM accounts WHERE owner_id = ?1 AND id = ?2)",
+                [owner.as_str(), account_id],
+            )
+            .map(|_| ())
+            .map_err(failure)
+    }
+
+    fn forget_unused_mappings(&self, owner: &OwnerId) -> Result<(), StoreFailure> {
+        // `updated_at` is the instant of the import that brought the mapping,
+        // and every later one was read with it.
+        self.connection()
+            .execute(
+                "DELETE FROM column_mappings
+                 WHERE account_id IN (SELECT id FROM accounts WHERE owner_id = ?1)
+                     AND NOT EXISTS (
+                         SELECT 1 FROM imports
+                         WHERE imports.account_id = column_mappings.account_id
+                             AND imported_at >= updated_at
+                     )",
+                [owner.as_str()],
+            )
+            .map(|_| ())
+            .map_err(failure)
+    }
+
     fn list(&self, owner: &OwnerId) -> Result<Vec<AccountSummary>, StoreFailure> {
         self.connection()
             .prepare(
                 "SELECT id, name, type,
-                     EXISTS (SELECT 1 FROM column_mappings WHERE account_id = accounts.id),
                      (SELECT count(*) FROM transactions
-                      WHERE owner_id = ?1 AND account_id = accounts.id)
-                 FROM accounts
+                      WHERE owner_id = ?1 AND account_id = accounts.id),
+                     header_row, date_column, description_column, amount_column,
+                     positive_is_spending
+                 FROM accounts LEFT JOIN column_mappings ON account_id = id
                  WHERE owner_id = ?1
                  ORDER BY normalized_name",
             )
@@ -79,13 +199,10 @@ impl AccountRepository for UnitOfWork<'_> {
                         Ok(AccountSummary {
                             id: row.get(0)?,
                             name: row.get(1)?,
-                            // The schema allows only the two types.
-                            account_type: match row.get_ref(2)?.as_str()? {
-                                CREDIT_CARD => AccountType::CreditCard,
-                                _ => AccountType::Checking,
-                            },
-                            has_mapping: row.get(3)?,
-                            transaction_count: row.get(4)?,
+                            account_type: account_type(row, 2)?,
+                            transaction_count: row.get(3)?,
+                            has_mapping: column_mapping(row, 4)?
+                                .is_some_and(|mapping| mapping.has_only_real_names()),
                         })
                     })?
                     .collect()
@@ -207,7 +324,19 @@ impl ImportRepository for UnitOfWork<'_> {
     }
 
     fn delete(&self, owner: &OwnerId, id: &str) -> Result<Option<u32>, StoreFailure> {
-        let delete = || -> rusqlite::Result<Option<u32>> {
+        let exists: bool = self
+            .connection()
+            .query_row(
+                "SELECT EXISTS (SELECT 1 FROM imports WHERE id = ?1 AND owner_id = ?2)",
+                [id, owner.as_str()],
+                |row| row.get(0),
+            )
+            .map_err(failure)?;
+        if !exists {
+            return Ok(None);
+        }
+        self.remove_copy_before_migration()?;
+        let delete = || -> rusqlite::Result<u32> {
             let count = self.connection().query_row(
                 "SELECT count(*) FROM transactions WHERE import_id = ?1",
                 [id],
@@ -215,13 +344,13 @@ impl ImportRepository for UnitOfWork<'_> {
             )?;
             // The transactions and their assignments follow by their foreign
             // keys, and what is freed is overwritten (`secure_delete`).
-            let deleted = self.connection().execute(
+            self.connection().execute(
                 "DELETE FROM imports WHERE id = ?1 AND owner_id = ?2",
                 [id, owner.as_str()],
             )?;
-            Ok((deleted > 0).then_some(count))
+            Ok(count)
         };
-        delete().map_err(failure)
+        delete().map(Some).map_err(failure)
     }
 }
 

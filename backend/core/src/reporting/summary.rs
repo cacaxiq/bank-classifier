@@ -3,6 +3,7 @@
 
 use time::Date;
 
+use super::card_payments::{only_card, OlderCardPayments};
 use super::{CategorizedTransactionReader, CountedAs};
 use crate::categorization::CategoryKind;
 use crate::ports::{CurrentOwner, StoreFailure};
@@ -76,6 +77,7 @@ pub struct Summary {
     /// Absent when there is no income.
     pub fixed_commitments_share_of_income_basis_points: Option<i64>,
     pub internal_transfers: MovementTotals,
+    pub older_card_payments: Option<OlderCardPayments>,
     pub uncategorized: MovementTotals,
 }
 
@@ -83,17 +85,27 @@ pub struct Summary {
 pub struct GetSummary<'a> {
     pub transactions: &'a dyn CategorizedTransactionReader,
     pub current_owner: &'a dyn CurrentOwner,
+    /// The category that the starting data gives to the payments of a card.
+    pub card_payment_category: &'a str,
 }
 
 impl GetSummary<'_> {
     pub fn run(&self, filter: &SummaryFilter) -> Result<Summary, StoreFailure> {
         let owner = self.current_owner.current_owner();
-        Ok(Summary::of(&self.transactions.amounts(&owner, filter)?))
+        let mut summary = Summary::of(&self.transactions.amounts(&owner, filter)?);
+        let cards = self.transactions.cards(&owner)?;
+        if let Some((card, first)) = only_card(&cards) {
+            let category = self.card_payment_category;
+            let payments = self.transactions.card_payments(&owner, category)?;
+            summary.older_card_payments = OlderCardPayments::of(card, first, &payments, filter);
+        }
+        Ok(summary)
     }
 }
 
 impl Summary {
-    /// `amounts` has what moved in each category, in each direction.
+    /// `amounts` has what moved in each category, in each direction. The older
+    /// payments of a card are not told by them.
     pub fn of(amounts: &[CategoryAmount]) -> Self {
         let income_by_category = side(amounts, CountedAs::Income, 1);
         let spending_by_category = side(amounts, CountedAs::Spending, -1);
@@ -114,6 +126,7 @@ impl Summary {
             other_spending: Money::from_cents(spending - fixed_commitments),
             fixed_commitments_share_of_income_basis_points: share(fixed_commitments, income),
             internal_transfers: MovementTotals::of(amounts, CategoryKind::InternalTransfer),
+            older_card_payments: None,
             uncategorized: MovementTotals::of(amounts, CategoryKind::Uncategorized),
             income_by_category,
             spending_by_category,

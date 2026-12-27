@@ -150,9 +150,9 @@ export function Components() {
 
       <Panel heading="Campos">
         <div className="gallery__grid">
-          <TextField label="Nome da conta" hint={messages.firstRun.nameHint} />
+          <TextField label="Nome da conta" hint={messages.accounts.form.nameHint.checking} />
           <TextField label="Nome preenchido" defaultValue="Conta à ordem CGD" />
-          <TextField label="Nome com erro" error={messages.firstRun.nameMissing} />
+          <TextField label="Nome com erro" error={messages.accounts.form.nameMissing} />
           <TextField label="Nome bloqueado" defaultValue="Conta à ordem" disabled />
           <SelectField label="Coluna da data" hint="Escolha a coluna do ficheiro.">
             <option>Data lançamento</option>
@@ -173,7 +173,7 @@ export function Components() {
             error={messages.import.problems.file_not_readable}
           />
           <ChosenFile label="Ficheiro bloqueado" initial={file('extrato.csv', 38_500)} disabled />
-          <CheckboxField label={messages.import.columns.moneyIn.confirm} />
+          <CheckboxField label={messages.import.moneyIn.confirm} />
           <CheckboxField label="Confirmado" defaultChecked />
           <CheckboxField label="Confirmação bloqueada" disabled />
           <ChoiceSample label="Aplica-se a" />

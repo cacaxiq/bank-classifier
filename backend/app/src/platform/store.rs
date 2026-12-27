@@ -1,11 +1,13 @@
 //! The store: one SQLite file in the data folder, one connection, and the
 //! unit of work every use case runs in (ADR 0003).
 
-use std::path::Path;
+use std::fs::{self, File};
+use std::io;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use bank_classifier_core::ports::StoreFailure;
-use rusqlite::{Connection, ErrorCode, OpenFlags, Row, Transaction};
+use rusqlite::{Connection, ErrorCode, OpenFlags, Row, Transaction, TransactionBehavior};
 use time::{Date, OffsetDateTime};
 
 use super::application::{date_of, instant_of};
@@ -19,6 +21,7 @@ pub const STORE_FILE_NAME: &str = "bank-classifier.sqlite";
 #[derive(Clone)]
 pub struct Store {
     connection: Arc<Mutex<Connection>>,
+    file: Arc<Path>,
 }
 
 impl Store {
@@ -38,6 +41,16 @@ impl Store {
         // Before SQLite opens it: the journal takes the permissions it finds.
         keep_for_the_owner(&file);
         let mut connection = connect(&file).map_err(failure)?;
+        // A store that cannot be read is refused, as it is.
+        end_of_the_store(&connection).map_err(failure)?;
+        let cut = cut_at_the_end(&mut connection, &file, |file, end| {
+            file.set_len(end)?;
+            file.sync_all()
+        });
+        if let Err(failure) = cut {
+            // The store is as it was and works; the next start tries again.
+            logging::log(Event::Warning, &[Field::Cause(failure.into())]);
+        }
         migrations::apply(&mut connection, migrations, existed.then_some(&file))?;
         if let Err(error) = keep_no_free_pages(&connection) {
             // The store is as it was and works; the next start tries again.
@@ -46,6 +59,7 @@ impl Store {
         }
         Ok(Store {
             connection: Arc::new(Mutex::new(connection)),
+            file: file.into(),
         })
     }
 
@@ -58,6 +72,7 @@ impl Store {
         let mut connection = self.lock();
         let unit = UnitOfWork {
             transaction: connection.transaction().map_err(failure)?,
+            store_file: &self.file,
         };
         let result = work(&unit)?;
         unit.transaction.commit().map_err(failure)?;
@@ -84,11 +99,21 @@ impl Store {
 /// implement their repositories on it.
 pub struct UnitOfWork<'store> {
     transaction: Transaction<'store>,
+    store_file: &'store Path,
 }
 
 impl UnitOfWork<'_> {
     pub fn connection(&self) -> &Connection {
         &self.transaction
+    }
+
+    /// Every deletion of a person's data calls this first, and stops when it
+    /// fails: the copy made before an update still has what is to be deleted.
+    /// It is not brought back when this unit of work is undone (SP-018,
+    /// Behavior 5).
+    pub fn remove_copy_before_migration(&self) -> Result<(), StoreFailure> {
+        migrations::remove_copy_before_migration(self.store_file)
+            .map_err(|_| StoreFailure::Unavailable)
     }
 }
 
@@ -96,10 +121,9 @@ impl UnitOfWork<'_> {
 /// hand often comes readable by everyone. The journal of a crash is included.
 /// Failing to do it does not stop the start, as with the folder.
 fn keep_for_the_owner(store_file: &Path) {
-    let mut journal = store_file.as_os_str().to_owned();
-    journal.push("-journal");
+    let journal = journal_of(store_file);
     let copy = migrations::copy_before_migration_path(store_file);
-    let failed = [store_file, Path::new(&journal), &copy]
+    let failed = [store_file, &journal, &copy]
         .into_iter()
         .filter(|file| make_owner_only(file).is_err())
         .count();
@@ -142,6 +166,67 @@ fn keep_no_free_pages(connection: &Connection) -> rusqlite::Result<()> {
         connection.execute_batch("PRAGMA auto_vacuum = FULL; VACUUM;")?;
     }
     Ok(())
+}
+
+/// SQLite removes the journal of a commit and then cuts the file, so a process
+/// killed in between leaves what was deleted after the end of the store, where
+/// nothing looks at it again (C15). The file is cut there, and only there:
+///
+/// - the size is the one SQLite gives after it has read the store, which undoes
+///   a journal left behind. Before that the size may be one that was undone;
+/// - nothing else can write meanwhile, and no journal is left that SQLite did
+///   not undo;
+/// - every page in use is before the end. A store that is damaged may say that
+///   it is smaller than it is, and somebody may still want to recover it.
+///
+/// In any doubt the file stays as it is. One that is not longer is not touched.
+fn cut_at_the_end(
+    connection: &mut Connection,
+    file: &Path,
+    cut: impl FnOnce(&File, u64) -> io::Result<()>,
+) -> Result<(), StoreFailure> {
+    let unavailable = |_: io::Error| StoreFailure::Unavailable;
+    let end = end_of_the_store(connection).map_err(failure)?;
+    if fs::metadata(file).map_err(unavailable)?.len() <= end {
+        return Ok(());
+    }
+    let alone = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(failure)?;
+    let end = end_of_the_store(&alone).map_err(failure)?;
+    let text = |name: &str| -> Result<String, StoreFailure> {
+        alone
+            .pragma_query_value(None, name, |row| row.get(0))
+            .map_err(failure)
+    };
+    let is_certain = end > 0
+        && text("journal_mode")? == "delete"
+        && !journal_of(file).try_exists().map_err(unavailable)?
+        && text("quick_check")? == "ok";
+    if !is_certain {
+        return Err(StoreFailure::Unavailable);
+    }
+    // On most systems closing this file ends the locks of the transaction, so
+    // it is open until the cut is done.
+    let store = owner_only_options().open(file).map_err(unavailable)?;
+    if store.metadata().map_err(unavailable)?.len() > end {
+        cut(&store, end).map_err(unavailable)?;
+    }
+    Ok(())
+}
+
+/// Where the last page of the store ends. Reading it undoes what a journal
+/// left behind says.
+fn end_of_the_store(connection: &Connection) -> rusqlite::Result<u64> {
+    connection.query_row("SELECT count(*) FROM sqlite_schema", [], |_| Ok(()))?;
+    let number = |name: &str| connection.pragma_query_value(None, name, |row| row.get::<_, u32>(0));
+    Ok(u64::from(number("page_count")?) * u64::from(number("page_size")?))
+}
+
+fn journal_of(store_file: &Path) -> PathBuf {
+    let mut journal = store_file.as_os_str().to_owned();
+    journal.push("-journal");
+    PathBuf::from(journal)
 }
 
 /// Changes the setting and reads it back: SQLite ignores the change, without
@@ -313,6 +398,180 @@ mod tests {
         drop(store);
         drop(Store::open(folder.path(), ONE_TABLE).unwrap());
         assert!(content() == cleaned, "only once");
+    }
+
+    /// A folder with a store of many pages, `lost` markers of which were
+    /// deleted, and what the store had before that.
+    fn with_a_deletion() -> (tempfile::TempDir, Vec<u8>) {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(folder.path(), ONE_TABLE).unwrap();
+        let run = |sql: &str| {
+            let run = |unit: &UnitOfWork<'_>| unit.connection().execute(sql, []).map_err(failure);
+            store.unit_of_work(run).unwrap();
+        };
+        run("WITH RECURSIVE numbers (n) AS
+                 (SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < 2000)
+             INSERT INTO things SELECT printf('KEPT %0300d', n) FROM numbers");
+        run("WITH RECURSIVE numbers (n) AS
+                 (SELECT 1 UNION ALL SELECT n + 1 FROM numbers WHERE n < 2000)
+             INSERT INTO things SELECT printf('MARKER %0300d', n) FROM numbers");
+        let before = std::fs::read(folder.path().join(STORE_FILE_NAME)).unwrap();
+        run("DELETE FROM things WHERE name LIKE 'MARKER%'");
+        (folder, before)
+    }
+
+    fn append(file: &Path, bytes: &[u8]) {
+        let mut store = std::fs::OpenOptions::new().append(true).open(file).unwrap();
+        std::io::Write::write_all(&mut store, bytes).unwrap();
+    }
+
+    // SP-018/TC-6
+    #[test]
+    fn sp018_tc6_what_is_after_the_end_is_cut_and_nothing_else() {
+        let (folder, before) = with_a_deletion();
+        let file = folder.path().join(STORE_FILE_NAME);
+        let whole = std::fs::read(&file).unwrap();
+        let after_the_end = &before[whole.len()..];
+        assert!(after_the_end.windows(6).any(|part| part == b"MARKER"));
+        for length in [0, 1, 511, 4_095, 4_096, 4_097, after_the_end.len()] {
+            append(&file, &after_the_end[..length]);
+            let store = Store::open(folder.path(), ONE_TABLE).unwrap();
+            assert!(std::fs::read(&file).unwrap() == whole, "{length} bytes");
+            assert_eq!(names(&store), 2_000);
+        }
+        // It goes on being a store that can be written.
+        let store = Store::open(folder.path(), ONE_TABLE).unwrap();
+        store.unit_of_work(insert).unwrap();
+        assert_eq!(names(&store), 2_001);
+        drop(store);
+        assert_eq!(quick_check(&file), "ok");
+    }
+
+    fn quick_check(file: &Path) -> String {
+        Connection::open(file)
+            .unwrap()
+            .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+            .unwrap()
+    }
+
+    // SP-018/TC-6: with a journal, the store says a size that is not its own.
+    // It is undone first, or the end of the store would be lost.
+    #[test]
+    fn sp018_tc6_a_journal_left_behind_is_undone_before_the_cut() {
+        for tail in [0, 5_000] {
+            let (folder, _) = with_a_deletion();
+            let file = folder.path().join(STORE_FILE_NAME);
+            let whole = std::fs::read(&file).unwrap();
+            let cut_off = tempfile::tempdir().unwrap();
+            let copy = cut_off.path().join(STORE_FILE_NAME);
+            // Another deletion, as it is on the disk just before its journal
+            // goes: written, and the file not yet cut.
+            let mut connection = connect(&file).unwrap();
+            connection.pragma_update(None, "cache_spill", "ON").unwrap();
+            let half = connection.transaction().unwrap();
+            half.execute("DELETE FROM things WHERE rowid > 100", [])
+                .unwrap();
+            half.prepare("PRAGMA incremental_vacuum")
+                .unwrap()
+                .query_map([], |_| Ok(()))
+                .unwrap()
+                .collect::<rusqlite::Result<()>>()
+                .unwrap();
+            half.cache_flush().unwrap();
+            let journal = "bank-classifier.sqlite-journal";
+            std::fs::copy(folder.path().join(journal), cut_off.path().join(journal)).unwrap();
+            // The first page is written by the commit alone.
+            let not_yet_cut = std::fs::read(&file).unwrap();
+            half.commit().unwrap();
+            let mut written = std::fs::read(&file).unwrap();
+            written.extend(&not_yet_cut[written.len()..]);
+            std::fs::write(&copy, &written).unwrap();
+            let pages = u32::from_be_bytes(written[28..32].try_into().unwrap());
+            assert!(u64::from(pages) * 4_096 < whole.len() as u64 / 2, "{pages}");
+            append(&copy, &vec![b'x'; tail]);
+
+            let store = Store::open(cut_off.path(), ONE_TABLE).unwrap();
+            assert!(std::fs::read(&copy).unwrap() == whole, "{tail}");
+            assert_eq!(names(&store), 2_000);
+        }
+    }
+
+    // SP-018/TC-6: a number in the store that is damaged must not cost a page.
+    #[test]
+    fn sp018_a_store_that_says_less_than_it_holds_is_not_cut() {
+        let (folder, _) = with_a_deletion();
+        let file = folder.path().join(STORE_FILE_NAME);
+        let whole = std::fs::read(&file).unwrap();
+        let pages = u32::from_be_bytes(whole[28..32].try_into().unwrap());
+        for said in [1, pages / 2, pages - 1] {
+            let mut damaged = whole.clone();
+            damaged[28..32].copy_from_slice(&said.to_be_bytes());
+            std::fs::write(&file, &damaged).unwrap();
+            let _ = Store::open(folder.path(), ONE_TABLE);
+            assert!(std::fs::read(&file).unwrap() == damaged, "{said}");
+        }
+    }
+
+    // SP-018, Behavior 4: in every doubt the file stays as it is.
+    #[test]
+    fn sp018_a_store_that_cannot_be_cut_stays_and_works() {
+        let (folder, _) = with_a_deletion();
+        let file = folder.path().join(STORE_FILE_NAME);
+        append(&file, b"after the end");
+        let longer = std::fs::read(&file).unwrap();
+        let is_as_it_was = || std::fs::read(&file).unwrap() == longer;
+        let cut = |connection: &mut Connection| {
+            cut_at_the_end(connection, &file, |file, end| {
+                file.set_len(end)?;
+                file.sync_all()
+            })
+        };
+
+        // The system refuses.
+        let mut connection = connect(&file).unwrap();
+        let refused = cut_at_the_end(&mut connection, &file, |_, _| {
+            Err(std::io::ErrorKind::PermissionDenied.into())
+        });
+        assert_eq!(refused, Err(StoreFailure::Unavailable));
+        assert!(is_as_it_was());
+
+        // Another program is writing in it.
+        connection.busy_timeout(std::time::Duration::ZERO).unwrap();
+        let other = Connection::open(&file).unwrap();
+        other.execute_batch("BEGIN IMMEDIATE").unwrap();
+        assert_eq!(cut(&mut connection), Err(StoreFailure::Unavailable));
+        assert!(is_as_it_was());
+        other.execute_batch("ROLLBACK").unwrap();
+
+        // A journal that SQLite did not undo.
+        let journal = folder.path().join("bank-classifier.sqlite-journal");
+        std::fs::write(&journal, [0; 600]).unwrap();
+        assert_eq!(cut(&mut connection), Err(StoreFailure::Unavailable));
+        assert!(is_as_it_was());
+        std::fs::remove_file(&journal).unwrap();
+
+        // The size is of a store with another kind of journal.
+        connection
+            .pragma_update_and_check(None, "journal_mode", "WAL", |_| Ok(()))
+            .unwrap();
+        let length = std::fs::metadata(&file).unwrap().len();
+        assert_eq!(cut(&mut connection), Err(StoreFailure::Unavailable));
+        assert_eq!(std::fs::metadata(&file).unwrap().len(), length);
+        connection
+            .pragma_update_and_check(None, "journal_mode", "DELETE", |_| Ok(()))
+            .unwrap();
+        drop(connection);
+        assert_eq!(quick_check(&file), "ok");
+
+        // Without any of them it is cut.
+        let store = Store::open(folder.path(), ONE_TABLE).unwrap();
+        assert_eq!(names(&store), 2_000);
+        let end = store.lock().query_row(
+            "SELECT page_count * page_size FROM pragma_page_count, pragma_page_size",
+            [],
+            |row| row.get(0),
+        );
+        assert_eq!(Ok(std::fs::metadata(&file).unwrap().len() as i64), end);
     }
 
     #[test]

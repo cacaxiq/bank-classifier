@@ -78,6 +78,8 @@ impl Modify for StartupTokenScheme {
             imports::AmountMode,
             imports::ImportPreview,
             imports::FileKind,
+            imports::MappingNotRemembered,
+            imports::FoundInOtherAccount,
             imports::InterpretedRow,
             imports::Direction,
             imports::RejectReason,
@@ -111,6 +113,7 @@ impl Modify for StartupTokenScheme {
             reporting::TransactionPage,
             reporting::CategoryTotal,
             reporting::MovementTotals,
+            reporting::OlderCardPayments,
             reporting::Summary
         ),
         responses(ProblemResponse)

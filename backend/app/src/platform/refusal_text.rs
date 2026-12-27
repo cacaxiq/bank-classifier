@@ -10,6 +10,32 @@ use super::logging::Cause;
 use super::settings::Settings;
 use super::{files, session};
 
+/// The product was opened again and the page of the running one was opened.
+pub const ALREADY_OPEN: &str =
+    "O Classificador Bancário já está aberto. Abrimos a página no seu navegador.\n";
+
+/// The one that is running is not this program.
+pub const ANOTHER_VERSION: &str = "Está aberta outra versão do Classificador Bancário. Feche a \
+     janela dela e abra este programa outra vez.\n";
+
+/// The other instance has no address: it is stopping, or still starting.
+pub const WAITING: &str = "Aguarde um momento…\n";
+
+/// It did not finish in the time a stop takes.
+pub const NOT_FINISHED: &str = "O Classificador Bancário ainda não acabou de abrir ou de fechar \
+     noutra janela. Os seus dados não foram alterados. Espere um minuto e abra este programa \
+     outra vez. Se voltar a acontecer, reinicie o computador.\n";
+
+/// What to tell when asking for help, below the text that names it: the window
+/// shows no line of the log.
+pub fn code_line(cause: Cause, migration: Option<u32>) -> String {
+    let code = cause.code();
+    match migration {
+        Some(version) => format!("Código: {code} (migração {version})\n"),
+        None => format!("Código: {code}\n"),
+    }
+}
+
 /// The text for the cause of a refused start. `settings` are those of the
 /// start, or none when they are what was refused.
 pub fn refusal_text(cause: Cause, settings: Option<&Settings>) -> String {
@@ -30,8 +56,8 @@ pub fn refusal_text(cause: Cause, settings: Option<&Settings>) -> String {
         ),
         Cause::MigrationFailed => alone(
             "Não foi possível atualizar os seus dados para esta versão. Ficaram como estavam \
-             antes. Volte a usar a versão anterior da aplicação e comunique o problema, com a \
-             última linha do registo mostrada acima.",
+             antes. Volte a usar a versão anterior da aplicação e comunique o problema, com o \
+             código abaixo.",
         ),
         Cause::MigrationCopyFailed => with_folder(
             "Antes de atualizar os seus dados, a aplicação faz uma cópia deles, e não o \
@@ -88,6 +114,7 @@ pub fn refusal_text(cause: Cause, settings: Option<&Settings>) -> String {
         | Cause::PartMissing
         | Cause::PartRepeated
         | Cause::TooManyParts
+        | Cause::LayoutChanged
         | Cause::MappingRequired
         | Cause::MappingInvalid
         | Cause::FileEmpty
@@ -101,16 +128,18 @@ pub fn refusal_text(cause: Cause, settings: Option<&Settings>) -> String {
         | Cause::NoDataRow
         | Cause::ReaderPanicked
         | Cause::NoReadableRows
+        | Cause::SignRequired
+        | Cause::FoundInOtherAccount
         | Cause::MoneyInUnconfirmed => alone(
             "Não foi possível iniciar a aplicação. Tente de novo; se continuar, comunique o \
-             problema, com a última linha do registo mostrada acima.",
+             problema, com o código abaixo.",
         ),
     }
 }
 
-/// What a second start says. The address is shown only when both session
+/// What a second start says when it opens no page. The address is shown only when both session
 /// files are there and nobody else could have written them.
-fn already_running(data_dir: Option<&Path>) -> String {
+pub fn already_running(data_dir: Option<&Path>) -> String {
     const RUNNING: &str = "O Classificador Bancário já está a correr.";
     let address = data_dir
         .filter(|folder| matches!(files::open_to_others(folder), Ok(false)))
@@ -195,6 +224,24 @@ mod tests {
         let of = |port| refusal_text(Cause::PortUnavailable, Some(&settings(folder, port)));
         assert!(of(Some(4321)).starts_with("A porta definida em BANK_CLASSIFIER_PORT"));
         assert!(of(None).starts_with("Não foi possível obter uma porta livre"));
+    }
+
+    // SP-017/TC-3
+    #[test]
+    fn sp017_tc3_the_texts_name_the_code_that_is_shown_below_them() {
+        assert_eq!(
+            code_line(Cause::MigrationFailed, Some(2)),
+            "Código: migration_failed (migração 2)\n"
+        );
+        assert_eq!(
+            code_line(Cause::ServerFailed, None),
+            "Código: server_failed\n"
+        );
+        let settings = settings(Path::new("/dados"), None);
+        for cause in [Cause::MigrationFailed, Cause::ServerFailed] {
+            let text = refusal_text(cause, Some(&settings));
+            assert!(text.ends_with("com o código abaixo.\n"), "{text}");
+        }
     }
 
     #[test]

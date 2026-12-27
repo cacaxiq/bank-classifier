@@ -464,13 +464,13 @@ test('the message of a rule names it, and says so when another correction came a
 });
 
 for (const order of ['most_repeated', 'newest'] as const) {
-  test(`SP-006 Behavior 7: 180 movements of three places, corrected on several pages, ${order}: a walk to the end meets every one`, async ({
+  test(`SP-018/TC-1, TC-4: five pages, ${order}, a correction on each: always forward, and every movement is met`, async ({
     importing: page,
   }) => {
     test.setTimeout(90_000);
-    const places = ['ALFAIATE INVENTADO', 'BARBEARIA INVENTADA', 'CORDOARIA INVENTADA'];
-    const all = places.flatMap((place, at) =>
-      Array.from({ length: 60 }, (_, index): Row => [
+    const sizes = { 'ALFAIATE INVENTADO': 90, 'BARBEARIA INVENTADA': 55, 'CORDOARIA INVENTADA': 45, 'DROGARIA INVENTADA': 40 };
+    const all = Object.entries(sizes).flatMap(([place, size], at) =>
+      Array.from({ length: size }, (_, index): Row => [
         String(28 - ((index + at * 5) % 27)).padStart(2, '0'),
         `COMPRA ${1000 + index} ${place}`,
         '-3.00',
@@ -478,76 +478,69 @@ for (const order of ['most_repeated', 'newest'] as const) {
     );
     await importAndShow(page, 'lugares.csv', all);
     await uncategorizedList(page);
-    const select = page.getByRole('combobox', { name: transactions.order.label });
-    if (order === 'newest') {
-      await select.selectOption(order);
-      await expect(rows(page).first().getByRole('cell').first()).toHaveText('28/03/2026');
-    }
-    await expect(page.getByText('Página 1 de 4')).toBeVisible();
+    await expect(page.getByText('Página 1 de 5')).toBeVisible();
     const next = button(page, messages.pages.next);
     const shown = () => rows(page).getByRole('rowheader').allTextContents();
     const settled = () => expect(page.getByRole('table', { name: /^Movimentos/ })).not.toHaveAttribute('aria-busy');
+    if (order === 'newest') {
+      // Its first reading fails: "Seguinte" is then the first page of that order, not the second.
+      await page.route('**/api/transactions?*order=newest*', (route) => route.abort(), { times: 1 });
+      await page.getByRole('combobox', { name: transactions.order.label }).selectOption(order);
+      await expect(page.getByRole('alert')).toBeVisible();
+      await next.click();
+      await expect(rows(page).first().getByRole('cell').first()).toHaveText('28/03/2026');
+      await expect(page.getByText('Página 1 de 5')).toBeVisible();
+    }
     const corrected: string[] = [];
-    /** Corrects the first of the page and declines its rule. */
-    const correctOne = async () => {
-      const [first] = await shown();
+    const met = new Set<string>();
+    for (let turns = 0; ; turns += 1) {
+      const [first, second] = await shown();
+      (await shown()).forEach((row) => met.add(row));
       await categoryOf(page, first!).selectOption(LEISURE);
       await expect(ruleText(page)).toBeFocused();
       await page.keyboard.press('Escape');
       await expect(categoryOf(page, first!)).toHaveCount(0);
       corrected.push(first!);
-      await expect(count(page, `${180 - corrected.length} movimentos`)).toBeVisible();
+      await expect(count(page, `${all.length - corrected.length} movimentos`)).toBeVisible();
       await settled();
-    };
-    /** Says whether the list started again. */
-    const goOn = async () => {
-      const position = page.locator('.pages__position');
-      const before = await position.textContent();
-      const top = (await shown())[0]!;
+      // The others stay in their places.
+      expect((await shown())[0]).toBe(second);
+      (await shown()).forEach((row) => met.add(row));
+      if (all.every(([, description]) => met.has(description))) {
+        expect(turns).toBeLessThanOrEqual(5);
+        expect(turns).toBeGreaterThanOrEqual(4);
+        break;
+      }
       await next.click();
-      await expect
-        .poll(async () => (await position.textContent()) !== before || (await shown())[0] !== top || (await startedAgain()))
-        .toBe(true);
+      await expect(rows(page).getByRole('rowheader').first()).not.toHaveText(second!);
       await settled();
-      return startedAgain();
-    };
-    const startedAgain = async () => (await page.getByText(transactions.startedAgain.reordered).count()) > 0;
-
-    // On page 2, 3 and 1: every time what is left is met from the start.
-    for (const pages of [1, 2, 0]) {
-      for (let turned = 0; turned < pages; turned += 1) await goOn();
-      await correctOne();
-      await correctOne();
-      if (order === 'most_repeated') {
-        expect(await goOn()).toBe(true);
-        await expect(page.getByText('Página 1 de 4')).toBeVisible();
-        await expect(step(page, transactions.list.heading)).toBeFocused();
-      } else {
-        await select.selectOption('most_repeated');
-        await settled();
-        await select.selectOption('newest');
-        await expect(page.getByText('Página 1 de 4')).toBeVisible();
-        await settled();
-      }
+      await expect(notice(page)).toHaveCount(0);
+      await expect(step(page, transactions.list.heading)).toBeFocused();
+      expect((await shown()).some((row) => !met.has(row))).toBe(true);
     }
-    // The last walk, correcting on the way: by date nothing has to start again.
-    let met = await shown();
-    let restarts = 0;
-    for (let turns = 0; await next.isEnabled(); turns += 1) {
-      expect(turns).toBeLessThan(20);
-      if (turns === 1) {
-        await correctOne();
-        met.push(...(await shown()));
-      }
-      if (await goOn()) {
-        met = [];
-        restarts += 1;
-      }
-      met.push(...(await shown()));
-    }
-    expect(restarts).toBe(order === 'most_repeated' ? 1 : 0);
-    const left = all.map(([, description]) => description).filter((description) => !corrected.includes(description));
-    expect(left.filter((description) => !met.includes(description))).toEqual([]);
-    expect(corrected).toHaveLength(7);
   });
 }
+
+test('SP-018: a double click on what destroys sends one request: a rule undone, a rule and an import deleted', async ({
+  importing: page,
+}) => {
+  const sent: string[] = [];
+  page.on('request', (request) => {
+    if (request.method() === 'DELETE') sent.push(new URL(request.url()).pathname.replace(/[^/]+$/, ''));
+  });
+  await importAndShow(page, 'marco.csv', GYM);
+  await categoryOf(page, PORTO).selectOption(LEISURE);
+  await button(page, copy.proposal.submit).click();
+  await button(page, copy.created.undo).dblclick();
+  await expect(notice(page)).toContainText('anulada. 2 movimentos foram alterados.');
+  await openRules(page);
+  await button(page, 'Eliminar a regra «CONTINENTE»').click();
+  await button(page, copy.deletion.submit).dblclick();
+  await expect(notice(page)).toContainText('Regra «CONTINENTE» → Supermercado eliminada.');
+  await page.getByRole('link', { name: messages.navigation.entries.history, exact: true }).click();
+  await page.getByRole('button', { name: /^Eliminar a importação/ }).click();
+  await button(page, messages.history.deletion.submit).dblclick();
+  await expect(notice(page)).toContainText('4 movimentos removidos.');
+  await expect(page.getByText(messages.history.empty)).toBeVisible();
+  expect(sent).toEqual(['/api/rules/', '/api/rules/', '/api/imports/']);
+});

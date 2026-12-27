@@ -5,7 +5,7 @@ import { newDataDir, readToken, removeDataDir, startApplication } from './harnes
 import { bankExport, filesFolder } from './statement.mjs';
 import { expect, test as base } from './test';
 
-const { firstRun, accounts, errors, notResponding } = messages;
+const { accounts, errors, notResponding } = messages;
 
 /** An application on a folder of its own, which the test stops and starts. */
 const test = base.extend<{ program: { start: () => Promise<{ address: string; stop: () => Promise<void> }> } }>({
@@ -28,12 +28,12 @@ const test = base.extend<{ program: { start: () => Promise<{ address: string; st
 });
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true });
-const nameField = (page: Page) => page.getByRole('textbox', { name: firstRun.name });
+const nameField = (page: Page) => page.getByRole('textbox', { name: accounts.form.name });
 
 /** The whole page says that the application stopped, with nothing to retry. */
 async function expectTheEnd(page: Page) {
   await expect(heading(page, notResponding.title)).toBeFocused();
-  await expect(page.getByText(notResponding.newAddress)).toBeVisible();
+  await expect(page.getByText(notResponding.openAgain)).toBeVisible();
   await expect(page.getByText(notResponding.importing)).toBeVisible();
   await expect(page.getByRole('button')).toHaveCount(0);
   await expect(page.getByRole('navigation')).toHaveCount(0);
@@ -109,5 +109,5 @@ test('SP-003/TC-5: home screen and step 2 of an import open, the program stops',
   await expectTheEnd(page);
 
   await page.goto(second.address);
-  await expect(page.getByRole('row', { name: /Conta à ordem CGD/ }).getByRole('cell').last()).toHaveText('0');
+  await expect(page.getByRole('row', { name: /Conta à ordem CGD/ }).getByRole('cell').nth(1)).toHaveText('0');
 });

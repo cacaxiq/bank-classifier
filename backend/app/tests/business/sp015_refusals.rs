@@ -24,8 +24,9 @@ fn written(mut command: Command) -> String {
         .replace("\r\n", "\n")
 }
 
-/// Refuses the same start captured and in a terminal. Returns the text that
-/// follows the log line, which is the same in both and holds no path.
+/// Refuses the same start captured and in a terminal. Captured, only the log
+/// line is written, and it holds no path; in a terminal, the text and the code
+/// (SP-017, Behavior 5). Returns the text.
 fn explained(folder: &Path, cause: &str, set: impl Fn(&mut Command)) -> String {
     let [captured, shown] = [command(folder), command_in_terminal(folder)].map(|mut command| {
         set(&mut command);
@@ -37,9 +38,16 @@ fn explained(folder: &Path, cause: &str, set: impl Fn(&mut Command)) -> String {
         "{captured}"
     );
     assert!(!captured.contains(folder.to_str().unwrap()), "{captured}");
+    // A second start is no refusal to ask for help with.
+    let code = match cause {
+        "already_running" => String::new(),
+        "migration_failed" => format!("Código: {cause} (migração 1)\n"),
+        _ => format!("Código: {cause}\n"),
+    };
     let text = shown
-        .strip_prefix(&captured)
-        .unwrap_or_else(|| panic!("the log line comes first: {shown}"));
+        .strip_suffix(&code)
+        .unwrap_or_else(|| panic!("the code comes last: {shown}"));
+    assert!(!text.contains('{'), "a line of the log: {shown}");
     for secret in [ACCOUNT, "sqlite3", "SQLite", "database", "os error"] {
         assert!(!shown.contains(secret), "{secret:?} was shown: {shown}");
     }
@@ -75,6 +83,7 @@ fn sp015_tc7_a_store_that_cannot_be_updated_is_explained() {
         .unwrap();
     let text = explained(folder.path(), "migration_failed", |_| {});
     assert!(text.starts_with("Não foi possível atualizar os seus dados para esta versão."));
+    assert!(text.ends_with("com o código abaixo.\n"), "{text}");
     assert!(!text.contains("Pasta de dados"));
 
     fs::remove_file(folder.path().join(COPY)).unwrap();

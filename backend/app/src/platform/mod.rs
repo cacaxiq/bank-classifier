@@ -13,9 +13,13 @@ mod refusal_text;
 mod session;
 pub mod settings;
 mod startup;
+mod stop;
 pub mod store;
 mod token;
+mod window;
 
 pub use startup::run;
 #[cfg(feature = "test-support")]
 pub(crate) use startup::{prepare, run_with, Prepared};
+#[cfg(feature = "test-support")]
+pub(crate) use window::Window;

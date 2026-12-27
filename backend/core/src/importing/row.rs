@@ -28,6 +28,15 @@ pub struct StatementRow {
     pub amount: Money,
 }
 
+impl StatementRow {
+    pub(super) fn inverted(&self) -> Self {
+        StatementRow {
+            amount: self.amount.inverted(),
+            ..self.clone()
+        }
+    }
+}
+
 /// Where the three mapped columns are in a line, and how many columns the
 /// header has.
 #[derive(Debug, Clone, Copy)]

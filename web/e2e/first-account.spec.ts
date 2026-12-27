@@ -6,7 +6,7 @@ import { button, expectResult, read } from './importing';
 import { bankExport, inMemory, MOVEMENTS } from './statement.mjs';
 import { expect, test as testOnAnyData, testOnFreshData as test } from './test';
 
-const copy = messages.firstRun;
+const copy = messages.accounts.form;
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { level: 1, name, exact: true });
 const nameField = (page: Page) => page.getByRole('textbox', { name: copy.name });
@@ -22,7 +22,7 @@ test('S-001/AC-1: the first start invites her to create an account, and then lis
   await page.goto(startupAddress);
   await expect(heading(page, 'Bem-vindo ao Classificador Bancário')).toBeVisible();
   await expect(nameField(page)).toHaveAccessibleDescription('por exemplo, "Conta à ordem CGD"');
-  await expect(page.getByText('Conta à ordem', { exact: true })).toBeVisible();
+  await expect(page.getByRole('radio', { name: 'Conta à ordem' })).toBeChecked();
   // The typefaces of the design system arrive under the product's own policy.
   expect(
     await page.evaluate(async () => {
@@ -37,7 +37,7 @@ test('S-001/AC-1: the first start invites her to create an account, and then lis
   await expect(page).toHaveTitle('Contas · Classificador Bancário');
   const row = page.getByRole('table', { name: 'Contas' }).getByRole('row').nth(1);
   await expect(row.getByRole('rowheader')).toHaveText('Conta à ordem CGD');
-  await expect(row.getByRole('cell')).toHaveText(['Conta à ordem', '0']);
+  await expect(row.getByRole('cell')).toHaveText(['Conta à ordem', '0', 'Não']);
   await expect(page.getByRole('main')).toBeFocused();
   await expectAccessible(page);
 
@@ -60,14 +60,19 @@ test('the first account with the keyboard only, errors included @a11y', async ({
     page.getByRole('link', { name: messages.navigation.entries.transactions }),
     page.getByRole('link', { name: messages.navigation.entries.import }),
     page.getByRole('link', { name: messages.navigation.entries.rules }),
+    page.getByRole('link', { name: messages.navigation.entries.accounts }),
     page.getByRole('link', { name: messages.navigation.entries.history }),
     nameField(page),
+    page.getByRole('radio', { name: 'Conta à ordem' }),
     page.getByRole('button', { name: copy.submit }),
   ]) {
     await page.keyboard.press('Tab');
     await expect(stop).toBeFocused();
     await expect(stop).toBeInViewport();
-    expect(await stop.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe('solid');
+    // The box around a radio button shows the focus, and not the dot.
+    expect(
+      await stop.evaluate((element) => getComputedStyle(element.closest('.choice__option') ?? element).outlineStyle),
+    ).toBe('solid');
   }
   await page.keyboard.press('Enter');
   await expect(page.getByRole('alert')).toHaveText(copy.nameMissing);
@@ -123,7 +128,7 @@ test('both screens, light and dark, 1280 and 320 px @a11y', async ({ page, appli
     }
   };
   await page.goto(startupAddress);
-  await everyLook(copy.title);
+  await everyLook(messages.firstRun.title);
   const created = await page.request.post(`${application.origin}/api/accounts`, {
     headers: {
       Authorization: `Bearer ${readToken(application.folder)}`,
@@ -134,7 +139,7 @@ test('both screens, light and dark, 1280 and 320 px @a11y', async ({ page, appli
   expect(created.status()).toBe(201);
   await page.reload();
   await everyLook(messages.accounts.title);
-  await expect(page.getByRole('cell')).toHaveText([messages.accounts.types.credit_card, '0']);
+  await expect(page.getByRole('cell')).toHaveText([messages.accounts.types.credit_card, '0', 'Não']);
 });
 
 test('SP-015/TC-9: the start offers the import once, until there is a movement @a11y', async ({

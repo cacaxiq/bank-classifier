@@ -39,3 +39,18 @@
 39|closed|security|architect|low|SP-014|Killed within 5 ms of a deletion's end, deleted rows can stay past the end of the file
 40|closed|reviewer|dev-frontend|low|SP-010|By date, going back to the first page is often needless; a changed order can open page 2 unannounced
 41|closed|qa|dev-frontend|low|SP-010|Next page shows page 1 once again after a correction without a rule
+42|open|security|infra|medium|SP-017|A stranger's pull request could offer a file with the program's name
+43|closed|security|dev-backend|low|SP-007|Remembered column names can hold a movement or the account line of a file without header
+44|closed|security|architect|low|SP-017|The browser history keeps the address with a token that no longer works
+45|closed|security|dev-backend|low|SP-017|The log file has no size limit
+46|closed|qa|dev-backend|medium|SP-011|A checking file sent to the card account counts twice
+47|closed|qa|dev-backend|medium|SP-011|A very small first card file can enter with the sign inverted, and it is remembered
+48|closed|qa|dev-frontend|medium|SP-011|The sentence about older card payments can show when nothing is missing
+49|closed|reviewer|dev-frontend|high|SP-018|In lists over 1000, a late reading lets Next skip movements
+50|closed|reviewer|dev-backend|high|SP-007|Remembered columns without a real name fit a file whose columns moved
+51|open|reviewer|dev-frontend|low|SP-011|Changing the amount column clears the sign choice without saying so
+52|open|reviewer|architect|low|SP-011|Bills of a card that was never registered are told as the registered card's
+53|open|reviewer|architect|low|SP-011|The other-account warning can appear for very short files
+54|open|qa|dev-backend|medium|SP-011|After a file went to the wrong account, the right account is told it belongs to the card
+55|open|qa|architect|low|SP-011|The older-bills sentence disappears once a second card account exists
+56|open|qa|dev-frontend|low|SP-011|A checking file sent to a card with remembered columns shows four texts

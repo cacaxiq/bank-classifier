@@ -15,7 +15,9 @@ export function takeTokenFromAddress(): void {
   if (TOKEN_FORMAT.test(token)) {
     window.sessionStorage.setItem(STORAGE_KEY, token);
   }
-  // Out of the address bar, the history and any copied link, valid or not.
+  // Out of the address bar and of any copied link, valid or not. A browser may
+  // still keep the first address in its history: it answers only on this
+  // computer, and only until the program stops.
   window.history.replaceState(
     window.history.state,
     '',

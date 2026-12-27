@@ -1,7 +1,7 @@
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { messages } from '../src/messages';
-import { readToken } from './harness.mjs';
+import { openingPage, readToken } from './harness.mjs';
 import { expect, test } from './test';
 
 async function expectAccessible(page: Page) {
@@ -101,4 +101,27 @@ test('every screen fits a width of 320 px without scrolling sideways @a11y', asy
   await page.route('**/api/session', (route) => route.abort());
   await page.reload();
   await expectToFit(messages.notResponding.title);
+});
+
+test('SP-017/TC-1: the page the program leaves in its folder, opened as a file, shows the product @a11y', async ({
+  page,
+  application,
+  allowedOrigins,
+}) => {
+  const { address, content } = openingPage(application.folder);
+  allowedOrigins.add(new URL('file:///').origin);
+  await page.goto(address);
+  await expect(heading(page, messages.firstRun.title)).toBeVisible();
+  // With the token taken from the address.
+  expect(page.url()).toBe(`${application.origin}/`);
+  await page.reload();
+  await expect(heading(page, messages.firstRun.title)).toBeVisible();
+
+  // In a browser that does not go there by itself, the link does.
+  expect(content).not.toMatch(/<script/i);
+  await page.goto('about:blank');
+  await page.setContent(content.replace(/<meta http-equiv="refresh"[^>]*>/, ''));
+  await expectAccessible(page);
+  await page.getByRole('link', { name: 'Abrir o Classificador Bancário' }).click();
+  await expect(heading(page, messages.firstRun.title)).toBeVisible();
 });

@@ -122,7 +122,7 @@ paths:
     post:
       tags:
       - importing
-      summary: Imports the file with the mapping sent
+      summary: Imports the file with the mapping sent, or with the remembered one when none is sent
       operationId: importStatementFile
       requestBody:
         content:
@@ -643,7 +643,6 @@ components:
       - date_column
       - description_column
       - amount_mode
-      - positive_is_spending
       properties:
         amount_column:
           type: string
@@ -664,7 +663,10 @@ components:
           minimum: 1
         positive_is_spending:
           type: boolean
-          description: Positive amounts in the file are money out. Only `false` is accepted.
+          description: |-
+            Positive amounts in the file are money out: every amount changes sign
+            when it is read. Absent when nobody has decided it: to import it is
+            required, and without it the answer is `sign_required`.
       additionalProperties: false
     Correction:
       type: object
@@ -708,6 +710,28 @@ components:
       type: string
       enum:
       - csv
+    FoundInOtherAccount:
+      type: object
+      required:
+      - account_id
+      - account_name
+      - row_count
+      - file_row_count
+      properties:
+        account_id:
+          type: string
+        account_name:
+          type: string
+        file_row_count:
+          type: integer
+          format: int32
+          description: All the rows of the file that can be read.
+          minimum: 0
+        row_count:
+          type: integer
+          format: int32
+          description: Rows of the file that are in that account and not in this one.
+          minimum: 0
     Health:
       type: object
       required:
@@ -807,6 +831,7 @@ components:
       - sample_rows
       - ignored_line_count
       - layout_changed
+      - sign_undecided
       properties:
         columns:
           type: array
@@ -815,6 +840,11 @@ components:
           description: The names of the columns, each different from the others.
         file_kind:
           $ref: '#/components/schemas/FileKind'
+        found_in_other_account:
+          $ref: '#/components/schemas/FoundInOtherAccount'
+          description: |-
+            Most rows of the file are in another account and not in this one, so
+            the import needs `other_account_confirmed`.
         header_row:
           type: integer
           format: int32
@@ -830,20 +860,37 @@ components:
           items:
             $ref: '#/components/schemas/InterpretedRow'
           description: |-
-            How the rows of `sample_rows` will be read. Present when a mapping
-            applies: the one sent, otherwise the proposed one.
+            How the rows of `sample_rows` will be read, one for one. Present when a
+            mapping applies: the one sent, otherwise the remembered one that fits
+            the file, otherwise the proposed one.
         layout_changed:
           type: boolean
           description: A remembered mapping exists and a mapped column is missing.
+        mapping_not_remembered:
+          $ref: '#/components/schemas/MappingNotRemembered'
+          description: |-
+            Why the mapping that applies will not be remembered with the import;
+            one remembered before is then forgotten. Absent when it will be.
         mostly_money_in:
           type: boolean
           description: |-
             More than half of the amounts of the whole file that are not zero are
-            money in, so the import needs `money_in_confirmed`. Present with
-            `interpreted_rows`.
+            money in, as the mapping that applies reads them, so the import needs
+            `money_in_confirmed`. Present with `interpreted_rows`.
         proposed_mapping:
           $ref: '#/components/schemas/ColumnMapping'
-          description: Present when the names of the three columns are recognised.
+          description: |-
+            Present when the names of the three columns are recognised and no
+            remembered mapping fits the file; or, when a mapping without
+            `positive_is_spending` is sent, that one completed. For a credit card
+            the sign comes from the amounts of the whole file, and is absent when
+            they do not tell: see `sign_undecided`.
+        remembered_mapping:
+          $ref: '#/components/schemas/ColumnMapping'
+          description: |-
+            Present when the account has one, also when another is sent. Its
+            `header_row` is the line with its columns in this file; when the layout
+            changed, the line in the last file it was sent with.
         sample_rows:
           type: array
           items:
@@ -851,8 +898,16 @@ components:
             items:
               type: string
           description: |-
-            The first 10 rows as text. A row has at least one cell per column, and
-            more when the file has.
+            The first 10 rows as text. When the columns are known and they have no
+            money out, or no money in, the first row of the file that has it comes
+            after them: 12 rows at most, in the order of the file. A row has at least
+            one cell per column, and more when the file has.
+        sign_undecided:
+          type: boolean
+          description: |-
+            The file does not show whether its positive amounts are spending: few
+            rows, or no clear majority. Nothing is read until a mapping with
+            `positive_is_spending` is sent.
     ImportResult:
       type: object
       required:
@@ -862,6 +917,9 @@ components:
       properties:
         import:
           $ref: '#/components/schemas/Import'
+        mapping_not_remembered:
+          $ref: '#/components/schemas/MappingNotRemembered'
+          description: Why it was not remembered. Absent when it was.
         mapping_used:
           $ref: '#/components/schemas/ColumnMapping'
         rejected_rows:
@@ -892,6 +950,16 @@ components:
           format: int32
           description: Line number in the file.
           minimum: 0
+    MappingNotRemembered:
+      type: string
+      description: |-
+        A mapped column that cannot be recognised in another file: it has no name in
+        the header, or shares it with another column, or its name has digits or is
+        too long, like data and not like a name.
+      enum:
+      - column_without_name
+      - column_name_repeated
+      - column_name_like_data
     Month:
       type: string
       description: A calendar month, `YYYY-MM`.
@@ -913,6 +981,38 @@ components:
         transaction_count:
           type: integer
           format: int32
+          minimum: 0
+    OlderCardPayments:
+      type: object
+      description: |-
+        Payments of the card, made from checking accounts, that are older than the
+        first movement of the card and have no other side on it: the purchases they
+        paid were never imported.
+      required:
+      - card_account_id
+      - card_account_name
+      - card_first_movement_date
+      - transaction_count
+      - total_cents
+      properties:
+        card_account_id:
+          type: string
+        card_account_name:
+          type: string
+        card_first_movement_date:
+          type: string
+          format: date
+          description: Of the first movement of the card, whatever the period asked.
+        total_cents:
+          type: integer
+          format: int64
+          description: As a positive amount.
+        transaction_count:
+          type: integer
+          format: int32
+          description: |-
+            Of the period and the account asked; of the card, when that is the
+            account.
           minimum: 0
     Problem:
       type: object
@@ -948,10 +1048,13 @@ components:
       - file_too_large
       - file_not_readable
       - file_type_not_accepted
+      - layout_changed
       - mapping_required
       - mapping_invalid
       - no_readable_rows
       - money_in_unconfirmed
+      - sign_required
+      - found_in_other_account
       - rule_text_too_short
       - unexpected_error
     RejectReason:
@@ -1219,13 +1322,22 @@ components:
           description: CSV, at most 10 MB.
         mapping:
           type: string
-          description: JSON text of a ColumnMapping. Required to import.
+          description: |-
+            JSON text of a ColumnMapping. Without it the remembered mapping of the
+            account is used. To import, one of the two is required, and the one
+            sent becomes the remembered one.
           maxLength: 4096
         money_in_confirmed:
           type: boolean
           description: |-
             To import only: the person confirmed a file that is mostly money in.
             Without it such a file is refused with `money_in_unconfirmed`.
+        other_account_confirmed:
+          type: boolean
+          description: |-
+            To import only: the person confirmed the account of a file whose rows
+            are mostly in another one. Without it such a file is refused with
+            `found_in_other_account`.
     Summary:
       type: object
       description: |-
@@ -1279,6 +1391,9 @@ components:
           description: |-
             Of the newest transaction in scope, internal transfers included; absent
             when there is none.
+        older_card_payments:
+          $ref: '#/components/schemas/OlderCardPayments'
+          description: Only when there are any, and there is exactly one credit card account.
         other_spending_cents:
           type: integer
           format: int64

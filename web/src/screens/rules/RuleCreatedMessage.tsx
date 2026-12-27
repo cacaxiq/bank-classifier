@@ -27,6 +27,7 @@ export function RuleCreatedMessage({
   earlier = false,
   corrected,
   uncategorizedName,
+  onUndoing,
   onUndone,
   onGiveBack,
   onGone,
@@ -39,6 +40,8 @@ export function RuleCreatedMessage({
   corrected: Pick<Transaction, 'description' | 'category_name' | 'category_kind'>;
   /** Without it the movement cannot be given back. */
   uncategorizedName: string | undefined;
+  /** The rule is about to go: from now on the movements can change. */
+  onUndoing?: () => void;
   /** The rule is gone, by this button, and so many movements changed. Without it there is no button. */
   onUndone?: (changed: number) => void;
   /** Takes the category of the movement away. */
@@ -53,6 +56,7 @@ export function RuleCreatedMessage({
 
   async function undo(tell: (changed: number) => void) {
     setTask('undoing');
+    onUndoing?.();
     let changed = 0;
     try {
       changed = (await deleteRule(rule.id)).changed_count;

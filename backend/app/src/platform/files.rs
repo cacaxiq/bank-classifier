@@ -14,6 +14,7 @@ pub fn create_owner_only_folder(folder: &Path) -> io::Result<()> {
     if let Some(parent) = folder.parent() {
         fs::create_dir_all(parent)?;
     }
+    #[cfg_attr(not(unix), allow(unused_mut))]
     let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
     {
@@ -73,13 +74,15 @@ pub fn owner_only_options() -> fs::OpenOptions {
     options
 }
 
+/// Replaces the file by a new, empty and owner-only one.
+pub fn replace_by_owner_only_file(file: &Path) -> io::Result<fs::File> {
+    remove_if_present(file)?;
+    owner_only_options().create_new(true).open(file)
+}
+
 /// Replaces the file by a new owner-only one with this content.
 pub fn write_owner_only_file(file: &Path, content: &str) -> io::Result<()> {
-    remove_if_present(file)?;
-    owner_only_options()
-        .create_new(true)
-        .open(file)?
-        .write_all(content.as_bytes())
+    replace_by_owner_only_file(file)?.write_all(content.as_bytes())
 }
 
 pub fn remove_if_present(file: &Path) -> io::Result<()> {

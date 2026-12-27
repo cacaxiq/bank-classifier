@@ -4,11 +4,13 @@ type Environment = Record<string, string | undefined>;
 export type Application = { origin: string; folder: string };
 
 export function selectedEngines(env?: Environment): Engine[];
+export function programPath(env?: Environment, platform?: string): string;
 export function defaultDataDir(env?: Environment, platform?: string): string;
 export function assertNotDefaultDataDir(folder: string, env?: Environment): void;
 export function newDataDir(): string;
 export function removeDataDir(folder: string): void;
 export function readToken(folder: string): string;
+export function openingPage(folder: string): { address: string; content: string };
 export function sharedApplication(env?: Environment): Application;
 export function startApplication(options?: {
   env?: Environment;

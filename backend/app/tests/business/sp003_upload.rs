@@ -12,14 +12,15 @@ use crate::sp001_protection::{assert_problem, Running};
 
 pub const ROUTES: [&str; 2] = ["/api/imports/preview", "/api/imports"];
 
-/// Creates an account and returns its id.
+/// Creates a checking account and returns its id.
 pub async fn new_account(running: &Running, name: &str) -> String {
-    let created = running
-        .post(
-            "/api/accounts",
-            &json!({ "name": name, "type": "checking" }),
-        )
-        .await;
+    new_account_of(running, name, "checking").await
+}
+
+/// Creates an account of a type and returns its id.
+pub async fn new_account_of(running: &Running, name: &str, account_type: &str) -> String {
+    let input = json!({ "name": name, "type": account_type });
+    let created = running.post("/api/accounts", &input).await;
     created.assert_status(StatusCode::CREATED);
     let account: Value = serde_json::from_str(&created.text()).unwrap();
     account["id"].as_str().unwrap().to_string()
@@ -70,7 +71,8 @@ async fn sp003_missing_repeated_and_too_many_parts_are_refused() {
             form(&account, "x")
                 .add_text("a", "")
                 .add_text("b", "")
-                .add_text("c", ""),
+                .add_text("c", "")
+                .add_text("d", ""),
         ];
         for one in forms {
             let refused = running.post_form(route, one).await;
@@ -161,7 +163,7 @@ async fn sp003_a_mapping_that_is_not_valid_is_refused_before_the_file_is_read() 
             "[]",
             "{}",
             &with("amount_mode", json!("debit_credit")),
-            &with("positive_is_spending", json!(true)),
+            &with("positive_is_spending", json!(1)),
             &with("header_row", json!(-1)),
             &with("header_row", json!("1")),
             &with("date_column", json!("Montante")),

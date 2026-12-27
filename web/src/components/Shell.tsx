@@ -1,9 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router';
+import { onImportFailed } from '../api/client';
 import { messages } from '../messages';
 import { Brand } from './Brand';
 import { Button } from './Button';
+import { FilledText } from './FilledText';
 import { Icon } from './Icon';
+import { Message } from './Message';
 import { navigation as wholeNavigation, type NavigationGroup } from './navigation';
 
 const FocusMain = createContext<() => void>(() => {});
@@ -110,8 +113,39 @@ export function Shell({
         )}
       </header>
       <main className="shell__main" id="conteudo" ref={main} tabIndex={-1}>
-        <FocusMain value={focusMain}>{children}</FocusMain>
+        <FocusMain value={focusMain}>
+          <FailedImports focusMain={focusMain} />
+          {children}
+        </FocusMain>
       </main>
+    </div>
+  );
+}
+
+/** Imports that failed after she went on to another screen: each stays until she closes it. */
+function FailedImports({ focusMain }: { focusMain: () => void }) {
+  const [failed, setFailed] = useState<readonly { fileName: string }[]>([]);
+  useEffect(() => onImportFailed((fileName) => setFailed((others) => [...others, { fileName }])), []);
+  if (failed.length === 0) {
+    return null;
+  }
+  return (
+    <div className="failed-imports">
+      {failed.map((one, index) => (
+        <Message
+          key={index}
+          kind="danger"
+          onClose={() => {
+            // The button pressed is about to go away.
+            focusMain();
+            setFailed((all) => all.filter((other) => other !== one));
+          }}
+        >
+          <p>
+            <FilledText text={messages.shell.importFailed} values={{ file: <bdi>{one.fileName}</bdi> }} />
+          </p>
+        </Message>
+      ))}
     </div>
   );
 }

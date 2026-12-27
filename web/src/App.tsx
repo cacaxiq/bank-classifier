@@ -3,6 +3,7 @@ import { BrowserRouter, Route, Routes } from 'react-router';
 import { checkSession, onSessionLost, type SessionState } from './api/client';
 import { takeTokenFromAddress } from './api/startup-token';
 import { Shell } from './components/Shell';
+import { AccountsScreen } from './screens/AccountsScreen';
 import { HistoryScreen } from './screens/HistoryScreen';
 import { HomeScreen } from './screens/HomeScreen';
 import { ImportScreen } from './screens/ImportScreen';
@@ -57,6 +58,7 @@ export function App() {
               <Route path="/importar" element={<ImportScreen />} />
               <Route path="/movimentos" element={<TransactionsScreen />} />
               <Route path="/regras" element={<RulesScreen />} />
+              <Route path="/contas" element={<AccountsScreen />} />
               <Route path="/historico" element={<HistoryScreen />} />
               <Route path="*" element={<HomeScreen />} />
             </Routes>

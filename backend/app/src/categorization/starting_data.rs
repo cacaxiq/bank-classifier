@@ -33,6 +33,17 @@ pub fn load(application: &Application) -> Result<(), LoadStartingDataError> {
     })
 }
 
+/// The name, in the starting data, of the category of both sides of the payment
+/// of a card. The store does not keep the keys of the starting data.
+pub fn card_payment_category() -> String {
+    const KEY: &str = "pagamento_do_cartao_de_credito";
+    parse(PT_PT)
+        .ok()
+        .and_then(|data| data.categories.into_iter().find(|one| one.key == KEY))
+        .expect("the embedded file is checked by a test")
+        .name
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct File {
@@ -136,6 +147,14 @@ mod tests {
     ";
 
     // SP-002/TC-6
+    #[test]
+    fn the_category_of_the_payments_of_a_card_is_there() {
+        let name = card_payment_category();
+        let data = parse(PT_PT).unwrap();
+        let category = data.categories.iter().find(|one| one.name == name);
+        assert_eq!(category.unwrap().kind, CategoryKind::InternalTransfer);
+    }
+
     #[test]
     fn sp002_tc6_the_starting_data_file_is_valid() {
         let data = parse(PT_PT).unwrap();

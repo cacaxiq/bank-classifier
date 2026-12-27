@@ -21,12 +21,15 @@ async function inMemory(file: File): Promise<File> {
 
 export function FileStep({
   accounts,
+  accountId: asked,
   done,
   disabled,
   onChange,
   onRead,
 }: {
   accounts: readonly Account[];
+  /** The one she comes from, if it is there. */
+  accountId?: string;
   /** The next step is open: the main action is there. */
   done: boolean;
   disabled: boolean;
@@ -36,7 +39,9 @@ export function FileStep({
 }) {
   const accountField = useRef<HTMLSelectElement>(null);
   const fileField = useRef<HTMLInputElement>(null);
-  const [accountId, setAccountId] = useState(accounts.length === 1 ? accounts[0]!.id : '');
+  const [accountId, setAccountId] = useState(
+    () => (accounts.length === 1 ? accounts[0] : accounts.find(({ id }) => id === asked))?.id ?? '',
+  );
   const [file, setFile] = useState<File>();
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState(false);

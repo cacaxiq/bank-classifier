@@ -12,6 +12,7 @@ use bank_classifier_core::shared::{self, MonthUnreadable};
 use serde::{Deserialize, Serialize};
 
 use crate::categorization::http::CategoryKind;
+use crate::categorization::starting_data::card_payment_category;
 use crate::importing::imports_http::Direction;
 use crate::platform::application::{date_text, Application};
 use crate::platform::http::{default_limit, page, read_query, ApiError, Id};
@@ -195,6 +196,24 @@ pub struct MovementTotals {
     out_cents: i64,
 }
 
+/// Payments of the card, made from checking accounts, that are older than the
+/// first movement of the card and have no other side on it: the purchases they
+/// paid were never imported.
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+pub struct OlderCardPayments {
+    card_account_id: String,
+    card_account_name: String,
+    /// Of the first movement of the card, whatever the period asked.
+    #[cfg_attr(feature = "test-support", schema(format = Date))]
+    card_first_movement_date: String,
+    /// Of the period and the account asked; of the card, when that is the
+    /// account.
+    transaction_count: u32,
+    /// As a positive amount.
+    total_cents: i64,
+}
+
 /// Internal transfers are in no total. What is uncategorized is in the totals,
 /// and is told apart too.
 #[derive(Debug, Serialize)]
@@ -234,6 +253,10 @@ pub struct Summary {
     #[serde(skip_serializing_if = "Option::is_none")]
     fixed_commitments_share_of_income_basis_points: Option<i64>,
     internal_transfers: MovementTotals,
+    /// Only when there are any, and there is exactly one credit card account.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    older_card_payments: Option<OlderCardPayments>,
     uncategorized: MovementTotals,
     /// Always empty until the groups exist (SP-009).
     #[cfg_attr(feature = "test-support", schema(value_type = Vec<Object>, max_items = 0))]
@@ -298,6 +321,7 @@ pub async fn get_summary(
             GetSummary {
                 transactions: unit,
                 current_owner: &application.current_owner,
+                card_payment_category: &card_payment_category(),
             }
             .run(&filter)
         })
@@ -400,6 +424,18 @@ impl From<reporting::MovementTotals> for MovementTotals {
     }
 }
 
+impl From<reporting::OlderCardPayments> for OlderCardPayments {
+    fn from(older: reporting::OlderCardPayments) -> Self {
+        OlderCardPayments {
+            card_account_id: older.card_account_id,
+            card_account_name: older.card_account_name,
+            card_first_movement_date: date_text(older.card_first_movement_date),
+            transaction_count: older.transaction_count,
+            total_cents: older.total.cents(),
+        }
+    }
+}
+
 impl Summary {
     fn of(summary: reporting::Summary, from: Option<Month>, to: Option<Month>) -> Self {
         let lines = |side: Vec<reporting::CategoryTotal>| {
@@ -420,6 +456,7 @@ impl Summary {
             fixed_commitments_share_of_income_basis_points: summary
                 .fixed_commitments_share_of_income_basis_points,
             internal_transfers: summary.internal_transfers.into(),
+            older_card_payments: summary.older_card_payments.map(OlderCardPayments::from),
             uncategorized: summary.uncategorized.into(),
             top_spending_groups: [],
         }

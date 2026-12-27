@@ -3,7 +3,7 @@
 
 use std::collections::HashSet;
 
-use super::mapping::ColumnMapping;
+use super::mapping::{ColumnMapping, NotRemembered};
 use super::statement::{StatementLine, StatementUnreadable};
 use crate::shared::normalize;
 
@@ -30,6 +30,8 @@ pub trait ColumnNameSource {
 pub struct StatementTable {
     /// The line number of the header in the file.
     pub header_row: u32,
+    /// The texts of the header, as they are in the file.
+    pub header: Vec<String>,
     /// The names of the columns, each different from the others.
     pub columns: Vec<String>,
     pub rows: Vec<StatementLine>,
@@ -53,12 +55,16 @@ pub fn find_table(
     chosen_header: Option<u32>,
 ) -> Result<StatementTable, TableRefused> {
     let found = find_header(&lines, names)
-        .ok_or(TableRefused::Unreadable(StatementUnreadable::TableNotFound))?;
+        .ok_or(TableRefused::Unreadable(StatementUnreadable::TableNotFound));
     let header = match chosen_header {
-        None => found,
-        Some(number) => candidates(&lines)
-            .find(|index| lines[*index].number == number)
-            .ok_or(TableRefused::HeaderInvalid)?,
+        None => found?,
+        Some(number) => {
+            let chosen = candidates(&lines).find(|index| lines[*index].number == number);
+            match chosen {
+                Some(chosen) => chosen,
+                None => return Err(found.err().unwrap_or(TableRefused::HeaderInvalid)),
+            }
+        }
     };
     let line_count = lines.len();
 
@@ -75,12 +81,60 @@ pub fn find_table(
     let header = &lines[header];
     let columns = name_columns(&header.fields);
     Ok(StatementTable {
+        header: header.fields.clone(),
         header_row: header.number,
         proposed_mapping: propose_mapping(header, &columns, names),
         ignored_line_count: u32::try_from(line_count - rows.len() - 1).unwrap_or(u32::MAX),
         columns,
         rows,
     })
+}
+
+/// The mapping with its header on the first line that has every column of it,
+/// wherever that is; nothing when no line has them all, or when that line has
+/// two columns that could be one of them.
+pub(super) fn fit_mapping(
+    lines: &[StatementLine],
+    mapping: &ColumnMapping,
+) -> Option<ColumnMapping> {
+    let header = candidates(lines).find(|index| {
+        let names = name_columns(&lines[*index].fields);
+        mapping
+            .columns()
+            .iter()
+            .all(|column| names.iter().any(|name| name == column))
+    })?;
+    if not_remembered(&lines[header].fields, mapping).is_some() {
+        return None;
+    }
+    Some(ColumnMapping {
+        header_row: lines[header].number,
+        ..mapping.clone()
+    })
+}
+
+/// Why the mapping of a file with this header is not to be remembered, if it
+/// is not: every mapped column needs a text of its own there, and one that is a
+/// name.
+pub(super) fn not_remembered(header: &[String], mapping: &ColumnMapping) -> Option<NotRemembered> {
+    let names = name_columns(header);
+    let texts: Vec<_> = header.iter().map(|text| normalize(text)).collect();
+    let flaw = |column: &&str| {
+        let index = names.iter().position(|name| name == column)?;
+        let is_same = |text: &&String| **text == texts[index];
+        if texts[index].is_empty() {
+            Some(NotRemembered::WithoutName)
+        } else if texts.iter().filter(is_same).count() > 1 {
+            Some(NotRemembered::NameRepeated)
+        } else if names[index] != header[index].trim() {
+            // Cut: a text that long is no name.
+            Some(NotRemembered::NameLikeData)
+        } else {
+            None
+        }
+    };
+    let like_data = || (!mapping.has_only_real_names()).then_some(NotRemembered::NameLikeData);
+    mapping.columns().iter().find_map(flaw).or_else(like_data)
 }
 
 /// The positions of the lines that could be the header. A line of account
@@ -155,6 +209,7 @@ fn propose_mapping(
         date_column: columns[date].clone(),
         description_column: columns[description].clone(),
         amount_column: columns[amount].clone(),
+        positive_is_spending: None,
     })
 }
 
@@ -407,6 +462,84 @@ mod tests {
         // Account data, and a line that does not exist.
         assert_eq!(choose(1).err(), Some(TableRefused::HeaderInvalid));
         assert_eq!(choose(9).err(), Some(TableRefused::HeaderInvalid));
+    }
+
+    // SP-007, Behavior 2
+    #[test]
+    fn sp007_a_mapping_fits_the_first_line_with_all_its_columns() {
+        let line_of = |texts: &[&str], columns: [&str; 3]| {
+            let [date, description, amount] = columns.map(str::to_string);
+            let mapping = ColumnMapping {
+                header_row: 99,
+                date_column: date,
+                description_column: description,
+                amount_column: amount,
+                positive_is_spending: Some(true),
+            };
+            fit_mapping(&lines(texts), &mapping).map(|fit| {
+                assert_eq!(fit.columns(), mapping.columns());
+                assert_eq!(fit.positive_is_spending, Some(true));
+                fit.header_row
+            })
+        };
+        let known = ["Data lançamento", "Descrição", "Montante"];
+        assert_eq!(line_of(&[HEADER, ROW], known), Some(1));
+        let above = ["Conta ;1", "", "Dia;Descrição;Montante", HEADER, HEADER];
+        assert_eq!(line_of(&above, known), Some(4));
+        assert_eq!(line_of(&[ROW, ROW], known), None);
+        assert_eq!(line_of(&[], known), None);
+        // A column that could be another one fits nothing, and a later line
+        // does not take its place.
+        let odd = ["a;a;;b;c", "1;2;3;4;5"];
+        assert_eq!(line_of(&odd, ["a", "b", "c"]), None);
+        assert_eq!(line_of(&odd, ["a (2)", "b", "c"]), None);
+        assert_eq!(line_of(&odd, ["Coluna 3", "b", "c"]), None);
+        assert_eq!(line_of(&["a;b;c;C", "a;b;c;d"], ["a", "b", "c"]), None);
+        assert_eq!(
+            line_of(&["a;b;c;d;d", "1;2;3;4;5"], ["a", "b", "c"]),
+            Some(1)
+        );
+        // As far as a header is looked for, and never among account data.
+        let mut late = vec!["text;1"; 49];
+        late.extend([HEADER, ROW]);
+        assert_eq!(line_of(&late, known), Some(50));
+        late.insert(0, "text;1");
+        assert_eq!(line_of(&late, known), None);
+        assert_eq!(line_of(&["a;b", "1;2"], ["a", "b", "Coluna 3"]), None);
+    }
+
+    // SP-007 after the review of cycle 07
+    #[test]
+    fn sp007_a_mapping_is_remembered_with_names_that_tell_the_columns_apart() {
+        let long = "a".repeat(201);
+        let header = ["Data", "Texto", "", "Valor", "valor ", "Nota 1", &long];
+        let header: Vec<_> = header.iter().map(|text| text.to_string()).collect();
+        let cut = "a".repeat(200);
+        for (column, expected) in [
+            ("Texto", None),
+            ("Coluna 3", Some(NotRemembered::WithoutName)),
+            ("Valor", Some(NotRemembered::NameRepeated)),
+            ("valor", Some(NotRemembered::NameRepeated)),
+            ("Nota 1", Some(NotRemembered::NameLikeData)),
+            (cut.as_str(), Some(NotRemembered::NameLikeData)),
+        ] {
+            let mapping = ColumnMapping {
+                header_row: 1,
+                date_column: "Data".into(),
+                description_column: "Data".into(),
+                amount_column: column.into(),
+                positive_is_spending: None,
+            };
+            assert_eq!(not_remembered(&header, &mapping), expected, "{column}");
+        }
+    }
+
+    #[test]
+    fn a_chosen_header_needs_nothing_else_to_look_like_one() {
+        let texts = ["Dia;Texto;Quantia", "05-03-2026;LOJA;1.00;"];
+        assert!(find(&texts).is_err());
+        let table = find_table(lines(&texts), &names(), Some(1)).ok().unwrap();
+        assert_eq!(numbers(&table), [2]);
     }
 
     #[test]

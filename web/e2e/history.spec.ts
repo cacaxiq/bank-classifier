@@ -204,7 +204,7 @@ test('SP-016/TC-2: an import deleted in another window while she turns the pages
   await expect(notice(other)).toContainText('30 movimentos removidos.');
 
   await button(page, messages.pages.next).click();
-  await expect(notice(page)).toContainText(transactions.startedAgain.changedElsewhere);
+  await expect(notice(page)).toContainText(transactions.takenBack.changedElsewhere);
   await expect(page.getByText('Página 1 de 3')).toBeVisible();
   await expect(count(page, '110 movimentos')).toBeVisible();
   await expect(step(page, transactions.list.heading)).toBeFocused();

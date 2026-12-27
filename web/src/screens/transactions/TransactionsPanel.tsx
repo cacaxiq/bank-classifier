@@ -13,7 +13,7 @@ import { EmptyState, Panel } from '../../components/Panel';
 import { Table } from '../../components/Table';
 import { formatCounted, formatDate, formatMoney } from '../../format';
 import { messages } from '../../messages';
-import { MOVEMENTS_PATH } from './address';
+import { importInto, movementsOf } from './address';
 import { CategorySelect } from './CategorySelect';
 import type { ShownPage } from './walk';
 
@@ -29,6 +29,8 @@ export function TransactionsPanel({
   page,
   limit,
   categoryId,
+  accountId,
+  visit,
   order,
   handle,
   categories,
@@ -39,15 +41,18 @@ export function TransactionsPanel({
   notice,
   onCorrect,
   onRetry,
-  onOffset,
+  onTurn,
   onAskRule,
   onOrder,
 }: {
   /** The last one read; undefined while the first is on its way. */
   page: ShownPage | undefined;
   limit: number;
-  /** The one the address asks for; the page shown can still be of another. */
+  /** The ones the address asks for; the page shown can still be of others. */
   categoryId?: string;
+  accountId?: string;
+  /** Changes each time she follows a link, also to the category already shown. */
+  visit?: string;
   /** The one chosen; the page shown can still be in the other. */
   order: TransactionOrder;
   handle?: Ref<PanelHandle>;
@@ -64,7 +69,7 @@ export function TransactionsPanel({
   notice?: ReactNode;
   onCorrect: (movement: Transaction, categoryId: string) => void;
   onRetry: () => void;
-  onOffset: (offset: number) => void;
+  onTurn: (where: 'next' | 'previous') => void;
   /** She wants to be offered a rule for a movement set by hand. */
   onAskRule: (movement: Transaction) => void;
   onOrder: (order: TransactionOrder) => void;
@@ -72,7 +77,7 @@ export function TransactionsPanel({
   const heading = useRef<HTMLHeadingElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const shown = useRef(page);
-  const shownFilter = useRef<string>(undefined);
+  const asked = useRef<{ categoryId?: string; accountId?: string; visit?: string }>({ accountId, visit });
   const arriving = useRef(false);
   const wasCovered = useRef(covered);
   /** The movement being corrected, then those after it, then those before. */
@@ -90,23 +95,29 @@ export function TransactionsPanel({
     if (!before || !page || before === page) {
       return;
     }
-    if (page.order !== before.order) {
+    if (page.order !== before.order || page.accountId !== before.accountId) {
       place.current = [];
-    } else if (page.offset !== before.offset || (page.restarted && page.restarted !== before.restarted)) {
+    } else if (page.visit !== before.visit) {
       startAtHeading();
     }
   }, [page]);
   // Another set of movements too: at once, because what was pressed goes
   // away, and when it arrives, because the page is then of another height.
   useEffect(() => {
-    if (shownFilter.current !== categoryId) {
-      shownFilter.current = categoryId;
+    const before = asked.current;
+    asked.current = { categoryId, accountId, visit };
+    if (before.categoryId !== categoryId) {
       arriving.current = true;
       place.current = [];
       startAtHeading();
+    } else if (before.accountId !== accountId) {
+      // She is still at the choice of the account.
+      place.current = [];
+    } else if (before.visit !== visit) {
+      startAtHeading();
     }
-  }, [categoryId]);
-  const arrived = page !== undefined && page.categoryId === categoryId;
+  }, [categoryId, accountId, visit]);
+  const arrived = page !== undefined && page.categoryId === categoryId && page.accountId === accountId;
   useEffect(() => {
     if (arrived && arriving.current) {
       arriving.current = false;
@@ -147,7 +158,8 @@ export function TransactionsPanel({
   }
 
   const filter = page?.categoryId === undefined ? undefined : categories?.find(({ id }) => id === page.categoryId);
-  const empty = page?.categoryId !== undefined && page.total_count === 0;
+  const empty = page?.total_count === 0;
+  const everything = movementsOf({ accountId: page?.accountId });
   return (
     <Panel
       heading={copy.heading}
@@ -161,7 +173,7 @@ export function TransactionsPanel({
               <FilledText text={copy.only} values={{ category: <bdi>{filter.name}</bdi> }} />
             </p>
           )}
-          <Link to={MOVEMENTS_PATH}>{copy.showAll}</Link>
+          <Link to={everything}>{copy.showAll}</Link>
         </div>
       )}
       {page?.order !== undefined && !empty && (
@@ -181,16 +193,9 @@ export function TransactionsPanel({
       )}
       {notice && <div className="notice">{notice}</div>}
       {empty ? (
-        <EmptyState
-          title={filter?.kind === 'uncategorized' ? copy.allCategorized : copy.noneInCategory}
-          action={
-            <ButtonLink to={MOVEMENTS_PATH} variant="secondary">
-              {copy.showAll}
-            </ButtonLink>
-          }
-        />
+        <NothingHere page={page} kind={filter?.kind} everything={everything} />
       ) : (
-        <div ref={list}>
+        <div ref={list} className="movements">
           <Table
             caption={copy.heading}
             captionHidden
@@ -213,11 +218,25 @@ export function TransactionsPanel({
                 cell: ({ description }) => <bdi>{description}</bdi>,
               },
               {
+                key: 'account',
+                header: copy.account,
+                align: 'label',
+                cell: ({ account_name }) => <bdi className="movements__account">{account_name}</bdi>,
+              },
+              {
                 key: 'amount',
                 header: copy.amount,
                 align: 'end',
-                cell: ({ amount_cents, direction }) => (
-                  <Amount text={formatMoney(amount_cents)} direction={direction} />
+                cell: ({ amount_cents, direction, category_kind }) => (
+                  <>
+                    <Amount text={formatMoney(amount_cents)} direction={direction} />
+                    {category_kind === 'internal_transfer' && (
+                      <>
+                        {' '}
+                        <span className="movements__apart">{copy.notCounted}</span>
+                      </>
+                    )}
+                  </>
                 ),
               },
               {
@@ -261,10 +280,53 @@ export function TransactionsPanel({
           offset={page.offset}
           limit={limit}
           total={page.total_count}
-          more={page.restart !== undefined}
-          onChange={onOffset}
+          more={page.more}
+          onChange={(offset) => onTurn(offset > page.offset ? 'next' : 'previous')}
         />
       )}
     </Panel>
+  );
+}
+
+/** Why the list is empty, and the way to one that is not. */
+function NothingHere({
+  page,
+  kind,
+  everything,
+}: {
+  page: ShownPage;
+  kind: CategoryOfList['kind'] | undefined;
+  everything: string;
+}) {
+  const inAccount = page.accountId !== undefined;
+  if (page.categoryId === undefined) {
+    return (
+      <EmptyState
+        title={copy.noneInAccount}
+        action={
+          <ButtonLink to={importInto(page.accountId)} variant="secondary" icon="upload">
+            {messages.transactions.import}
+          </ButtonLink>
+        }
+      />
+    );
+  }
+  const title =
+    kind === 'uncategorized'
+      ? inAccount
+        ? copy.allCategorizedInAccount
+        : copy.allCategorized
+      : inAccount
+        ? copy.noneInCategoryAndAccount
+        : copy.noneInCategory;
+  return (
+    <EmptyState
+      title={title}
+      action={
+        <ButtonLink to={everything} variant="secondary">
+          {copy.showAll}
+        </ButtonLink>
+      }
+    />
   );
 }

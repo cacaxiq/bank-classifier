@@ -19,10 +19,12 @@ import { Shell } from '../src/components/Shell';
 import { messages } from '../src/messages';
 import { RuleCreatedMessage } from '../src/screens/rules/RuleCreatedMessage';
 import { RuleDialog } from '../src/screens/rules/RuleDialog';
+import type { CardPurchases } from '../src/screens/transactions/InternalTransfers';
 import { SummaryPanel } from '../src/screens/transactions/SummaryPanel';
 import { TransactionsPanel } from '../src/screens/transactions/TransactionsPanel';
 import { answerWith } from './fake-api';
-import { wholeNavigation } from './samples';
+import { ACCOUNTS, wholeNavigation } from './samples';
+import { AccountFilter } from '../src/screens/transactions/AccountFilter';
 
 const copy = messages.transactions;
 const nothing = () => {};
@@ -61,16 +63,25 @@ const MONTH: Entry[] = [
   [2, 'RENDA DE CASA INVENTADA', -65000, 'Habitação', 'spending'],
 ];
 
+/** The month of the card: what was bought, a refund, and the bill settled. */
+const CARD: Entry[] = [
+  [28, 'COMPRA 0000 LIVRARIA INVENTADA', -3450, 'Lazer e cultura', 'spending'],
+  [23, 'RESTAURANTE DE LADO NENHUM', -4210, 'Restauração', 'spending'],
+  [21, 'DEVOLUCAO LOJA INVENTADA', 2000, 'Lazer e cultura', 'spending'],
+  [12, 'PAGAMENTO CARTAO DE CREDITO', 30000, 'Pagamento do cartão de crédito', 'internal_transfer'],
+  [8, 'SUPERMERCADO INVENTADO', -7725, 'Supermercado', 'spending'],
+];
+
 /** The same month again and again, with amounts that move a little. */
-function movements(months: number, times: number, entries = MONTH): Transaction[] {
+function movements(months: number, times: number, entries = MONTH, account = ACCOUNTS[1]!): Transaction[] {
   return Array.from({ length: months }, (_, back) => String(12 - back).padStart(2, '0')).flatMap((month, back) =>
     entries.flatMap(([day, description, cents, category, kind]) =>
       Array.from({ length: kind === 'spending' && cents > -9000 ? times : 1 }, (_, index) => {
         const amount = Math.round(cents * (1 + ((back * 7 + index * 3) % 5) / 10));
         return {
-          id: `${month}-${day}-${description}-${index}`,
-          account_id: '1',
-          account_name: 'Conta à ordem CGD',
+          id: `${account.id}-${month}-${day}-${description}-${index}`,
+          account_id: account.id,
+          account_name: account.name,
           import_id: '1',
           movement_date: `2026-${month}-${String(day).padStart(2, '0')}`,
           description,
@@ -173,6 +184,9 @@ function Screen({
   offset = 0,
   failed = false,
   only,
+  account,
+  cardPurchases = 'missing',
+  older,
   saving,
   notice,
   children,
@@ -183,25 +197,41 @@ function Screen({
   failed?: boolean;
   /** The category the list is limited to. */
   only?: string;
+  account?: string;
+  cardPurchases?: CardPurchases;
+  older?: Summary['older_card_payments'];
   saving?: Record<string, string>;
   notice?: ReactNode;
   children?: ReactNode;
 }) {
-  const shown = only === undefined ? items : items?.filter(({ category_id }) => category_id === only);
+  const ofAccount = items?.filter(({ account_id }) => account === undefined || account_id === account);
+  const shown = ofAccount?.filter(({ category_id }) => only === undefined || category_id === only);
   return (
     <Shell navigation={wholeNavigation}>
       <Page heading={copy.title} actions={importFile}>
-        <SummaryPanel summary={items && summaryOf(items)} />
+        <AccountFilter accounts={ACCOUNTS} accountId={account} onChoose={nothing} />
+        <SummaryPanel
+          summary={ofAccount && { ...summaryOf(ofAccount), older_card_payments: older }}
+          accountId={account}
+          cardPurchases={cardPurchases}
+        />
         <TransactionsPanel
           page={
             shown && {
               ...pageOf(shown, offset),
+              met: new Set(),
+              changed: false,
+              more: false,
+              visit: shown,
+              asOf: 0,
               categoryId: only,
+              accountId: account,
               order: only === UNCATEGORIZED ? 'most_repeated' : undefined,
             }
           }
           limit={LIMIT}
           categoryId={only}
+          accountId={account}
           categories={items && CATEGORIES}
           saving={saving}
           notice={notice}
@@ -209,7 +239,7 @@ function Screen({
           asking={!items}
           failed={failed}
           onRetry={nothing}
-          onOffset={nothing}
+          onTurn={nothing}
           order="most_repeated"
           onOrder={nothing}
           onAskRule={nothing}
@@ -221,6 +251,20 @@ function Screen({
 }
 
 export const MonthSample = () => <Screen items={movements(1, 2).slice(0, 45)} />;
+const WITH_CARD = [...movements(2, 1), ...movements(1, 1, CARD, ACCOUNTS[0])].sort((one, other) =>
+  other.movement_date.localeCompare(one.movement_date),
+);
+/** The card begins after the checking account, as banks export less of it. */
+const OLDER = {
+  card_account_id: '2',
+  card_account_name: ACCOUNTS[0]!.name,
+  card_first_movement_date: '2026-12-08',
+  transaction_count: 1,
+  total_cents: 36_000,
+};
+export const CardSample = () => <Screen items={WITH_CARD} cardPurchases="there" older={OLDER} />;
+export const CardAccountSample = () => <Screen items={WITH_CARD} cardPurchases="there" account="2" />;
+export const EmptyAccountSample = () => <Screen items={WITH_CARD} cardPurchases="there" account="3" />;
 export const YearSample = () => <Screen items={movements(12, 3)} offset={50} />;
 export const UncategorizedSample = () => (
   <Screen

@@ -1,3 +1,5 @@
+import { Link } from 'react-router';
+
 type Kind = 'spending' | 'income' | 'internal_transfer' | 'uncategorized';
 
 /* A shape for each kind, so the colour is never the only difference. */
@@ -17,12 +19,12 @@ export function CategoryMark({ kind }: { kind: Kind }) {
   );
 }
 
-/** The name of a category with the mark of its kind. */
-export function Category({ name, kind }: { name: string; kind: Kind }) {
+/** The name of a category with the mark of its kind; with `to`, a link to its movements. */
+export function Category({ name, kind, to }: { name: string; kind: Kind; to?: string }) {
   return (
     <span className={`category category--${kind}`}>
       <CategoryMark kind={kind} />
-      <span>{name}</span>
+      {to === undefined ? <span>{name}</span> : <Link to={to}>{name}</Link>}
     </span>
   );
 }

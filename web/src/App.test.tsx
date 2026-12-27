@@ -100,6 +100,6 @@ test('a page opened after the program stopped has the focus on the heading and s
   render(<App />);
   const title = await heading(messages.notResponding.title);
   expect(document.activeElement).toBe(title);
-  expect(screen.getByText(messages.notResponding.newAddress)).toBeDefined();
+  expect(screen.getByText(messages.notResponding.openAgain)).toBeDefined();
   expect(screen.getByText(messages.notResponding.importing)).toBeDefined();
 });

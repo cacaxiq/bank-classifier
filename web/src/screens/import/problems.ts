@@ -21,6 +21,10 @@ export function importProblem(failure: unknown): string {
   switch (failure instanceof ApiFailure ? failure.code : undefined) {
     case 'no_readable_rows':
       return problems.no_readable_rows;
+    case 'sign_required':
+      return messages.import.columns.sign.missing;
+    case 'layout_changed':
+      return messages.import.columns.layoutChanged;
     case 'mapping_invalid':
       return problems.mapping_invalid;
     default:

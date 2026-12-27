@@ -4,7 +4,7 @@ title: Architecture — Bank Classifier
 status: approved
 date: 2026-12-26
 author: architect
-version: 13
+version: 15
 backend_variant: rust   # decided by the user on 2026-12-26 (OQ-1); section 10.1
 ---
 
@@ -35,6 +35,10 @@ Design for the MVP in [[prd]] (stories S-001 to S-008). Sections 1–7 name no t
 **Revision 12 (2026-12-27).** §4.2: no spill and no free pages in the store, from the security check of cycle 06.
 
 **Revision 13 (2026-12-27).** Answers the reports of cycle 06 and makes the product usable on the owner's computer. What changed: one file for each system, built and tested by GitHub Actions and opened by double click ([[0018-one-file-per-system-built-by-github-actions]], proposed — sections 5, 7.2, 7.4, 8, 9.1, 10.1, 12); a port chosen at random by the process ([[0015-free-port-at-each-start-and-one-instance-per-data-folder]], amended); nothing past the end of the store, and the copy before a migration goes with the first deletion (4.2); how many screenshots a cycle keeps (6); two more routes in the list of section 7.5. Contexts, contracts, data model and stack did not change; no migration. Built by SP-017 and SP-018.
+
+**Revision 14 (2026-12-27).** From the security check of cycle 07 (C17, C18): the browser keeps in its history the address the program opened, with the start-up token. This is accepted: the token is made anew at each start and opens nothing once the program has stopped, and the address answers only on this computer. (A browser that synchronises its history shows the address on the person's other devices, where it opens nothing.) The log on disk is capped at 5 MB, with one earlier file.
+
+**Revision 15 (2026-12-27).** From the checks of cycle 07: when a mapping is remembered (SP-007), when a sign is proposed and a file found in another account (SP-011). The import request has up to five parts: file, account, mapping, `money_in_confirmed`, `other_account_confirmed`. The contract in force is `contracts/openapi.yaml`.
 
 **The three questions this document answers**
 

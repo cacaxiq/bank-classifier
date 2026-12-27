@@ -1303,8 +1303,15 @@
   gap: var(--space-6);
   padding-top: var(--space-4);
 }
-.panel:has(> .sides) {
+.summary {
+  display: grid;
+  gap: var(--space-4);
   container-type: inline-size;
+}
+/* Of another account: only when the answer takes long enough to be noticed. */
+.summary--refreshing > * {
+  opacity: 0.5;
+  transition: opacity var(--motion-fast) ease-out 200ms;
 }
 /* Spending has more lines, so it has more room. */
 @container (min-width: 48rem) {
@@ -1441,6 +1448,7 @@
     grid-auto-flow: column;
   }
   .choice__option {
+    text-align: center;
     flex-direction: column;
     justify-content: center;
     gap: var(--space-1);
@@ -1941,4 +1949,209 @@
 /* What stops being decided by a rule: said as large as what stays. */
 .preview__leaves > .icon {
   color: var(--color-text-muted);
+}
+
+/* An account: the mark tells a card from a checking account, beside the word */
+.account {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.account > bdi {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.account__mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius-control);
+  background: var(--color-surface-sunken);
+  color: var(--color-text-muted);
+}
+.account__mark--credit_card {
+  background: var(--color-primary-soft);
+  color: var(--color-on-primary-soft);
+}
+.accounts .table tbody :is(th, td) {
+  vertical-align: middle;
+}
+.dialog-form {
+  display: grid;
+  gap: var(--space-5);
+}
+
+/* What is in no total: quiet, apart from what counts, with the reason */
+.apart {
+  display: grid;
+  gap: var(--space-3) var(--space-6);
+  padding: var(--space-4);
+  border: 1px dashed var(--color-border-control);
+  border-radius: var(--radius-control);
+}
+.apart__heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: inherit;
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+}
+.apart__figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+}
+.apart__figures dt {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+.apart__figures dt > .icon {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+.apart__figures dd {
+  margin: 0;
+  font-weight: var(--weight-strong);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.apart__why {
+  display: grid;
+  gap: var(--space-1);
+  max-width: 38rem;
+  color: var(--color-text-muted);
+}
+
+/* A movement: whose it is, and whether it counts */
+.movements__account {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+  overflow-wrap: anywhere;
+}
+.movements__apart {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+}
+/* The description is what is read: it has the most room. */
+@container (min-width: 36.01rem) {
+  .movements .table .table__cell--label {
+    width: 16.5%;
+    padding-right: 0;
+  }
+  .movements .table .table__cell--control {
+    width: 34%;
+    padding-inline: 0;
+  }
+  .accounts .table tbody td:nth-of-type(1) {
+    white-space: nowrap;
+  }
+}
+/* The names of the totals are links: the line says so, and the table stays quiet. */
+.totals .category a {
+  color: inherit;
+  text-decoration-color: var(--color-border-control);
+  text-decoration-thickness: 1px;
+}
+.totals .category a:hover {
+  color: var(--color-primary);
+  text-decoration-color: currentcolor;
+}
+@container (min-width: 48rem) {
+  .apart {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+  }
+  .apart__heading {
+    grid-column: 1 / -1;
+  }
+  .apart__why {
+    max-width: none;
+    padding-left: var(--space-6);
+    border-left: 1px solid var(--color-border);
+  }
+}
+
+/* About one of the fields side by side: right after it for who reads in
+   order, and under the whole line while there is one. */
+@media (min-width: 52rem) {
+  .fields > .fields__note {
+    grid-column: 1 / -1;
+    grid-row: 5;
+    padding-top: var(--space-3);
+  }
+}
+/* What a positive amount is: with a ground only when it is proposed */
+.sign--proposed {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-primary-soft);
+}
+/* How it is read: the word beside the amount is what she has to check */
+.reading {
+  display: grid;
+  gap: var(--space-2);
+}
+.reading__sides {
+  min-height: 1.5em;
+  padding-inline: var(--space-2);
+  color: var(--color-text-muted);
+}
+.amount__word {
+  min-width: 4rem;
+  text-align: start;
+  font-weight: var(--weight-regular);
+}
+@media (max-width: 30rem) {
+  .amount__word {
+    min-width: 0;
+  }
+  .reading .amount {
+    gap: var(--space-1);
+  }
+}
+/* The mapping in words */
+.mapping {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+  margin: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-sunken);
+}
+.mapping dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+.mapping dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-weight: var(--weight-strong);
+}
+/* An import that failed after she left it: seen wherever she is in the page */
+.failed-imports {
+  position: sticky;
+  z-index: 2;
+  top: var(--space-3);
+  display: grid;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+}
+.failed-imports > .message {
+  box-shadow: var(--shadow-raised);
+}
+.sign__said {
+  display: grid;
+  gap: var(--space-1);
+  margin-bottom: var(--space-1);
 }

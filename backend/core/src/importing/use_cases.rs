@@ -1,6 +1,8 @@
 use thiserror::Error;
+use time::OffsetDateTime;
 
 use super::account::{Account, AccountName, AccountNameInvalid, AccountSummary, AccountType};
+use super::mapping::ColumnMapping;
 use crate::ports::{Clock, CurrentOwner, IdGenerator, StoreFailure};
 use crate::shared::OwnerId;
 
@@ -10,6 +12,26 @@ pub trait AccountRepository {
     fn insert(&self, account: &Account) -> Result<(), StoreFailure>;
     /// The name of the account, or nothing when the owner has no such account.
     fn find_name(&self, owner: &OwnerId, id: &str) -> Result<Option<String>, StoreFailure>;
+    /// How the files of the account are read, or nothing when the owner has no
+    /// such account.
+    fn find_reading(
+        &self,
+        owner: &OwnerId,
+        id: &str,
+    ) -> Result<Option<AccountReading>, StoreFailure>;
+    /// Replaces the mapping of the account as a whole. The same choice of
+    /// columns and sign keeps the instant since when it is remembered.
+    fn remember_mapping(
+        &self,
+        owner: &OwnerId,
+        account_id: &str,
+        mapping: &ColumnMapping,
+        now: OffsetDateTime,
+    ) -> Result<(), StoreFailure>;
+    fn forget_mapping(&self, owner: &OwnerId, account_id: &str) -> Result<(), StoreFailure>;
+    /// Forgets the mappings that no import left was read with: those of an
+    /// account without an import since they are remembered.
+    fn forget_unused_mappings(&self, owner: &OwnerId) -> Result<(), StoreFailure>;
     /// By name.
     fn list(&self, owner: &OwnerId) -> Result<Vec<AccountSummary>, StoreFailure>;
 }
@@ -73,15 +95,32 @@ impl ListAccounts<'_> {
     }
 }
 
-/// The name of an account of the current owner, if it exists.
+/// What reading a statement file takes from its account.
+pub struct AccountReading {
+    pub account_type: AccountType,
+    /// The one in the store.
+    pub mapping: Option<ColumnMapping>,
+}
+
+impl AccountReading {
+    /// The mapping of the account, unless it is of the kind that is not
+    /// remembered.
+    pub(super) fn remembered(&self) -> Option<&ColumnMapping> {
+        self.mapping
+            .as_ref()
+            .filter(|mapping| mapping.has_only_real_names())
+    }
+}
+
+/// How the files of an account of the current owner are read, if it exists.
 pub struct FindAccount<'a> {
     pub accounts: &'a dyn AccountRepository,
     pub current_owner: &'a dyn CurrentOwner,
 }
 
 impl FindAccount<'_> {
-    pub fn run(&self, id: &str) -> Result<Option<String>, StoreFailure> {
+    pub fn run(&self, id: &str) -> Result<Option<AccountReading>, StoreFailure> {
         self.accounts
-            .find_name(&self.current_owner.current_owner(), id)
+            .find_reading(&self.current_owner.current_owner(), id)
     }
 }

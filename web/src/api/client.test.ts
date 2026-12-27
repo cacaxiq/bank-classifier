@@ -100,7 +100,7 @@ test('SP-004 Behavior 10: an import that ends tells whoever listens; one refused
     importStatement(
       { accountId: '1', file: new File(['x'], 'extrato.csv') },
       { header_row: 1, date_column: 'a', description_column: 'b', amount_mode: 'signed', positive_is_spending: false },
-      false,
+      {},
     );
   fetchMock.mockImplementationOnce(async () => problem(422, 'no_readable_rows'));
   await expect(send()).rejects.toThrow('no_readable_rows');

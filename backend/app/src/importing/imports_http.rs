@@ -7,8 +7,9 @@ use axum::http::StatusCode;
 use axum::routing::post;
 use axum::{Json, Router};
 use bank_classifier_core::importing::{
-    self, FindAccount, ImportStatementFile, ImportStatementFileError, PreviewStatementFile,
-    ReadStatementFile, StatementRefused, StatementUnreadable,
+    self, AccountReading, FindAccount, FindElsewhere, FoundElsewhere, ImportStatementFile,
+    ImportStatementFileError, PreviewStatementFile, ReadStatementFile, StatementRefused,
+    StatementUnreadable,
 };
 use bank_classifier_core::shared;
 use serde::{Deserialize, Serialize};
@@ -18,7 +19,7 @@ use super::column_names::EmbeddedColumnNames;
 use super::csv_reader::CsvReader;
 use super::upload::{self, Upload, MAX_MAPPING_BYTES};
 use crate::platform::application::{contained, date_text, instant_text, Application, Subscribers};
-use crate::platform::http::{ApiError, ProblemCode};
+use crate::platform::http::{present, ApiError, ProblemCode};
 use crate::platform::logging::{self, Cause, Event, Field};
 
 pub fn routes() -> Router<Application> {
@@ -36,13 +37,20 @@ pub struct StatementUpload {
     /// CSV, at most 10 MB.
     #[schema(value_type = String, format = Binary)]
     file: Vec<u8>,
-    /// JSON text of a ColumnMapping. Required to import.
+    /// JSON text of a ColumnMapping. Without it the remembered mapping of the
+    /// account is used. To import, one of the two is required, and the one
+    /// sent becomes the remembered one.
     #[schema(max_length = 4096, nullable = false)]
     mapping: Option<String>,
     /// To import only: the person confirmed a file that is mostly money in.
     /// Without it such a file is refused with `money_in_unconfirmed`.
     #[schema(nullable = false)]
     money_in_confirmed: Option<bool>,
+    /// To import only: the person confirmed the account of a file whose rows
+    /// are mostly in another one. Without it such a file is refused with
+    /// `found_in_other_account`.
+    #[schema(nullable = false)]
+    other_account_confirmed: Option<bool>,
 }
 
 /// How the columns of the file are read. A column is named as in `columns` of
@@ -63,8 +71,16 @@ pub struct ColumnMapping {
     #[cfg_attr(feature = "test-support", schema(max_length = 200, nullable = false))]
     #[serde(skip_serializing_if = "Option::is_none")]
     amount_column: Option<String>,
-    /// Positive amounts in the file are money out. Only `false` is accepted.
-    positive_is_spending: bool,
+    /// Positive amounts in the file are money out: every amount changes sign
+    /// when it is read. Absent when nobody has decided it: to import it is
+    /// required, and without it the answer is `sign_required`.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(
+        default,
+        deserialize_with = "present",
+        skip_serializing_if = "Option::is_none"
+    )]
+    positive_is_spending: Option<bool>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -82,28 +98,80 @@ pub struct ImportPreview {
     header_row: u32,
     /// The names of the columns, each different from the others.
     columns: Vec<String>,
-    /// The first 10 rows as text. A row has at least one cell per column, and
-    /// more when the file has.
+    /// The first 10 rows as text. When the columns are known and they have no
+    /// money out, or no money in, the first row of the file that has it comes
+    /// after them: 12 rows at most, in the order of the file. A row has at least
+    /// one cell per column, and more when the file has.
     sample_rows: Vec<Vec<String>>,
     /// Lines with content outside the table; their text is never returned.
     ignored_line_count: u32,
     /// A remembered mapping exists and a mapped column is missing.
     layout_changed: bool,
-    /// Present when the names of the three columns are recognised.
+    /// Present when the account has one, also when another is sent. Its
+    /// `header_row` is the line with its columns in this file; when the layout
+    /// changed, the line in the last file it was sent with.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    remembered_mapping: Option<ColumnMapping>,
+    /// Present when the names of the three columns are recognised and no
+    /// remembered mapping fits the file; or, when a mapping without
+    /// `positive_is_spending` is sent, that one completed. For a credit card
+    /// the sign comes from the amounts of the whole file, and is absent when
+    /// they do not tell: see `sign_undecided`.
     #[cfg_attr(feature = "test-support", schema(nullable = false))]
     #[serde(skip_serializing_if = "Option::is_none")]
     proposed_mapping: Option<ColumnMapping>,
-    /// How the rows of `sample_rows` will be read. Present when a mapping
-    /// applies: the one sent, otherwise the proposed one.
+    /// The file does not show whether its positive amounts are spending: few
+    /// rows, or no clear majority. Nothing is read until a mapping with
+    /// `positive_is_spending` is sent.
+    sign_undecided: bool,
+    /// Why the mapping that applies will not be remembered with the import;
+    /// one remembered before is then forgotten. Absent when it will be.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mapping_not_remembered: Option<MappingNotRemembered>,
+    /// Most rows of the file are in another account and not in this one, so
+    /// the import needs `other_account_confirmed`.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    found_in_other_account: Option<FoundInOtherAccount>,
+    /// How the rows of `sample_rows` will be read, one for one. Present when a
+    /// mapping applies: the one sent, otherwise the remembered one that fits
+    /// the file, otherwise the proposed one.
     #[cfg_attr(feature = "test-support", schema(nullable = false))]
     #[serde(skip_serializing_if = "Option::is_none")]
     interpreted_rows: Option<Vec<InterpretedRow>>,
     /// More than half of the amounts of the whole file that are not zero are
-    /// money in, so the import needs `money_in_confirmed`. Present with
-    /// `interpreted_rows`.
+    /// money in, as the mapping that applies reads them, so the import needs
+    /// `money_in_confirmed`. Present with `interpreted_rows`.
     #[cfg_attr(feature = "test-support", schema(nullable = false))]
     #[serde(skip_serializing_if = "Option::is_none")]
     mostly_money_in: Option<bool>,
+}
+
+/// A mapped column that cannot be recognised in another file: it has no name in
+/// the header, or shares it with another column, or its name has digits or is
+/// too long, like data and not like a name.
+#[derive(Debug, Clone, Copy, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+pub enum MappingNotRemembered {
+    #[serde(rename = "column_without_name")]
+    WithoutName,
+    #[serde(rename = "column_name_repeated")]
+    NameRepeated,
+    #[serde(rename = "column_name_like_data")]
+    NameLikeData,
+}
+
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+pub struct FoundInOtherAccount {
+    account_id: String,
+    account_name: String,
+    /// Rows of the file that are in that account and not in this one.
+    row_count: u32,
+    /// All the rows of the file that can be read.
+    file_row_count: u32,
 }
 
 #[derive(Debug, Serialize)]
@@ -162,6 +230,10 @@ pub enum RejectReason {
 pub struct ImportResult {
     import: Import,
     mapping_used: ColumnMapping,
+    /// Why it was not remembered. Absent when it was.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mapping_not_remembered: Option<MappingNotRemembered>,
     /// Told once and never stored.
     rejected_rows: Vec<RejectedRow>,
 }
@@ -223,22 +295,35 @@ async fn preview(
     record: &mut Record,
 ) -> Result<ImportPreview, ApiError> {
     let upload = upload::receive(request, &application.statement_limits).await?;
-    let mapping = check(application, &upload, record).await?;
+    let (sent, account) = check(application, &upload, record).await?;
     let reader = CsvReader {
         limits: application.statement_limits,
     };
-    let preview = contained(move || {
+    let account_id = upload.account_id.clone();
+    let mut preview = contained(move || {
         PreviewStatementFile {
             reader: &reader,
             column_names: &EmbeddedColumnNames,
         }
-        .run(&upload.file, mapping.as_ref())
+        .run(&upload.file, sent.as_ref(), &account)
     })
     .await
     .ok_or_else(reader_panicked)??;
     record.add(Field::Rows(preview.row_count));
     record.add(Field::IgnoredLines(preview.ignored_line_count));
-    Ok(preview.into())
+    let rows = std::mem::take(&mut preview.rows);
+    let found = application
+        .run(move |application, unit| {
+            FindElsewhere {
+                accounts: unit,
+                imports: unit,
+                current_owner: &application.current_owner,
+            }
+            .run(&account_id, &rows)
+            .map_err(ApiError::from)
+        })
+        .await?;
+    Ok(ImportPreview::of(preview, found))
 }
 
 #[cfg_attr(feature = "test-support", utoipa::path(
@@ -246,7 +331,7 @@ async fn preview(
     path = "/imports",
     operation_id = "importStatementFile",
     tag = "importing",
-    summary = "Imports the file with the mapping sent",
+    summary = "Imports the file with the mapping sent, or with the remembered one when none is sent",
     request_body(content = StatementUpload, content_type = "multipart/form-data"),
     responses(
         (status = 201, description = "The import, and the rows left out", body = ImportResult),
@@ -273,17 +358,13 @@ async fn import(
     record: &mut Record,
 ) -> Result<ImportResult, ApiError> {
     let upload = upload::receive(request, &application.statement_limits).await?;
-    let mapping = check(application, &upload, record)
-        .await?
-        .ok_or(ApiError::unprocessable(
-            ProblemCode::MappingRequired,
-            Cause::MappingRequired,
-        ))?;
+    let (sent, account) = check(application, &upload, record).await?;
     let Upload {
         account_id,
         file,
         file_name,
         money_in_confirmed,
+        other_account_confirmed,
         ..
     } = upload;
 
@@ -291,18 +372,17 @@ async fn import(
     let reader = CsvReader {
         limits: application.statement_limits,
     };
-    let (statement, mapping) = contained(move || {
+    let statement = contained(move || {
         ReadStatementFile {
             reader: &reader,
             column_names: &EmbeddedColumnNames,
         }
-        .run(&file, &mapping, money_in_confirmed)
-        .map(|statement| (statement, mapping))
+        .run(&file, sent, &account, money_in_confirmed)
     })
     .await
     .ok_or_else(reader_panicked)??;
 
-    let (stored, rejected) = application
+    let (stored, statement) = application
         .run(move |application, unit| {
             ImportStatementFile {
                 accounts: unit,
@@ -312,16 +392,21 @@ async fn import(
                 clock: &application.clock,
                 ids: &application.ids,
             }
-            .run(&account_id, &file_name, &statement)
-            .map(|stored| (stored, statement.rejected))
+            .run(&account_id, &file_name, &statement, other_account_confirmed)
+            .map(|stored| (stored, statement))
             .map_err(ApiError::from)
         })
         .await?;
     record.import(&stored.import);
     Ok(ImportResult {
         import: stored.into(),
-        mapping_used: mapping.into(),
-        rejected_rows: rejected.into_iter().map(RejectedRow::from).collect(),
+        mapping_used: statement.mapping.into(),
+        mapping_not_remembered: statement.not_remembered.map(MappingNotRemembered::from),
+        rejected_rows: statement
+            .rejected
+            .into_iter()
+            .map(RejectedRow::from)
+            .collect(),
     })
 }
 
@@ -363,12 +448,13 @@ impl Record {
     }
 }
 
-/// The account exists, and the mapping, when there is one, has a valid form.
+/// The mapping sent, whose form is valid, and what is known of the account,
+/// which exists.
 async fn check(
     application: &Application,
     upload: &Upload,
     record: &mut Record,
-) -> Result<Option<importing::ColumnMapping>, ApiError> {
+) -> Result<(Option<importing::ColumnMapping>, AccountReading), ApiError> {
     let account_id = upload.account_id.clone();
     let account = application
         .run(move |application, unit| {
@@ -379,15 +465,14 @@ async fn check(
             .run(&account_id)
             .map_err(ApiError::from)
         })
-        .await?;
-    if account.is_none() {
-        return Err(ApiError::not_found());
-    }
+        .await?
+        .ok_or(ApiError::not_found())?;
     // Only now: before, it was text sent by somebody.
     record
         .fields
         .extend(Uuid::parse_str(&upload.account_id).map(Field::Account));
-    upload.mapping.as_deref().map(read_mapping).transpose()
+    let sent = upload.mapping.as_deref().map(read_mapping).transpose()?;
+    Ok((sent, account))
 }
 
 fn read_mapping(text: &[u8]) -> Result<importing::ColumnMapping, ApiError> {
@@ -401,8 +486,9 @@ fn read_mapping(text: &[u8]) -> Result<importing::ColumnMapping, ApiError> {
         date_column: sent.date_column,
         description_column: sent.description_column,
         amount_column: sent.amount_column.ok_or_else(invalid)?,
+        positive_is_spending: sent.positive_is_spending,
     };
-    if sent.positive_is_spending || !mapping.has_distinct_columns() {
+    if !mapping.has_distinct_columns() {
         return Err(invalid());
     }
     Ok(mapping)
@@ -417,6 +503,15 @@ impl From<StatementRefused> for ApiError {
     fn from(refused: StatementRefused) -> Self {
         match refused {
             StatementRefused::Unreadable(reason) => reason.into(),
+            StatementRefused::MappingRequired => {
+                ApiError::unprocessable(ProblemCode::MappingRequired, Cause::MappingRequired)
+            }
+            StatementRefused::LayoutChanged => {
+                ApiError::conflict(ProblemCode::LayoutChanged, Cause::LayoutChanged)
+            }
+            StatementRefused::SignRequired => {
+                ApiError::unprocessable(ProblemCode::SignRequired, Cause::SignRequired)
+            }
             StatementRefused::MappingInvalid => {
                 ApiError::unprocessable(ProblemCode::MappingInvalid, Cause::MappingInvalid)
             }
@@ -452,6 +547,9 @@ impl From<ImportStatementFileError> for ApiError {
     fn from(error: ImportStatementFileError) -> Self {
         match error {
             ImportStatementFileError::AccountUnknown => ApiError::not_found(),
+            ImportStatementFileError::FoundElsewhere => {
+                ApiError::conflict(ProblemCode::FoundInOtherAccount, Cause::FoundInOtherAccount)
+            }
             ImportStatementFileError::Store(failure) => failure.into(),
         }
     }
@@ -465,26 +563,52 @@ impl From<importing::ColumnMapping> for ColumnMapping {
             description_column: mapping.description_column,
             amount_mode: AmountMode::Signed,
             amount_column: Some(mapping.amount_column),
-            positive_is_spending: false,
+            positive_is_spending: mapping.positive_is_spending,
         }
     }
 }
 
-impl From<importing::StatementPreview> for ImportPreview {
-    fn from(preview: importing::StatementPreview) -> Self {
+impl ImportPreview {
+    fn of(preview: importing::StatementPreview, found: Option<FoundElsewhere>) -> Self {
         ImportPreview {
             file_kind: FileKind::Csv,
             header_row: preview.header_row,
             columns: preview.columns,
             sample_rows: preview.sample_rows,
             ignored_line_count: preview.ignored_line_count,
-            // No mapping is remembered yet (SP-007).
-            layout_changed: false,
+            layout_changed: preview.layout_changed,
+            remembered_mapping: preview.remembered_mapping.map(ColumnMapping::from),
             proposed_mapping: preview.proposed_mapping.map(ColumnMapping::from),
+            sign_undecided: preview.sign_undecided,
+            mapping_not_remembered: preview.not_remembered.map(MappingNotRemembered::from),
+            found_in_other_account: found.map(FoundInOtherAccount::from),
             interpreted_rows: preview
                 .interpreted_rows
                 .map(|rows| rows.into_iter().map(InterpretedRow::from).collect()),
             mostly_money_in: preview.mostly_money_in,
+        }
+    }
+}
+
+impl From<importing::NotRemembered> for MappingNotRemembered {
+    fn from(reason: importing::NotRemembered) -> Self {
+        match reason {
+            importing::NotRemembered::WithoutName => MappingNotRemembered::WithoutName,
+            importing::NotRemembered::NameRepeated => MappingNotRemembered::NameRepeated,
+            importing::NotRemembered::NameLikeData => MappingNotRemembered::NameLikeData,
+        }
+    }
+}
+
+impl From<FoundElsewhere> for FoundInOtherAccount {
+    fn from(found: FoundElsewhere) -> Self {
+        // The reader accepts far fewer lines than this can hold.
+        let count = |rows: usize| u32::try_from(rows).unwrap_or(u32::MAX);
+        FoundInOtherAccount {
+            account_id: found.account_id,
+            account_name: found.account_name,
+            row_count: count(found.row_count),
+            file_row_count: count(found.file_row_count),
         }
     }
 }

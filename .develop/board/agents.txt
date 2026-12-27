@@ -1,11 +1,11 @@
 po|done|
 dev-ux|idle|
 infra|idle|
-reviewer|idle|
-security|idle|
-qa|idle|
 deploy|idle|
 architect|done|
-dev-backend|working|T-055, T-020, T-028 card and mapping
-dev-database|working|T-070, T-065, T-066 clean store, double click
-dev-frontend|working|T-071, T-029, T-021 screens
+dev-database|done|
+dev-backend|done|
+dev-frontend|done|
+security|done|
+reviewer|done|
+qa|done|

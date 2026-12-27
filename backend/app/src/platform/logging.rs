@@ -1,19 +1,25 @@
 //! The one logging function.
 //!
-//! It writes one JSON line to standard output and has no parameter that
+//! It writes one JSON line to standard output, or to a file when the program
+//! runs in a window (SP-017, Behavior 7), and has no parameter that
 //! accepts free text: the event is a fixed name, every field is a number or a
 //! value of a closed enumeration, and the cause is a code. A library's error
 //! message, a path, a query string or the start-up token cannot be passed in,
 //! because there is no type to carry them (architecture section 5, F3).
 
-use std::io::Write;
+use std::fs::{self, File};
+use std::io::{self, Write};
 use std::panic::Location;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
 use axum::extract::MatchedPath;
 use bank_classifier_core::ports::StoreFailure;
 use serde_json::{Map, Value};
 use uuid::Uuid;
+
+use super::files::{make_owner_only, replace_by_owner_only_file};
 
 /// What happened. A fixed name per variant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -91,6 +97,7 @@ pub enum Cause {
     PartMissing,
     PartRepeated,
     TooManyParts,
+    LayoutChanged,
     MappingRequired,
     MappingInvalid,
     FileEmpty,
@@ -105,6 +112,8 @@ pub enum Cause {
     ReaderPanicked,
     NoReadableRows,
     MoneyInUnconfirmed,
+    SignRequired,
+    FoundInOtherAccount,
     RuleTextTooShort,
     CategoryUnknown,
 }
@@ -144,6 +153,7 @@ impl Cause {
             Cause::PartMissing => "part_missing",
             Cause::PartRepeated => "part_repeated",
             Cause::TooManyParts => "too_many_parts",
+            Cause::LayoutChanged => "layout_changed",
             Cause::MappingRequired => "mapping_required",
             Cause::MappingInvalid => "mapping_invalid",
             Cause::FileEmpty => "file_empty",
@@ -158,6 +168,8 @@ impl Cause {
             Cause::ReaderPanicked => "reader_panicked",
             Cause::NoReadableRows => "no_readable_rows",
             Cause::MoneyInUnconfirmed => "money_in_unconfirmed",
+            Cause::SignRequired => "sign_required",
+            Cause::FoundInOtherAccount => "found_in_other_account",
             Cause::RuleTextTooShort => "rule_text_too_short",
             Cause::CategoryUnknown => "category_unknown",
         }
@@ -344,13 +356,117 @@ pub fn render(event: Event, fields: &[Field]) -> String {
     Value::Object(line).to_string()
 }
 
-/// Writes one JSON line to standard output.
+/// How large each of the two files of the log may be. Whoever finds the port
+/// can make the program write a line for each request it refuses (C18).
+pub const LOG_FILE_LIMIT: u64 = 5 * 1024 * 1024;
+
+/// The log of a program that runs in a window: the newest lines in one file and
+/// the ones before them in another, which are lost first.
+#[derive(Debug)]
+pub struct LogFile {
+    path: PathBuf,
+    /// Nothing when it could not be made again.
+    file: Option<File>,
+    size: u64,
+    limit: u64,
+    /// Why the start before this one was refused. It is written again in each
+    /// new file, so that a flood of lines does not take it away.
+    refusal: Option<String>,
+}
+
+impl LogFile {
+    /// A new log. The one of the start before is kept as the earlier file.
+    pub fn replace(path: &Path, limit: u64) -> io::Result<Self> {
+        let mut refusal = None;
+        let fits = |file: fs::Metadata| file.is_file() && file.len() <= limit;
+        if fs::metadata(path).is_ok_and(fits) {
+            refusal = refusal_at_the_end(path);
+            // Without it there is only the new one.
+            let _ = make_owner_only(path).and_then(|()| fs::rename(path, earlier_log(path)));
+        }
+        Ok(LogFile {
+            path: path.to_path_buf(),
+            file: Some(replace_by_owner_only_file(path)?),
+            size: 0,
+            limit,
+            refusal,
+        })
+    }
+
+    fn write(&mut self, line: &str) {
+        if self.size + line.len() as u64 > self.limit {
+            self.start_another_file();
+        }
+        self.append(line);
+    }
+
+    fn start_another_file(&mut self) {
+        // Closed first: Windows may not rename a file that is open.
+        self.file = None;
+        // When it stays where it is, the next line removes it.
+        let _ = fs::rename(&self.path, earlier_log(&self.path));
+        self.file = replace_by_owner_only_file(&self.path).ok();
+        self.size = 0;
+        if let Some(refusal) = self.refusal.clone() {
+            self.append(&refusal);
+        }
+    }
+
+    /// A full disk must not take the process down, and there is nowhere else
+    /// to report it.
+    fn append(&mut self, line: &str) {
+        if let Some(file) = &mut self.file {
+            let _ = file.write_all(line.as_bytes());
+        }
+        self.size += line.len() as u64;
+    }
+}
+
+/// Beside the log, `bank-classifier.earlier.log`.
+fn earlier_log(path: &Path) -> PathBuf {
+    path.with_extension("earlier.log")
+}
+
+/// The last line of a log, when it says why the start was refused: nothing
+/// comes after it.
+fn refusal_at_the_end(path: &Path) -> Option<String> {
+    let text = fs::read_to_string(path).ok()?;
+    let line = text.lines().last()?;
+    let fields: Value = serde_json::from_str(line).ok()?;
+    (fields["event"] == Event::StartRefused.name()).then(|| format!("{line}\n"))
+}
+
+/// Where the lines of this process go.
+#[derive(Debug)]
+pub enum Destination {
+    StandardOutput,
+    /// The product runs in a window, which shows no line, and does not own the
+    /// data folder yet: the file there may be of another instance.
+    Nowhere,
+    File(LogFile),
+}
+
+static DESTINATION: Mutex<Destination> = Mutex::new(Destination::StandardOutput);
+
+pub fn write_to(destination: Destination) {
+    *DESTINATION.lock().unwrap_or_else(PoisonError::into_inner) = destination;
+}
+
+/// Writes one JSON line where the lines of this process go.
 pub fn log(event: Event, fields: &[Field]) {
     let mut line = render(event, fields);
     line.push('\n');
-    // A closed standard output must not take the process down, and there is
-    // nowhere else to report it.
-    let _ = std::io::stdout().lock().write_all(line.as_bytes());
+    let mut destination = DESTINATION.lock().unwrap_or_else(PoisonError::into_inner);
+    // A closed standard output must not take the process down,
+    // and there is nowhere else to report it.
+    let _ = match &mut *destination {
+        Destination::StandardOutput => std::io::stdout().lock().write_all(line.as_bytes()),
+        Destination::Nowhere => Ok(()),
+        Destination::File(file) => {
+            file.write(&line);
+            Ok(())
+        }
+    };
 }
 
 /// The log line of a change that is kept: identifiers, counts and duration,
@@ -382,6 +498,91 @@ pub fn install_panic_hook() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn lines(file: &Path) -> Vec<String> {
+        let text = fs::read_to_string(file).unwrap_or_default();
+        text.lines().map(str::to_string).collect()
+    }
+
+    // C18 (security, cycle 07)
+    #[test]
+    fn the_log_stays_under_its_limit_and_keeps_the_newest_lines() {
+        const LIMIT: u64 = 1_000;
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("the.log");
+        let mut log = LogFile::replace(&file, LIMIT).unwrap();
+        let line = |number: usize| format!("{{\"line\":{number:04}}}\n");
+        for number in 0..500 {
+            log.write(&line(number));
+            let sizes = fs::read_dir(folder.path())
+                .unwrap()
+                .map(|entry| entry.unwrap().metadata().unwrap().len());
+            let sizes: Vec<_> = sizes.collect();
+            assert!(sizes.len() <= 2 && sizes.iter().all(|size| *size <= LIMIT));
+            assert_eq!(lines(&file).last().unwrap(), line(number).trim());
+        }
+        // The two files follow each other, without a line missing in between.
+        let mut kept = lines(&earlier_log(&file));
+        kept.extend(lines(&file));
+        assert!(kept.len() as u64 * 14 > LIMIT, "{}", kept.len());
+        let newest: Vec<_> = (500 - kept.len()..500)
+            .map(|number| line(number).trim().to_string())
+            .collect();
+        assert_eq!(kept, newest);
+    }
+
+    // C18: why the last start was refused is still there after the next one,
+    // however much that one writes.
+    #[test]
+    fn the_reason_of_a_refused_start_is_not_lost() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("the.log");
+        let refusal = render(
+            Event::StartRefused,
+            &[Field::Cause(Cause::MigrationFailed), Field::Migration(2)],
+        );
+        let mut log = LogFile::replace(&file, 1_000).unwrap();
+        for _ in 0..200 {
+            log.write("{\"event\":\"request\"}\n");
+        }
+        log.write(&format!("{refusal}\n"));
+        assert_eq!(lines(&file).last(), Some(&refusal));
+
+        let mut log = LogFile::replace(&file, 1_000).unwrap();
+        assert!(lines(&file).is_empty(), "each start has its own log");
+        assert_eq!(lines(&earlier_log(&file)).last(), Some(&refusal));
+        for _ in 0..500 {
+            log.write("{\"event\":\"request\"}\n");
+            let mut all = lines(&earlier_log(&file));
+            all.extend(lines(&file));
+            assert!(all.contains(&refusal));
+        }
+        assert!(fs::metadata(&file).unwrap().len() <= 1_000);
+
+        // The one after a start that was not refused has nothing to keep.
+        let mut log = LogFile::replace(&file, 1_000).unwrap();
+        for _ in 0..200 {
+            log.write("{\"event\":\"request\"}\n");
+        }
+        assert!(!lines(&file).contains(&refusal));
+        assert!(!lines(&earlier_log(&file)).contains(&refusal));
+    }
+
+    #[test]
+    fn an_earlier_log_that_is_too_large_or_in_the_way_does_not_break_the_limit() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("the.log");
+        fs::write(&file, "x".repeat(5_000)).unwrap();
+        let mut log = LogFile::replace(&file, 1_000).unwrap();
+        assert!(!earlier_log(&file).exists());
+        // Nothing can take the place of a folder with something in it.
+        fs::create_dir_all(earlier_log(&file).join("inside")).unwrap();
+        for _ in 0..500 {
+            log.write("{\"event\":\"request\"}\n");
+            assert!(fs::metadata(&file).unwrap().len() <= 1_000);
+        }
+        assert!(!lines(&file).is_empty());
+    }
 
     #[test]
     fn a_line_is_one_json_object() {
@@ -470,6 +671,7 @@ mod tests {
             Cause::PartMissing,
             Cause::PartRepeated,
             Cause::TooManyParts,
+            Cause::LayoutChanged,
             Cause::MappingRequired,
             Cause::MappingInvalid,
             Cause::FileEmpty,
@@ -484,6 +686,8 @@ mod tests {
             Cause::ReaderPanicked,
             Cause::NoReadableRows,
             Cause::MoneyInUnconfirmed,
+            Cause::SignRequired,
+            Cause::FoundInOtherAccount,
             Cause::RuleTextTooShort,
             Cause::CategoryUnknown,
         ] {

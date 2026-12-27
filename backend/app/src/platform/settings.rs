@@ -48,8 +48,8 @@ impl Default for StatementLimits {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Settings {
-    /// A fixed port, only when the person set one. Without it the operating
-    /// system chooses a free port at every start.
+    /// A fixed port, only when the person set one. Without it every start
+    /// chooses one at random.
     pub port: Option<u16>,
     pub data_dir: PathBuf,
     pub statement_limits: StatementLimits,
@@ -213,7 +213,7 @@ mod tests {
         let settings =
             Settings::from_lookup(Platform::Linux, environment(&[("HOME", "/home/someone")]))
                 .unwrap();
-        assert_eq!(settings.port, None, "the system chooses the port");
+        assert_eq!(settings.port, None, "chosen at the start");
         assert_eq!(settings.statement_limits.file_bytes, 10_485_760);
         assert_eq!(settings.statement_limits.request_bytes(), 10_551_296);
         assert_eq!(settings.statement_limits.lines, 50_000);

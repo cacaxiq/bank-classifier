@@ -1,6 +1,6 @@
 //! Optional: the private exports in `BANK_CLASSIFIER_SAMPLES_DIR`, read by
-//! the product into a temporary store (SP-003, SP-004, SP-006,
-//! SP-010 and SP-016, "Tests").
+//! the product into a temporary store (SP-003, SP-004, SP-006, SP-010, SP-011
+//! and SP-016, "Tests").
 //!
 //! Nothing of a file is ever printed: a message has the position of the file
 //! in the folder, line numbers and counts. For the same reason every check is
@@ -18,10 +18,13 @@ use serde_json::{json, Value};
 
 use crate::process::{command, data_folder, RunningProcess};
 use crate::sp001_protection::Running;
-use crate::sp003_upload::new_account;
+use crate::sp003_import::mapping_shown;
+use crate::sp003_upload::{new_account, new_account_of};
 
 /// The column that only the export of a checking account has.
 const BALANCE: &str = "Saldo";
+/// The category of both sides of the payment of a card.
+const BILL: &str = "Pagamento do cartão de crédito";
 
 #[tokio::test]
 async fn real_samples() {
@@ -40,13 +43,17 @@ async fn real_samples() {
         .collect();
     files.sort();
     assert!(!files.is_empty(), "the folder has no CSV file");
-    let mut checking = Vec::new();
+    let (mut checking, mut cards) = (Vec::new(), Vec::new());
     for (position, path) in (1..).zip(&files) {
         let content = std::fs::read(path).unwrap_or_else(|_| panic!("file {position}: not read"));
-        if check(position, &content).await {
+        check(position, &content).await;
+        if has_balances(&content) {
             checking.push((position, content));
+        } else {
+            cards.push((position, content));
         }
     }
+    check_that_nothing_counts_twice(&checking, &cards).await;
     check_together(&checking).await;
     checking.reverse();
     check_together(&checking).await;
@@ -146,7 +153,7 @@ async fn check_together(files: &[(usize, Vec<u8>)]) {
     for (position, file) in files {
         let preview = preview(&running, &account, *position, file).await;
         let [added, skipped, rejected] =
-            import(&running, &account, *position, file, &preview).await;
+            import(&running, &account, *position, file, Some(&preview)).await;
         let rows = data_rows(file, &preview);
         let is_whole = added + skipped + rejected == rows.len() as u64;
         assert!(is_whole, "file {position}: a row is not accounted for");
@@ -167,7 +174,7 @@ async fn check_together(files: &[(usize, Vec<u8>)]) {
     );
     for (position, file) in files {
         let preview = preview(&running, &account, *position, file).await;
-        let [added, ..] = import(&running, &account, *position, file, &preview).await;
+        let [added, ..] = import(&running, &account, *position, file, Some(&preview)).await;
         assert!(added == 0, "file {position}: {added} added again");
     }
     println!(
@@ -289,9 +296,113 @@ fn teach_everything(files: &[(usize, Vec<u8>)]) {
     );
 }
 
+/// Every checking file in one account and every card file in another: each
+/// payment of the card made from the checking account, inside the period of the
+/// card, has the opposite amount on the card at most 15 days before; and no
+/// total has a payment (S-005/AC-4 and AC-5).
+async fn check_that_nothing_counts_twice(
+    checking: &[(usize, Vec<u8>)],
+    cards: &[(usize, Vec<u8>)],
+) {
+    if checking.is_empty() || cards.is_empty() {
+        println!("no files of both kinds of account");
+        return;
+    }
+    let running = Running::start();
+    let mut accounts = Vec::new();
+    for (files, account_type) in [(checking, "checking"), (cards, "credit_card")] {
+        let account = new_account_of(&running, account_type, account_type).await;
+        for (position, file) in files {
+            let preview = preview(&running, &account, *position, file).await;
+            import(&running, &account, *position, file, Some(&preview)).await;
+        }
+        accounts.push(account);
+    }
+    let store = Connection::open(running.app.data_dir.join("bank-classifier.sqlite")).unwrap();
+    let payments = |account: &str| -> Vec<(i64, i64)> {
+        store
+            .prepare(
+                "SELECT CAST(julianday(movement_date) AS INTEGER), amount_cents
+                 FROM categorized_transactions WHERE account_id = ?1 AND category_name = ?2
+                 ORDER BY movement_date",
+            )
+            .unwrap()
+            .query_map([account, BILL], |row| Ok((row.get(0)?, row.get(1)?)))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    };
+    let (paid, mut received) = (payments(&accounts[0]), payments(&accounts[1]));
+    let [first, last]: [i64; 2] = store
+        .query_row(
+            "SELECT CAST(julianday(min(movement_date)) AS INTEGER),
+                 CAST(julianday(max(movement_date)) AS INTEGER)
+             FROM transactions WHERE account_id = ?1",
+            [&accounts[1]],
+            |row| Ok([row.get(0)?, row.get(1)?]),
+        )
+        .unwrap();
+    let (mut paired, mut outside, mut alone) = (0, 0, 0);
+    for (day, cents) in &paid {
+        let pair = received
+            .iter()
+            .position(|(before, other)| *other == -cents && (0..=15).contains(&(day - before)));
+        match pair {
+            Some(index) => {
+                received.remove(index);
+                paired += 1;
+            }
+            None if (first..=last).contains(day) => alone += 1,
+            None => outside += 1,
+        }
+    }
+    println!(
+        "payments of the card: {paired} on both sides, {outside} only on the checking account and \
+         outside the period of the card, {} only on the card",
+        received.len()
+    );
+    assert!(alone == 0, "{alone} payments have no pair on the card");
+    let summary = parse(&running.get("/api/reports/summary").await.text(), 0);
+    let older = &summary["older_card_payments"]["transaction_count"];
+    let is_told = older.as_u64().unwrap_or(0) == outside;
+    assert!(is_told, "the older payments told are not {outside}");
+    // Each file in the other account: told, and refused without the answer.
+    for (files, other) in [(checking, &accounts[1]), (cards, &accounts[0])] {
+        for (position, file) in files {
+            let preview = running
+                .post_form("/api/imports/preview", form(other, file))
+                .await;
+            let preview = parse(&preview.text(), *position);
+            let is_found = preview["found_in_other_account"].is_object();
+            assert!(is_found, "file {position}: the wrong account is not told");
+        }
+    }
+
+    let count = |condition: &str| -> i64 {
+        let query = format!(
+            "SELECT coalesce(sum(amount_cents), 0) FROM categorized_transactions WHERE {condition}"
+        );
+        store.query_row(&query, [], |row| row.get(0)).unwrap()
+    };
+    let told = |name: &str| summary[name].as_i64().unwrap_or(i64::MIN);
+    let uncategorized = "category_kind = 'uncategorized' AND amount_cents";
+    let spending = -count("category_kind = 'spending'") - count(&format!("{uncategorized} < 0"));
+    let income = count("category_kind = 'income'") + count(&format!("{uncategorized} >= 0"));
+    assert!(told("spending_cents") == spending && told("income_cents") == income);
+}
+
+/// Whether the file is the export of a checking account: the one of a card has
+/// no balances.
+fn has_balances(file: &[u8]) -> bool {
+    let lines = read_lines(file).unwrap_or_default();
+    lines
+        .iter()
+        .any(|(_, fields)| fields.iter().any(|field| field == BALANCE))
+}
+
 /// Where the date, the amount, the description and the balance are.
 fn movement_columns(preview: &Value) -> [usize; 4] {
-    let mapping = &preview["proposed_mapping"];
+    let mapping = mapping_shown(preview);
     let mapped = |name: &str| mapping[name].as_str().unwrap_or_default();
     [
         mapped("date_column"),
@@ -302,13 +413,18 @@ fn movement_columns(preview: &Value) -> [usize; 4] {
     .map(|name| column_of(preview, name).unwrap_or_else(|| panic!("a column is missing")))
 }
 
-/// Reads and imports one file into a store of its own. Whether it has balances:
-/// the export of a checking account has them, the one of a card does not.
-async fn check(position: usize, file: &[u8]) -> bool {
+/// Reads and imports one file into a store of its own, in an account of its
+/// type.
+async fn check(position: usize, file: &[u8]) {
     let running = Running::start();
-    let account = new_account(&running, "Conta").await;
+    let account_type = match has_balances(file) {
+        true => "checking",
+        false => "credit_card",
+    };
+    let account = new_account_of(&running, "Conta", account_type).await;
     let preview = preview(&running, &account, position, file).await;
-    let [added, skipped, rejected] = import(&running, &account, position, file, &preview).await;
+    let [added, skipped, rejected] =
+        import(&running, &account, position, file, Some(&preview)).await;
 
     let rows = data_rows(file, &preview);
     let count = rows.len() as u64;
@@ -322,16 +438,16 @@ async fn check(position: usize, file: &[u8]) -> bool {
     let pairs = balance_column.map_or(0, |column| {
         check_balances(position, &stored_amounts(&running), &rows, column)
     });
-    let [added_again, ..] = import(&running, &account, position, file, &preview).await;
+    // With the mapping remembered.
+    let [added_again, ..] = import(&running, &account, position, file, None).await;
     assert!(added_again == 0, "file {position}: added again");
 
     let header = &preview["header_row"];
-    let is_asked = preview["mostly_money_in"] == true;
+    let sign = &mapping_shown(&preview)["positive_is_spending"];
     println!(
         "file {position}: header on line {header}, {count} rows read, {rejected} rejected, \
-         {added} imported, {pairs} pairs of balances checked, confirmation asked: {is_asked}"
+         {added} imported, {pairs} pairs of balances checked, positive is spending: {sign}"
     );
-    balance_column.is_some()
 }
 
 async fn preview(running: &Running, account: &str, position: usize, file: &[u8]) -> Value {
@@ -341,31 +457,35 @@ async fn preview(running: &Running, account: &str, position: usize, file: &[u8])
     let is_read = answer.status_code() == StatusCode::OK;
     assert!(is_read, "file {position}: the preview is refused");
     let preview = parse(&answer.text(), position);
-    let is_proposed = preview["proposed_mapping"].is_object();
-    assert!(is_proposed, "file {position}: no mapping is proposed");
-    let has_balance = column_of(&preview, BALANCE).is_some();
+    let mapping = mapping_shown(&preview);
+    assert!(mapping.is_object(), "file {position}: no mapping is shown");
+    let is_card = column_of(&preview, BALANCE).is_none();
+    let is_inverted = mapping["positive_is_spending"] == is_card;
+    assert!(is_inverted, "file {position}: the sign is not the expected");
     let is_asked = preview["mostly_money_in"] == true;
-    assert!(has_balance != is_asked, "file {position}: only a card asks");
+    assert!(!is_asked, "file {position}: read as mostly money in");
+    let is_told = preview["sign_undecided"] == true
+        || preview["mapping_not_remembered"].is_string()
+        || preview["found_in_other_account"].is_object();
+    assert!(!is_told, "file {position}: a warning in the right account");
     preview
 }
 
-/// Added, skipped and rejected. A file that is mostly money in must be refused
-/// without the confirmation, and is then sent with it.
+/// Added, skipped and rejected. With the mapping the preview shows, or else
+/// with the remembered one.
 async fn import(
     running: &Running,
     account: &str,
     position: usize,
     file: &[u8],
-    preview: &Value,
+    preview: Option<&Value>,
 ) -> [u64; 3] {
-    let form = || form(account, file).add_text("mapping", preview["proposed_mapping"].to_string());
-    let mut answer = running.post_form("/api/imports", form()).await;
-    if preview["mostly_money_in"] == true {
-        let is_refused = answer.status_code() == StatusCode::CONFLICT;
-        assert!(is_refused, "file {position}: no confirmation was asked");
-        let confirmed = form().add_text("money_in_confirmed", "true");
-        answer = running.post_form("/api/imports", confirmed).await;
-    }
+    let form = form(account, file);
+    let form = match preview {
+        Some(preview) => form.add_text("mapping", mapping_shown(preview).to_string()),
+        None => form,
+    };
+    let answer = running.post_form("/api/imports", form).await;
     let is_imported = answer.status_code() == StatusCode::CREATED;
     assert!(is_imported, "file {position}: the import is refused");
     let result = parse(&answer.text(), position);

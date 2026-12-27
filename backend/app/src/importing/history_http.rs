@@ -111,6 +111,7 @@ pub async fn delete_import(
     let removed_transactions = application
         .run(move |application, unit| {
             DeleteImport {
+                accounts: unit,
                 imports: unit,
                 current_owner: &application.current_owner,
             }

@@ -169,6 +169,13 @@ fn partial_copy_path(store_file: &Path) -> PathBuf {
     beside(store_file, ".before-migration.partial")
 }
 
+/// Removes the copy, and first the one a killed process left half made: when
+/// the whole one cannot be removed, it stays.
+pub fn remove_copy_before_migration(store_file: &Path) -> io::Result<()> {
+    remove_if_present(&partial_copy_path(store_file))?;
+    remove_if_present(&copy_before_migration_path(store_file))
+}
+
 fn beside(store_file: &Path, suffix: &str) -> PathBuf {
     let mut name = store_file.as_os_str().to_owned();
     name.push(suffix);

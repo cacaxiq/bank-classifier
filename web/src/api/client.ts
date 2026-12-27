@@ -11,6 +11,8 @@ export type AccountInput = Schemas['AccountInput'];
 export type ProblemCode = Schemas['ProblemCode'];
 export type ColumnMapping = Schemas['ColumnMapping'];
 export type ImportPreview = Schemas['ImportPreview'];
+export type FoundInOtherAccount = Schemas['FoundInOtherAccount'];
+export type MappingNotRemembered = Schemas['MappingNotRemembered'];
 export type InterpretedRow = Schemas['InterpretedRow'];
 export type ImportResult = Schemas['ImportResult'];
 export type RejectedRow = Schemas['RejectedRow'];
@@ -34,6 +36,9 @@ export type RuleDirection = Schemas['RuleDirection'];
 export type HeldBack = Schemas['HeldBack'];
 /** A statement file and the account it belongs to. */
 export type Statement = { accountId: string; file: File };
+
+/** What she confirmed: a file that is mostly money in; one whose rows are in another account. */
+export type Confirmed = { moneyIn?: boolean; otherAccount?: boolean };
 
 /** The application refused or failed a request, or did not answer it. */
 export class ApiFailure extends Error {
@@ -79,15 +84,18 @@ const upload = (
   path: PathWith<'post'>,
   { accountId, file }: Statement,
   mapping?: ColumnMapping,
-  moneyInConfirmed = false,
+  confirmed: Confirmed = {},
 ) => {
   const body = new FormData();
   body.append('account_id', accountId);
   if (mapping) {
     body.append('mapping', JSON.stringify(mapping));
   }
-  if (moneyInConfirmed) {
+  if (confirmed.moneyIn) {
     body.append('money_in_confirmed', 'true');
+  }
+  if (confirmed.otherAccount) {
+    body.append('other_account_confirmed', 'true');
   }
   body.append('file', file);
   return send(path, { method: 'POST', body });
@@ -164,13 +172,25 @@ export function onImportStored(listener: () => void): () => void {
   return () => storedListeners.delete(listener);
 }
 
-/** `moneyInConfirmed`: she confirmed a file that is mostly money in. */
+const failedListeners = new Set<(fileName: string) => void>();
+
+/**
+ * Tells when an import failed after she left it, so that the screen shown by
+ * then can say so. Returns the function that stops listening.
+ */
+export function onImportFailed(listener: (fileName: string) => void): () => void {
+  failedListeners.add(listener);
+  return () => failedListeners.delete(listener);
+}
+/** Called by the step that sent the import, when it is no longer there to say it. */
+export const tellImportFailed = (fileName: string) => failedListeners.forEach((tell) => tell(fileName));
+
 export async function importStatement(
   statement: Statement,
   mapping: ColumnMapping,
-  moneyInConfirmed: boolean,
+  confirmed: Confirmed,
 ): Promise<ImportResult> {
-  const stored = await result<ImportResult>(upload('/imports', statement, mapping, moneyInConfirmed));
+  const stored = await result<ImportResult>(upload('/imports', statement, mapping, confirmed));
   storedListeners.forEach((tell) => tell());
   return stored;
 }
@@ -188,11 +208,12 @@ export const listCategories = () => result<Category[]>(get('/categories'));
 /** `most_repeated`: first the movements whose place appears most often. */
 export type TransactionOrder = Schemas['TransactionOrder'];
 
-/** One page of the movements, newest first unless `order` says otherwise: all, or those of a category. */
+/** One page of the movements, newest first unless `order` says otherwise: all, or those of a category, of an account, or of both. */
 export const listTransactions = (page: {
   limit: number;
   offset: number;
   category_id?: string;
+  account_id?: string;
   order?: TransactionOrder;
 }) =>
   result<TransactionPage>(get('/transactions', page));
@@ -229,8 +250,8 @@ export const deleteRule = (ruleId: string) => result<Schemas['RuleDeletion']>(re
 /** Creates the rule and applies it to what was not set by hand. */
 export const createRule = (input: RuleInput) => result<RuleOutcome>(post('/rules', input));
 
-/** The totals of everything imported. */
-export const getSummary = () => result<Summary>(get('/reports/summary'));
+/** The totals of everything imported, or of one account. */
+export const getSummary = (of: { account_id?: string } = {}) => result<Summary>(get('/reports/summary', of));
 
 export type SessionState = 'valid' | 'refused' | 'unreachable';
 

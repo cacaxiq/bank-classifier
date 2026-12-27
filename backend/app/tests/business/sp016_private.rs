@@ -2,7 +2,8 @@
 //! what the real process wrote.
 #![cfg(unix)]
 
-use std::io::Write;
+use std::io::{Read, Write};
+use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -16,8 +17,12 @@ use bank_classifier_core::ports::{CurrentOwner, StoreFailure};
 use bank_classifier_core::shared::OwnerId;
 use serde_json::{json, Value};
 
-use crate::process::{child_command, command_after, data_folder, is_child, logged, RunningProcess};
+use crate::process::{
+    child_command, command_after, command_killed_after, data_folder, is_child, logged,
+    RunningProcess, FILE_TOO_LARGE,
+};
 use crate::sp002_store::allow_writing_before_the_commit;
+use crate::sp003_import::mapping_shown;
 use crate::sp006_contract::{category_of, RULES};
 use crate::sp010_contract::import_address;
 use crate::sp015_store::{JOURNAL, LIMIT, STORE};
@@ -41,7 +46,7 @@ fn count(file: &Path, text: &str) -> usize {
         .count()
 }
 
-fn file(marker: &str, rows: usize) -> Vec<u8> {
+pub fn file(marker: &str, rows: usize) -> Vec<u8> {
     (0..rows)
         .fold(Statement::checking(), |file, row| {
             let day = format!("{:02}-{:02}-2026", row % 28 + 1, row / 28 % 12 + 1);
@@ -143,7 +148,7 @@ fn sp016_tc1_nothing_of_an_import_that_did_not_fit_the_disk_is_left() {
     let parts = [("account_id", account.as_bytes()), ("file", &marked[..])];
     let (_, preview) = process.post_statement("/api/imports/preview", &parts);
     let preview: Value = serde_json::from_str(&preview).unwrap();
-    let mapping = preview["proposed_mapping"].to_string();
+    let mapping = mapping_shown(&preview).to_string();
     let parts = [parts[0], parts[1], ("mapping", mapping.as_bytes())];
     let (status, _) = process.post_statement("/api/imports", &parts);
     assert_eq!(status, 500);
@@ -153,6 +158,9 @@ fn sp016_tc1_nothing_of_an_import_that_did_not_fit_the_disk_is_left() {
     process.stop("INT");
     assert_eq!(found(folder.path(), "MARCADOR"), 0, "after the stop");
 }
+
+/// The file the next process makes when it has written half of its work.
+const HALF_WRITTEN: &str = "half-written";
 
 /// Not a test by itself: the process the next test starts, with a route that
 /// deletes the largest import and stops half-way through the commit.
@@ -176,11 +184,14 @@ fn half_deletion_child() {
                 )
                 .unwrap();
             let deletion = DeleteImport {
+                accounts: unit,
                 imports: unit,
                 current_owner: &Owner,
             };
             assert!(deletion.run(&largest)?.is_some());
             unit.connection().cache_flush().unwrap();
+            let folder = std::env::var_os("BANK_CLASSIFIER_DATA_DIR").unwrap();
+            std::fs::write(Path::new(&folder).join(HALF_WRITTEN), "").unwrap();
             loop {
                 std::thread::sleep(Duration::from_secs(60));
             }
@@ -201,23 +212,20 @@ fn half_deletion_child() {
     });
 }
 
-/// Two imports, the larger one with the marker.
-fn with_two_imports(folder: &Path, rows: usize) {
+/// Two imports, the last one with the marker.
+fn with_two_imports(folder: &Path, kept: usize, marked: usize) {
     let process = RunningProcess::start(folder);
     let account = process.new_account("Conta");
-    process.import(&account, &file("OUTRAFICA", 300));
-    process.import(&account, &file("MARCADOR", rows));
+    process.import(&account, &file("OUTRAFICA", kept));
+    process.import(&account, &file("MARCADOR", marked));
     assert!(process.stop("INT").status.success());
 }
 
-/// Deletes the larger import for good.
+/// Deletes the last import for good.
 fn delete_the_marked(folder: &Path) {
     let process = RunningProcess::start(folder);
     let (_, history) = process.send_json("GET", "/api/imports", &Value::Null);
-    let imports = history["items"].as_array().unwrap().iter();
-    let marked = imports
-        .max_by_key(|one| one["added_count"].as_u64())
-        .unwrap();
+    let marked = &history["items"][0];
     let address = import_address(marked["id"].as_str().unwrap());
     let (status, removed) = process.send_json("DELETE", &address, &Value::Null);
     assert_eq!(status, 200);
@@ -232,7 +240,7 @@ fn delete_the_marked(folder: &Path) {
 #[test]
 fn sp016_a_deletion_killed_in_the_middle_is_undone_by_the_next_start() {
     let folder = data_folder();
-    with_two_imports(folder.path(), 2_000);
+    with_two_imports(folder.path(), 300, 2_000);
     let store = folder.path().join(STORE);
     let journal = folder.path().join(JOURNAL);
     let before = std::fs::read(&store).unwrap();
@@ -248,13 +256,12 @@ fn sp016_a_deletion_killed_in_the_middle_is_undone_by_the_next_start() {
     );
     stream.write_all(head.as_bytes()).unwrap();
     let limit = Instant::now() + LIMIT;
-    let half = |content: &[u8]| content.len() == before.len() && content != before;
-    while !half(&std::fs::read(&store).unwrap()) {
+    while !folder.path().join(HALF_WRITTEN).exists() {
         assert!(Instant::now() < limit, "nothing was written");
         std::thread::sleep(Duration::from_millis(10));
     }
-    // The pages are written one after the other.
-    std::thread::sleep(Duration::from_millis(300));
+    let half = std::fs::read(&store).unwrap();
+    assert!(half.len() == before.len() && half != before);
     running.signal("KILL");
     running.output_within(LIMIT);
     assert!(journal.exists(), "cut in the middle");
@@ -269,56 +276,55 @@ fn sp016_a_deletion_killed_in_the_middle_is_undone_by_the_next_start() {
     delete_the_marked(folder.path());
 }
 
-// The same with the product alone, killed when the file begins to change. The
-// kill may come late, so it is tried until one comes in the middle.
+// The same with the product alone. The system ends it at the first page it
+// writes after 60% of the store: the pages are written in their order, so the
+// ones before are written and the ones after are not. The import that stays is
+// the larger one, so that the journal, written before, is smaller than that.
 #[test]
-fn sp016_a_large_deletion_killed_by_chance_is_whole_or_undone() {
+fn sp016_a_large_deletion_killed_half_way_is_undone_by_the_next_start() {
+    const KEPT: usize = 12_000;
+    const DELETED: usize = 3_000;
     let folder = data_folder();
-    with_two_imports(folder.path(), 25_000);
-    let whole = std::fs::read(folder.path().join(STORE)).unwrap();
-    let mut undone = 0;
-    for _ in 0..20 {
-        let folder = data_folder();
-        let store = folder.path().join(STORE);
-        std::fs::write(&store, &whole).unwrap();
-        let running = RunningProcess::start(folder.path());
-        let (_, history) = running.send_json("GET", "/api/imports", &Value::Null);
-        let mut imports = history["items"].as_array().unwrap().iter();
-        let marked = imports.find(|one| one["added_count"] == 25_000).unwrap();
-        let address = import_address(marked["id"].as_str().unwrap());
-        let modified = || std::fs::metadata(&store).unwrap().modified().unwrap();
-        let before = modified();
-        let mut stream = running.connect();
-        let head = format!(
-            "DELETE {address} HTTP/1.1\r\nHost: 127.0.0.1:{0}\r\n\
-             Origin: http://127.0.0.1:{0}\r\nAuthorization: Bearer {1}\r\n\r\n",
-            running.port,
-            running.token()
-        );
-        stream.write_all(head.as_bytes()).unwrap();
-        let limit = Instant::now() + LIMIT;
-        while modified() == before {
-            assert!(Instant::now() < limit, "nothing was written");
-        }
-        running.signal("KILL");
-        running.output_within(LIMIT);
-        let is_cut = folder.path().join(JOURNAL).exists();
+    with_two_imports(folder.path(), KEPT, DELETED);
+    let store = folder.path().join(STORE);
+    let journal = folder.path().join(JOURNAL);
+    let whole = std::fs::read(&store).unwrap();
+    let place = whole.len() / 5 * 3;
+    let running = RunningProcess::spawn(
+        command_killed_after(place as u64, folder.path()),
+        folder.path(),
+    );
+    let (_, history) = running.send_json("GET", "/api/imports", &Value::Null);
+    let marked = &history["items"][0];
+    assert_eq!(marked["added_count"], DELETED);
+    let address = import_address(marked["id"].as_str().unwrap());
+    let mut stream = running.connect();
+    let head = format!(
+        "DELETE {address} HTTP/1.1\r\nHost: 127.0.0.1:{0}\r\n\
+         Origin: http://127.0.0.1:{0}\r\nAuthorization: Bearer {1}\r\n\r\n",
+        running.port,
+        running.token()
+    );
+    stream.write_all(head.as_bytes()).unwrap();
+    // Ends when the process does, with an error or without a byte.
+    let mut answer = Vec::new();
+    let _ = stream.read_to_end(&mut answer);
+    assert!(answer.is_empty(), "the deletion was not cut off");
+    let output = running.output_within(LIMIT);
+    assert_eq!(output.status.signal(), Some(FILE_TOO_LARGE));
+    assert!(journal.exists());
+    let half = std::fs::read(&store).unwrap();
+    assert_eq!(half.len(), whole.len());
+    assert!(half[..place] != whole[..place], "no page was written");
+    assert!(half[place + 4096..] == whole[place + 4096..]);
 
-        let process = RunningProcess::start(folder.path());
-        let (_, history) = process.send_json("GET", "/api/imports", &Value::Null);
-        let (_, page) = process.send_json("GET", "/api/transactions?limit=1", &Value::Null);
-        process.stop("INT");
-        if is_cut {
-            assert_eq!(history["total_count"], 2);
-            assert_eq!(page["total_count"], 25_300);
-            assert!(std::fs::read(&store).unwrap() == whole, "as it was");
-            delete_the_marked(folder.path());
-            undone += 1;
-            break;
-        }
-        assert_eq!(history["total_count"], 1);
-        assert_eq!(page["total_count"], 300);
-        assert_eq!(found(folder.path(), "MARCADOR"), 0);
-    }
-    assert_eq!(undone, 1, "no kill came in the middle");
+    let process = RunningProcess::start(folder.path());
+    let (_, history) = process.send_json("GET", "/api/imports", &Value::Null);
+    let (_, page) = process.send_json("GET", "/api/transactions?limit=1", &Value::Null);
+    process.stop("INT");
+    assert_eq!(history["total_count"], 2);
+    assert_eq!(page["total_count"], KEPT + DELETED);
+    assert!(!journal.exists());
+    assert!(std::fs::read(&store).unwrap() == whole, "as it was");
+    delete_the_marked(folder.path());
 }

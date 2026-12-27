@@ -25,10 +25,13 @@ const euros = (text: string) => text.replaceAll(' ', '\u00a0');
 let accounts: Account[];
 let movements: Transaction[];
 let summary: Summary;
+let accountAsked: string | null;
 type Answer = Response | Promise<Response>;
 const answers = {
   accounts: vi.fn<() => Answer>(),
   page: vi.fn<(limit: number, offset: number, categoryId: string | null, order?: string) => Answer>(),
+  /** The account asked for in each list and in each summary. */
+  account: vi.fn<(of: 'list' | 'summary', accountId: string | null) => void>(),
   undo: vi.fn<(id: string) => Answer>(),
   preview: vi.fn<(body: unknown) => Answer>(),
   correct: vi.fn<(id: string, categoryId: string) => Answer>(),
@@ -156,10 +159,14 @@ beforeEach(() => {
     uncategorized: { transaction_count: 1, in_cents: 0, out_cents: 4000 },
     top_spending_groups: [],
   };
+  answers.account.mockReset();
   answers.accounts.mockReset().mockImplementation(() => json(200, accounts));
   answers.summary.mockReset().mockImplementation(() => json(200, { ...summary, ...dated() }));
   answers.page.mockReset().mockImplementation((limit, offset, categoryId, order) => {
-    const found = movements.filter(({ category_id }) => categoryId === null || category_id === categoryId);
+    const found = movements.filter(
+      ({ category_id, account_id }) =>
+        (categoryId === null || category_id === categoryId) && (accountAsked === null || account_id === accountAsked),
+    );
     if (order === 'most_repeated') {
       // The largest set first, then by its text: the place, without the numbers.
       const place = ({ description }: Transaction) => description.replace(/\d+/g, '').trim();
@@ -205,8 +212,11 @@ beforeEach(() => {
       case '/api/categories':
         return answers.categories();
       case '/api/reports/summary':
+        answers.account('summary', searchParams.get('account_id'));
         return answers.summary();
       case '/api/transactions':
+        accountAsked = searchParams.get('account_id');
+        answers.account('list', accountAsked);
         return answers.page(
           Number(searchParams.get('limit')),
           Number(searchParams.get('offset')),
@@ -255,6 +265,12 @@ const rowsOf = async (name: string) =>
     .map((row) =>
       [...row.children].map((cell) => cell.querySelector('select')?.selectedOptions[0]?.textContent ?? cell.textContent),
     );
+const internal = copy.summary.internalTransfers;
+/** The block of what counts in no total. */
+const apart = () =>
+  [...screen.getByRole('region', { name: internal.heading }).querySelectorAll('dl > div, p')].map(
+    ({ textContent }) => textContent,
+  );
 const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', { name });
 const select = (description: string) =>
   screen.getByRole<HTMLSelectElement>('combobox', { name: `Categoria de ${description}` });
@@ -270,20 +286,20 @@ const importEnds = () =>
     await importStatement(
       { accountId: 'Conta', file: new File(['x'], 'extrato.csv') },
       { header_row: 1, date_column: 'a', description_column: 'b', amount_mode: 'signed', positive_is_spending: false },
-      false,
+      {},
     );
   });
 
 test('S-001/AC-4, AC-5, AC-6: the list, with date, description as text, amount and category', async () => {
   open();
   expect(await rowsOf(copy.list.heading)).toEqual([
-    ['30/03/2026', 'TRF ORDENADO EMPRESA X', euros('Entrada:1 500,00 €'), 'Salário'],
-    ['05/03/2026', 'COMPRA <b>CONTINENTE</b> MATOSINHOS', euros('Saída:-1 660,00 €'), 'Supermercado'],
-    ['05/03/2026', 'MOVIMENTO 3', euros('Saída:-300,00 €'), 'Cartão'],
-    ['02/03/2026', 'MOVIMENTO 4', euros('Saída:-40,00 €'), 'Ainda por ver'],
+    ['30/03/2026', 'TRF ORDENADO EMPRESA X', 'Conta', euros('Entrada:1 500,00 €'), 'Salário'],
+    ['05/03/2026', 'COMPRA <b>CONTINENTE</b> MATOSINHOS', 'Conta', euros('Saída:-1 660,00 €'), 'Supermercado'],
+    ['05/03/2026', 'MOVIMENTO 3', 'Conta', `${euros('Saída:-300,00 €')} Não contabilizado`, 'Cartão'],
+    ['02/03/2026', 'MOVIMENTO 4', 'Conta', euros('Saída:-40,00 €'), 'Ainda por ver'],
   ]);
   const headers = (await table(copy.list.heading)).getAllByRole('columnheader');
-  expect(headers.map(({ textContent }) => textContent)).toEqual(['Data', 'Descrição', 'Montante', 'Categoria']);
+  expect(headers.map(({ textContent }) => textContent)).toEqual(['Data', 'Descrição', 'Conta', 'Montante', 'Categoria']);
   expect(screen.getByText('4 movimentos')).toBeDefined();
   expect(screen.queryByRole('navigation', { name: messages.pages.label })).toBeNull();
   // One reading of the list, of the totals and of the categories (SP-006/TC-2).
@@ -311,16 +327,11 @@ test('S-001/AC-6: the summary has the three totals and one line for each categor
   expect(screen.queryByText(/saldo/i)).toBeNull();
   expect(figure('Total de receitas')).toEqual([euros('1 500,00 €')]);
   expect(figure('Total de despesas')).toEqual([euros('1 700,00 €')]);
-  expect(
-    screen.getByText(
-      '1 movimento não conta nos totais: é um pagamento do cartão ou dinheiro entre as suas contas. ' +
-        'As compras com o cartão ainda não aparecem aqui.',
-    ),
-  ).toBeDefined();
+  expect(apart()).toEqual(['Movimentos1', euros('Entradas0,00 €'), euros('Saídas300,00 €'), internal.why, internal.cardMissing]);
   expect(screen.getByText('1 movimento ainda não tem categoria. Já conta nos totais.')).toBeDefined();
   // What has no category yet looks different by its shape, whatever its name.
   const uncategorized = screen
-    .getAllByText('Ainda por ver', { selector: '.category > span' })
+    .getAllByText('Ainda por ver', { selector: '.category > a' })
     .map((name) => name.parentElement!.className);
   expect(uncategorized).toEqual(['category category--uncategorized']);
   expect(select('MOVIMENTO 4').parentElement!.className).toContain('category--uncategorized');
@@ -340,17 +351,15 @@ test('a side with nothing says so, and one whose total is zero shows no shares',
     ['Ainda por ver', euros('-5,00 €')],
   ]);
   expect(await rowsOf('Receitas por categoria')).toEqual([['Ainda não há receitas.']]);
-  expect(screen.queryByText(/nos totais/)).toBeNull();
+  expect(screen.queryByRole('region', { name: internal.heading })).toBeNull();
 });
 
 test('more than one movement apart, and all of the same day', async () => {
   movements = [movement(2, -100, 'Supermercado'), movement(3, -30000, 'Cartão')];
   summary = { ...summary, internal_transfers: { transaction_count: 1036, in_cents: 0, out_cents: 30000 } };
   open();
-  await screen.findByText(
-    '1 036 movimentos não contam nos totais: são pagamentos do cartão ou dinheiro entre as suas contas. ' +
-      'As compras com o cartão ainda não aparecem aqui.',
-  );
+  await screen.findByText(internal.heading);
+  expect(apart()[0]).toBe(euros('Movimentos1 036'));
   expect(screen.getByText('Em 05/03/2026')).toBeDefined();
 });
 
@@ -708,7 +717,8 @@ test('SP-006 Behavior 7: a last page that disappears gives its place to the one 
   // From now on it is the first page that is read again.
   answers.page.mockClear();
   await importEnds();
-  expect(answers.page).toHaveBeenCalledExactlyOnceWith(50, 0, 'Ainda por ver', 'most_repeated');
+  // In a list she has changed, all of it is read, to know what she has not seen.
+  expect(answers.page).toHaveBeenCalledExactlyOnceWith(200, 0, 'Ainda por ver', 'most_repeated');
 });
 
 test.each([
@@ -741,7 +751,7 @@ test('without the categories the list is still read, and they can be asked for a
   open();
   expect((await screen.findByRole('alert')).textContent).toContain(messages.errors.unexpected);
   expect(await rowsOf(copy.list.heading)).toHaveLength(4);
-  expect(screen.queryByRole('combobox')).toBeNull();
+  expect(screen.queryByRole('combobox', { name: /^Categoria de/ })).toBeNull();
   await userEvent.click(button(messages.errors.retry));
   await waitFor(() => expect(chosen('MOVIMENTO 4')).toBe('Ainda por ver'));
   expect(screen.queryByRole('alert')).toBeNull();
@@ -855,7 +865,7 @@ test('SP-016/TC-2: a list that changed elsewhere between two pages starts again,
   await rowsOf(copy.list.heading);
   movements = movements.slice(20);
   await userEvent.click(button('Seguinte'));
-  await screen.findByText(copy.startedAgain.changedElsewhere);
+  await screen.findByText(copy.takenBack.changedElsewhere);
   expect(screen.getByText('Página 1 de 3')).toBeDefined();
   expect((await rowsOf(copy.list.heading))[0]![1]).toBe('MOVIMENTO 21');
   expect(document.activeElement).toBe(listHeading());
@@ -868,7 +878,7 @@ test('SP-016/TC-2: a list that changed elsewhere between two pages starts again,
     seen.push(...(await rowsOf(copy.list.heading)).map((row) => row[1]));
   }
   expect(seen).toEqual(movements.map(({ description }) => description));
-  expect(screen.queryByText(copy.startedAgain.changedElsewhere)).toBeNull();
+  expect(screen.queryByText(copy.takenBack.changedElsewhere)).toBeNull();
 
   // Backwards too.
   movements = movements.slice(1);
@@ -890,13 +900,13 @@ test('SP-016 Behavior 5: a page read again after a correction stays where it is'
   // Her own change is not one made elsewhere.
   await userEvent.click(button('Seguinte'));
   await screen.findByText('Página 3 de 3');
-  expect(screen.queryByText(copy.startedAgain.changedElsewhere)).toBeNull();
+  expect(screen.queryByText(copy.takenBack.changedElsewhere)).toBeNull();
 });
 
 /** What is on the screen now, and what the pager says. */
 const shownIds = () =>
   [...document.querySelectorAll<HTMLElement>('[data-movement]')].map(({ dataset }) => dataset.movement!);
-const { startedAgain } = copy;
+const { takenBack } = copy;
 /** Three places with the same number of movements, by place. */
 const threePlaces = (each: number) =>
   ['AAA', 'BBB', 'CCC'].flatMap((place) =>
@@ -913,81 +923,122 @@ const correctFirst = async () => {
   await waitFor(() => expect(screen.queryByRole('combobox', { name: `Categoria de ${description}` })).toBeNull());
   await waitFor(() => expect(screen.getByRole('table', { name: 'Movimentos' }).getAttribute('aria-busy')).toBeNull());
 };
-/** "Seguinte" until there is no more: every movement met since the last first page. */
-async function walkToTheEnd() {
-  let met = shownIds();
-  for (;;) {
-    const next = screen.queryByRole<HTMLButtonElement>('button', { name: 'Seguinte' });
-    if (!next || next.disabled) {
-      return met;
-    }
-    await userEvent.click(next);
-    await rowsOf(copy.list.heading);
-    met = notices().some((text) => Object.values(startedAgain).includes(text as never)) ? shownIds() : [...met, ...shownIds()];
+const leftToDo = () =>
+  movements.filter(({ category_id }) => category_id === 'Ainda por ver').map(({ id }) => id);
+const goOn = async () => {
+  await userEvent.click(button('Seguinte'));
+  await rowsOf(copy.list.heading);
+};
+const byDate = async () => {
+  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Ordenar por' }), 'newest');
+  await waitFor(() => expect(answers.page).toHaveBeenLastCalledWith(50, 0, 'Ainda por ver', 'newest'));
+  await rowsOf(copy.list.heading);
+};
+/** "Seguinte" until every movement left was on the screen, or there is no more. */
+async function walkToTheEnd(met: readonly string[]) {
+  const seen = new Set([...met, ...shownIds()]);
+  while (!button('Seguinte').disabled && leftToDo().some((id) => !seen.has(id))) {
+    await goOn();
+    shownIds().forEach((id) => seen.add(id));
   }
+  expect(leftToDo().filter((id) => !seen.has(id))).toEqual([]);
 }
 
-test('SP-006 Behavior 7: "Mais repetidos primeiro": a correction moves its set, and "Seguinte" skips nothing', async () => {
+test('SP-018/TC-1: "Mais repetidos primeiro", one correction on each page: always forward, and nothing is skipped', async () => {
   movements = threePlaces(60);
   open(FILTERED);
   await rowsOf(copy.list.heading);
-  await userEvent.click(button('Seguinte'));
-  await screen.findByText('Página 2 de 4');
-  const before = shownIds();
-  await correctFirst();
-  // The others stay in their places while she works on them.
-  expect(shownIds()).toEqual(before.slice(1));
-  expect(screen.getByText('179 movimentos')).toBeDefined();
-  await userEvent.click(button('Seguinte'));
-  await said(startedAgain.reordered);
-  expect(screen.getByText('Página 1 de 4')).toBeDefined();
-  // Announced, near the list, with the focus on its heading.
-  expect(document.querySelector('.notice [role="status"]')!.textContent).toContain(startedAgain.reordered);
-  expect(document.activeElement).toBe(listHeading());
-  expect(shownIds()[0]).toBe('BBB-1');
-  await userEvent.click(button('Seguinte'));
-  await screen.findByText('Página 2 de 4');
+  const met: string[] = [];
+  for (const [index, first] of ['AAA-1', 'BBB-1', 'CCC-1'].entries()) {
+    const before = shownIds();
+    expect(before[0]).toBe(first);
+    met.push(...before);
+    await correctFirst();
+    // The others stay in their places while she works on them.
+    expect(shownIds()).toEqual(before.slice(1));
+    expect(screen.getByText(`${179 - index} movimentos`)).toBeDefined();
+    await goOn();
+    expect(notices()).toEqual([]);
+    expect(document.activeElement).toBe(listHeading());
+  }
+  await walkToTheEnd(met);
   expect(notices()).toEqual([]);
-  await userEvent.click(button('Anterior'));
-  await screen.findByText('Página 1 de 4');
-  const left = movements.filter(({ category_id }) => category_id === 'Ainda por ver').map(({ id }) => id);
-  expect((await walkToTheEnd()).sort()).toEqual(left.sort());
 });
 
-test('a correction on the last page: "Seguinte" still goes on, to the first page', async () => {
-  movements = threePlaces(40);
+test('SP-018 Behavior 1: the place of the page can be any, "Anterior" goes back 50 from it, without a message', async () => {
+  movements = threePlaces(60);
   open(FILTERED);
   await rowsOf(copy.list.heading);
-  await userEvent.click(button('Seguinte'));
-  await screen.findByText('Página 2 de 3');
-  await userEvent.click(button('Seguinte'));
-  await screen.findByText('Página 3 de 3');
-  expect(button('Seguinte').disabled).toBe(true);
-  await userEvent.selectOptions(select('LOJA CCC 21'), 'Supermercado');
+  await byDate();
+  await goOn();
+  await screen.findByText('Página 2 de 4');
+  await userEvent.selectOptions(select('LOJA AAA 60'), 'Supermercado');
   await screen.findByRole('dialog');
-  await decline();
-  await screen.findByText('119 movimentos');
-  // CCC went after nobody: it was the last already.
-  expect(button('Seguinte').disabled).toBe(true);
+  answers.create.mockImplementationOnce(() => {
+    for (let id = 1; id < 31; id += 1) store(`AAA-${id}`, 'Supermercado');
+    return json(201, outcome(30));
+  });
+  const before = shownIds();
+  await userEvent.click(button('Criar regra'));
+  await screen.findByText('149 movimentos');
+  await rowsOf(copy.list.heading);
+  // Thirty went from before the page: the rows are where they were, now from place 20.
+  expect(shownIds()).toEqual(before);
+  expect(screen.getByText('Página 2 de 4')).toBeDefined();
+  await goOn();
+  expect(notices()).toEqual(['Regra «MOVIMENTO» → Supermercado criada. 30 movimentos foram alterados.']);
+  expect(shownIds()[0]).toBe('BBB-42');
   await userEvent.click(button('Anterior'));
-  await screen.findByText('Página 2 de 3');
-  await userEvent.selectOptions(select('LOJA BBB 20'), 'Supermercado');
-  await screen.findByRole('dialog');
-  await decline();
-  await screen.findByText('118 movimentos');
-  await userEvent.click(button('Seguinte'));
-  await screen.findByText('Página 3 de 3');
+  await screen.findByText('Página 2 de 4');
+  await rowsOf(copy.list.heading);
+  await userEvent.click(button('Anterior'));
+  await screen.findByText('Página 1 de 3');
+  expect(button('Anterior').disabled).toBe(true);
+  expect(notices()).toHaveLength(1);
 });
 
-test('SP-006 Behavior 7: "Seguinte" pressed before the list was read again, or after that failed, skips nothing', async () => {
+test('SP-018 Behavior 1: what a rule undone brings back behind her: "Seguinte" goes there and says why', async () => {
+  movements = uncategorized(180);
+  open(FILTERED);
+  await rowsOf(copy.list.heading);
+  await byDate();
+  const met = shownIds();
+  await userEvent.selectOptions(select('MOVIMENTO 1'), 'Supermercado');
+  await screen.findByRole('dialog');
+  const taken = Array.from({ length: 20 }, (_, index) => String(index + 52));
+  answers.create.mockImplementationOnce(() => {
+    taken.forEach((id) => store(id, 'Supermercado'));
+    return json(201, outcome(20));
+  });
+  met.push(...shownIds());
+  await userEvent.click(button('Criar regra'));
+  await screen.findByText('159 movimentos');
+  await rowsOf(copy.list.heading);
+  await goOn();
+  met.push(...shownIds());
+  answers.undo.mockImplementationOnce(() => {
+    taken.forEach((id) => store(id, 'Ainda por ver'));
+    return json(200, { changed_count: 20 });
+  });
+  await userEvent.click(button('Anular regra'));
+  await screen.findByText('179 movimentos');
+  await rowsOf(copy.list.heading);
+  await goOn();
+  await said(takenBack.changedHere);
+  expect(document.querySelector('.notice [role="status"]')!.textContent).toContain(takenBack.changedHere);
+  expect(document.activeElement).toBe(listHeading());
+  expect(shownIds()[0]).toBe('52');
+  await walkToTheEnd(met);
+});
+
+test('SP-018/TC-5: "Seguinte" pressed before the list was read again, or after that failed: nothing skipped, nobody else blamed', async () => {
   for (const reading of ['late', 'failed'] as const) {
     cleanup();
     movements = uncategorized(120);
     open(FILTERED);
     await rowsOf(copy.list.heading);
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Ordenar por' }), 'newest');
-    await waitFor(() => expect(answers.page).toHaveBeenLastCalledWith(50, 0, 'Ainda por ver', 'newest'));
-    await rowsOf(copy.list.heading);
+    await byDate();
+    const met = shownIds();
     await userEvent.selectOptions(select('MOVIMENTO 1'), 'Supermercado');
     await screen.findByRole('dialog');
     await waitFor(() => expect(screen.queryByRole('combobox', { name: 'Categoria de MOVIMENTO 1' })).toBeNull());
@@ -999,35 +1050,66 @@ test('SP-006 Behavior 7: "Seguinte" pressed before the list was read again, or a
     await userEvent.click(button('Criar regra'));
     await said('Regra «MOVIMENTO» → Supermercado criada. 10 movimentos foram alterados.');
     if (reading === 'failed') await screen.findByRole('alert');
-    await userEvent.click(button('Seguinte'));
-    await said(startedAgain.changedHere);
-    const left = movements.filter(({ category_id }) => category_id === 'Ainda por ver').map(({ id }) => id);
-    expect(left).toHaveLength(109);
-    expect((await walkToTheEnd()).sort()).toEqual(left.sort());
+    met.push(...shownIds());
+    await goOn();
+    await waitFor(() => expect(shownIds()[0]).toBe('52'));
+    expect(notices()).toHaveLength(1);
+    expect(leftToDo()).toHaveLength(109);
+    await walkToTheEnd(met);
   }
 });
 
-test('by date, a rule that takes movements of the pages before brings the list back to its start', async () => {
-  movements = uncategorized(180);
+test('SP-018/TC-5: a rule accepted while the page is still being read: nobody else is blamed', async () => {
+  movements = uncategorized(120);
   open(FILTERED);
   await rowsOf(copy.list.heading);
-  await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Ordenar por' }), 'newest');
-  await waitFor(() => expect(answers.page).toHaveBeenLastCalledWith(50, 0, 'Ainda por ver', 'newest'));
-  await rowsOf(copy.list.heading);
-  await userEvent.click(button('Seguinte'));
-  await screen.findByText('Página 2 de 4');
-  await userEvent.selectOptions(select('MOVIMENTO 60'), 'Supermercado');
+  await byDate();
+  // The reading after the correction sees the rule before the screen knows of it.
+  let arrive!: () => void;
+  answers.page.mockReturnValueOnce(
+    new Promise((resolve) => {
+      arrive = () => {
+        const left = movements.filter(({ category_id }) => category_id === 'Ainda por ver');
+        resolve(json(200, { items: left, total_count: left.length, sum_cents: 0 }));
+      };
+    }),
+  );
+  await userEvent.selectOptions(select('MOVIMENTO 1'), 'Supermercado');
   await screen.findByRole('dialog');
+  let created!: (answer: Response) => void;
   answers.create.mockImplementationOnce(() => {
-    for (let id = 1; id < 31; id += 1) store(String(id), 'Supermercado');
-    return json(201, outcome(30));
+    for (let id = 2; id < 12; id += 1) store(String(id), 'Supermercado');
+    return new Promise((resolve) => (created = resolve));
   });
   await userEvent.click(button('Criar regra'));
-  await screen.findByText('149 movimentos');
-  await userEvent.click(button('Seguinte'));
-  await said(startedAgain.changedHere);
-  const left = movements.filter(({ category_id }) => category_id === 'Ainda por ver').map(({ id }) => id);
-  expect((await walkToTheEnd()).sort()).toEqual(left.sort());
+  arrive();
+  await screen.findByText('109 movimentos');
+  created(json(201, outcome(10)));
+  await said('Regra «MOVIMENTO» → Supermercado criada. 10 movimentos foram alterados.');
+  await rowsOf(copy.list.heading);
+  await goOn();
+  expect(notices()).toHaveLength(1);
+});
+
+test('SP-018/TC-4: another order chosen, its reading late or failed: "Seguinte" and "Anterior" read its first page', async () => {
+  for (const reading of ['late', 'failed'] as const) {
+    for (const turn of ['Seguinte', 'Anterior']) {
+      cleanup();
+      movements = uncategorized(180);
+      open(FILTERED);
+      await rowsOf(copy.list.heading);
+      await goOn();
+      await screen.findByText('Página 2 de 4');
+      answers.page.mockImplementationOnce(() => (reading === 'late' ? new Promise(() => {}) : problem()));
+      await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Ordenar por' }), 'newest');
+      if (reading === 'failed') await screen.findByRole('alert');
+      await userEvent.click(button(turn));
+      await screen.findByText('Página 1 de 4');
+      expect(answers.page).toHaveBeenLastCalledWith(50, 0, 'Ainda por ver', 'newest');
+      expect(shownIds()[0]).toBe('1');
+      expect(notices()).toEqual([]);
+    }
+  }
 });
 
 test('a movement eliminated in another window: said, without asking to try again, and the list is read again', async () => {
@@ -1062,4 +1144,178 @@ test('after "Anular regra" the movement corrected goes back to what has no categ
   await waitFor(() => expect(select('MOVIMENTO 3')).toBeDefined());
   expect(await rowsOf(copy.list.heading)).toHaveLength(5);
   expect(document.activeElement).toBe(listHeading());
+});
+
+const accountSelect = () => screen.getByRole<HTMLSelectElement>('combobox', { name: 'Conta' });
+/** A checking account with the bill of the card, and the card. */
+function twoAccounts() {
+  accounts = [
+    { ...account(3), id: 'cartão', name: 'Cartão <i>B</i>', type: 'credit_card' },
+    { ...account(4), id: 'Conta' },
+  ];
+  const ofCard = (id: number, cents: number, category: string): Transaction => ({
+    ...movement(id, cents, category),
+    account_id: 'cartão',
+    account_name: 'Cartão <i>B</i>',
+  });
+  movements = [...movements, ofCard(5, -2000, 'Supermercado'), ofCard(6, 30000, 'Cartão'), ofCard(7, -500, 'Ainda por ver')];
+}
+
+test('S-005/AC-9: the account in each row; one account limits the list and the summary, and stays in the address', async () => {
+  twoAccounts();
+  open();
+  expect((await rowsOf(copy.list.heading)).map((row) => row[2])).toEqual([...Array(4).fill('Conta'), ...Array(3).fill('Cartão <i>B</i>')]);
+  expect([...accountSelect().options].map(({ text }) => text)).toEqual(['Todas as contas', 'Cartão <i>B</i>', 'Conta']);
+  expect(accountSelect().value).toBe('');
+  expect(answers.account.mock.calls.sort()).toEqual([['list', null], ['summary', null]]);
+
+  answers.account.mockClear();
+  await userEvent.selectOptions(accountSelect(), 'cartão');
+  await screen.findByText('3 movimentos');
+  expect(answers.account.mock.calls.sort()).toEqual([['list', 'cartão'], ['summary', 'cartão']]);
+  expect((await rowsOf(copy.list.heading)).map((row) => row[1])).toEqual(['MOVIMENTO 5', 'MOVIMENTO 6', 'MOVIMENTO 7']);
+  // She is still at the choice.
+  expect(document.activeElement).toBe(accountSelect());
+});
+
+test('SP-011/TC-5: a category of the summary leads to its movements in the account chosen; "Mostrar todos" keeps the account', async () => {
+  twoAccounts();
+  open('/movimentos?account_id=cart%C3%A3o');
+  expect(await rowsOf(copy.list.heading)).toHaveLength(3);
+  expect(accountSelect().value).toBe('cartão');
+  const link = () => screen.getByRole('link', { name: 'Supermercado' });
+  expect(link().getAttribute('href')).toBe('/movimentos?category_id=Supermercado&account_id=cart%C3%A3o');
+  await userEvent.click(link());
+  await screen.findByText('1 movimento');
+  expect((await rowsOf(copy.list.heading)).map((row) => row[1])).toEqual(['MOVIMENTO 5']);
+  expect(document.querySelector('.filter > p')!.textContent).toBe('Só a categoria «Supermercado»');
+  expect(document.activeElement).toBe(listHeading());
+  // The same link again brings her back to the list.
+  link().focus();
+  await userEvent.click(link());
+  await waitFor(() => expect(document.activeElement).toBe(listHeading()));
+
+  const all = screen.getByRole('link', { name: 'Mostrar todos os movimentos' });
+  expect(all.getAttribute('href')).toBe('/movimentos?account_id=cart%C3%A3o');
+  await userEvent.click(all);
+  await screen.findByText('3 movimentos');
+  // All the accounts, with the category that was chosen.
+  await userEvent.click(link());
+  await screen.findByText('1 movimento');
+  await userEvent.selectOptions(accountSelect(), '');
+  await screen.findByText('2 movimentos');
+  expect((await rowsOf(copy.list.heading)).map((row) => row[1])).toEqual([
+    'COMPRA <b>CONTINENTE</b> MATOSINHOS',
+    'MOVIMENTO 5',
+  ]);
+});
+
+test('SP-011/TC-4: why the bill of the card is not counted, before and after there is a card with movements', async () => {
+  accounts = [account(4), { ...account(0), id: 'cartão', name: 'Cartão', type: 'credit_card' }];
+  open();
+  await waitFor(() => expect(apart()).toContain(internal.cardMissing));
+  expect(apart()).toContain(internal.why);
+  // The card is imported.
+  twoAccounts();
+  await importEnds();
+  await waitFor(() => expect(apart()).toContain(internal.cardThere));
+  expect(apart()).not.toContain(internal.cardMissing);
+  // No older bill: nothing is said about one.
+  expect(apart()).toHaveLength(5);
+});
+
+test.each([
+  [1, '1 pagamento do cartão, de 300,00 €, é anterior a 04/03/2026, o primeiro dia de «Cartão <i>B</i>». As compras que ele pagou ainda não foram importadas, por isso as despesas dessa altura estão incompletas. Para as completar, importe um extrato mais antigo do cartão.'],
+  [8, '8 pagamentos do cartão, no total de 300,00 €, são anteriores a 04/03/2026, o primeiro dia de «Cartão <i>B</i>». As compras que eles pagaram ainda não foram importadas, por isso as despesas dessa altura estão incompletas. Para as completar, importe um extrato mais antigo do cartão.'],
+])('QA 3: %i older bills, only when the summary gives them: how many, how much, and what is missing', async (transaction_count, text) => {
+  twoAccounts();
+  summary = {
+    ...summary,
+    older_card_payments: {
+      card_account_id: 'cartão',
+      card_account_name: 'Cartão <i>B</i>',
+      card_first_movement_date: '2026-03-04',
+      transaction_count,
+      total_cents: 30000,
+    },
+  };
+  open();
+  await screen.findByText(internal.heading);
+  expect(apart().at(-1)).toBe(text.replace(' €', '\u00a0€'));
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('SP-018 Behavior 1: over 1 000 movements, "Seguinte" after a correction whose reading fails: said, she stays, and tries again', async () => {
+  movements = uncategorized(1200);
+  open(FILTERED);
+  await rowsOf(copy.list.heading);
+  await byDate();
+  await userEvent.selectOptions(select('MOVIMENTO 1'), 'Supermercado');
+  await screen.findByRole('dialog');
+  await decline();
+  await rowsOf(copy.list.heading);
+  answers.page.mockImplementation(problem);
+  await userEvent.selectOptions(select('MOVIMENTO 2'), 'Supermercado');
+  await screen.findByRole('dialog');
+  await decline();
+  await screen.findByRole('alert');
+  const stays = shownIds();
+  await userEvent.click(button('Seguinte'));
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toContain(messages.errors.unexpected));
+  expect(shownIds()).toEqual(stays);
+  answers.page.mockImplementation((limit, offset) => {
+    const left = movements.filter(({ category_id }) => category_id === 'Ainda por ver');
+    return json(200, { items: left.slice(offset, offset + limit), total_count: left.length, sum_cents: 0 });
+  });
+  await userEvent.click(button(messages.errors.retry));
+  // 52 came up to the page and was never on the screen: it is where she goes on.
+  await waitFor(() => expect(shownIds()[0]).toBe('52'));
+  expect(screen.queryByRole('alert')).toBeNull();
+});
+
+test('S-005/AC-7: "Não contabilizado" follows the category of the row', async () => {
+  open();
+  await rowsOf(copy.list.heading);
+  expect(screen.getAllByText('Não contabilizado')).toHaveLength(1);
+  await userEvent.selectOptions(select('MOVIMENTO 4'), 'Cartão');
+  await waitFor(() => expect(screen.getAllByText('Não contabilizado')).toHaveLength(2));
+});
+
+test('SP-018 Behavior 1 and 3: another account starts the list at its first page, also when its reading failed', async () => {
+  twoAccounts();
+  movements = [...many(120), ...movements.filter(({ account_id }) => account_id === 'cartão')];
+  open();
+  await rowsOf(copy.list.heading);
+  await goOn();
+  await screen.findByText('Página 2 de 3');
+  answers.page.mockImplementationOnce(problem);
+  answers.summary.mockImplementationOnce(problem);
+  await userEvent.selectOptions(accountSelect(), 'Conta');
+  await screen.findAllByRole('alert');
+  // The totals of all the accounts do not stay under the name of one.
+  await waitFor(() => expect(screen.queryByText(copy.summary.balance)).toBeNull());
+  await userEvent.click(button('Seguinte'));
+  await screen.findByText('Página 1 de 3');
+  expect(answers.account).toHaveBeenLastCalledWith('list', 'Conta');
+  expect(answers.page).toHaveBeenLastCalledWith(50, 0, null);
+});
+
+test.each([
+  ['an account without movements', 'account_id=nova', copy.list.noneInAccount, 'Importar ficheiro'],
+  ['a category that the account does not have', 'account_id=nova&category_id=Cart%C3%A3o', copy.list.noneInCategoryAndAccount, copy.list.showAll],
+  ['nothing left to categorize there', 'account_id=nova&category_id=Ainda%20por%20ver', copy.list.allCategorizedInAccount, copy.list.showAll],
+])('nothing to show: %s', async (_what, query, text, action) => {
+  accounts = [account(4), { ...account(0), id: 'nova', name: 'Nova' }];
+  open(`/movimentos?${query}`);
+  await screen.findByText(text);
+  expect(within(document.querySelector<HTMLElement>('.empty')!).getByRole('link', { name: action })).toBeDefined();
+  expect(accountSelect().value).toBe('nova');
+});
+
+test('an account of the address that is not there: the choice says so, and all of them are one step away', async () => {
+  open('/movimentos?account_id=antiga');
+  await screen.findByText(copy.list.noneInAccount);
+  expect(accountSelect().selectedOptions[0]!.text).toBe(copy.account.unknown);
+  await userEvent.selectOptions(accountSelect(), '');
+  await screen.findByText('4 movimentos');
 });

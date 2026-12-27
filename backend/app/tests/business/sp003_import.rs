@@ -72,10 +72,17 @@ impl Importing {
         body(&answer)
     }
 
-    /// Accepts what the preview proposes.
+    /// Accepts the mapping that the preview shows, and confirms the account when
+    /// the preview says that the file is in another one.
     pub async fn import_as_proposed(&self, file: Vec<u8>) -> Value {
         let preview = self.preview(file.clone(), None).await;
-        self.import(file, &preview["proposed_mapping"]).await
+        let is_elsewhere = preview["found_in_other_account"].is_object();
+        let form = self
+            .form(file, Some(mapping_shown(&preview)))
+            .add_text("other_account_confirmed", is_elsewhere.to_string());
+        let answer = self.running.post_form(IMPORT, form).await;
+        answer.assert_status(StatusCode::CREATED);
+        body(&answer)
     }
 
     pub fn store(&self) -> Connection {
@@ -117,6 +124,15 @@ pub fn body(answer: &TestResponse) -> Value {
     serde_json::from_str(&answer.text()).unwrap()
 }
 
+/// The mapping a preview reads the file with when none was sent: remembered,
+/// or else proposed.
+pub fn mapping_shown(preview: &Value) -> &Value {
+    match preview.get("proposed_mapping") {
+        Some(proposed) => proposed,
+        None => &preview["remembered_mapping"],
+    }
+}
+
 pub fn mapping(header_row: u32, date: &str, description: &str, amount: &str) -> Value {
     json!({
         "header_row": header_row,
@@ -155,7 +171,8 @@ async fn s001_ac2_a_file_with_unknown_names_shows_its_rows_and_asks_for_the_colu
             "columns": ["Dia", "Texto", "Quantia"],
             "sample_rows": first,
             "ignored_line_count": 0,
-            "layout_changed": false
+            "layout_changed": false,
+            "sign_undecided": false
         })
     );
 
@@ -230,8 +247,8 @@ async fn s001_ac3_every_row_becomes_one_transaction() {
     assert_eq!(app.count("category_assignments"), 3);
     let accounts = body(&app.running.get("/api/accounts").await);
     assert_eq!(accounts[0]["transaction_count"], 3);
-    assert_eq!(accounts[0]["has_mapping"], false, "not remembered yet");
-    assert_eq!(app.count("column_mappings"), 0);
+    assert_eq!(accounts[0]["has_mapping"], true);
+    assert_eq!(app.count("column_mappings"), 1);
 }
 
 // SP-003, Behavior 7: rows equal to each other are different movements.

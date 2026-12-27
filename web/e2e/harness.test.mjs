@@ -8,6 +8,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import {
   assertNotDefaultDataDir,
   defaultDataDir,
+  programPath,
   selectedEngines,
   sharedApplication,
   startApplication,
@@ -21,7 +22,7 @@ test('SP-001/TC-8: pointed at the default data folder, the harness fails before 
     defaultDataDir(env),
     `${defaultDataDir(env)}/`,
     `${defaultDataDir(env)}/inside`,
-    '/home/someone/.local/../.local/share/bank-classifier',
+    `${path.dirname(defaultDataDir(env))}/../${path.basename(path.dirname(defaultDataDir(env)))}/bank-classifier`,
   ]) {
     await expect(
       startApplication({ env: { ...env, BANK_CLASSIFIER_E2E_DATA_DIR: folder }, launch }),
@@ -31,15 +32,25 @@ test('SP-001/TC-8: pointed at the default data folder, the harness fails before 
 });
 
 test('another folder is accepted', () => {
-  expect(() => assertNotDefaultDataDir('/tmp/bank-classifier-e2e-1', env)).not.toThrow();
-  expect(() => assertNotDefaultDataDir('/home/someone/.local/share/bank-classifier-2', env)).not.toThrow();
+  expect(() => assertNotDefaultDataDir(path.join(tmpdir(), 'bank-classifier-e2e-1'), env)).not.toThrow();
+  expect(() => assertNotDefaultDataDir(`${defaultDataDir(env)}-2`, env)).not.toThrow();
 });
 
 test('the default data folder follows the operating system, as in the executable', () => {
   expect(defaultDataDir(env, 'linux')).toBe('/home/someone/.local/share/bank-classifier');
   expect(defaultDataDir({ ...env, XDG_DATA_HOME: '/data' }, 'linux')).toBe('/data/bank-classifier');
   expect(defaultDataDir(env, 'darwin')).toBe('/home/someone/Library/Application Support/bank-classifier');
-  expect(defaultDataDir({ LOCALAPPDATA: '/local' }, 'win32')).toBe('/local/bank-classifier');
+  expect(defaultDataDir({ LOCALAPPDATA: 'C:\\Users\\x\\AppData\\Local' }, 'win32')).toBe(
+    'C:\\Users\\x\\AppData\\Local\\bank-classifier',
+  );
+});
+
+test('the program is the one of this folder, or the file that is named', () => {
+  const ofThisFolder = path.join('backend', 'target', 'release', 'bank-classifier');
+  expect(programPath({}, 'linux').endsWith(ofThisFolder)).toBe(true);
+  expect(programPath({}, 'win32').endsWith(`${ofThisFolder}.exe`)).toBe(true);
+  const delivered = path.join(tmpdir(), 'Classificador-Bancario');
+  expect(programPath({ BANK_CLASSIFIER_E2E_PROGRAM: delivered }, 'linux')).toBe(delivered);
 });
 
 test('all three engines run unless some are named', () => {

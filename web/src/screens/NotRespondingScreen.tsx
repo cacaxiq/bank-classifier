@@ -10,7 +10,7 @@ const copy = messages.notResponding;
 export function NotRespondingScreen() {
   return (
     <Screen heading={copy.title}>
-      <p>{copy.newAddress}</p>
+      <p>{copy.openAgain}</p>
       <p>{copy.importing}</p>
     </Screen>
   );

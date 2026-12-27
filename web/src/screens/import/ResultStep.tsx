@@ -5,6 +5,7 @@ import { Message } from '../../components/Message';
 import { Table } from '../../components/Table';
 import { formatCounted } from '../../format';
 import { messages } from '../../messages';
+import { NotRemembered } from './Confirmation';
 import { Step } from './Step';
 
 const { result: copy, reasons } = messages.import;
@@ -29,6 +30,7 @@ export function ResultStep({ result, onAgain }: { result: ImportResult; onAgain:
         </p>
         {stored.skipped_count > 0 && <p>{formatCounted(stored.skipped_count, copy.skipped)}</p>}
       </Message>
+      {result.mapping_not_remembered && <NotRemembered reason={result.mapping_not_remembered} />}
       {rejected.length > 0 && <RejectedTable rows={rejected} />}
       <div className="step__actions">
         <ButtonLink to="/movimentos">{copy.transactions}</ButtonLink>

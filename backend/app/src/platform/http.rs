@@ -50,10 +50,13 @@ pub enum ProblemCode {
     FileTooLarge,
     FileNotReadable,
     FileTypeNotAccepted,
+    LayoutChanged,
     MappingRequired,
     MappingInvalid,
     NoReadableRows,
     MoneyInUnconfirmed,
+    SignRequired,
+    FoundInOtherAccount,
     RuleTextTooShort,
     UnexpectedError,
 }

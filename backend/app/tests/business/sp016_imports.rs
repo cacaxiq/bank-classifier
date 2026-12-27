@@ -10,7 +10,7 @@ use rusqlite::types::Value as Stored;
 use serde_json::{json, Value};
 
 use crate::sp001_protection::assert_problem;
-use crate::sp003_import::{body, Importing, IMPORT};
+use crate::sp003_import::{body, mapping_shown, Importing, IMPORT};
 use crate::sp003_upload::new_account;
 use crate::sp004_contract::{SUMMARY, TRANSACTIONS};
 use crate::sp006_rules::{state, Teaching, LEISURE, UNCATEGORIZED};
@@ -45,8 +45,11 @@ async fn import(app: &Teaching, account: &str, rows: &[Row]) -> Value {
     };
     let running = &app.app.running;
     let preview = running.post_form("/api/imports/preview", form(None)).await;
-    let mapping = &body(&preview)["proposed_mapping"];
-    let answer = running.post_form(IMPORT, form(Some(mapping))).await;
+    let preview = body(&preview);
+    let mapping = mapping_shown(&preview);
+    // Two accounts of these tests may have the same rows on purpose.
+    let form = form(Some(mapping)).add_text("other_account_confirmed", "true");
+    let answer = running.post_form(IMPORT, form).await;
     answer.assert_status(StatusCode::CREATED);
     body(&answer)["import"].clone()
 }
@@ -266,11 +269,12 @@ async fn prepared() -> (Teaching, [String; 3], String) {
 }
 
 // S-008/AC-1: whichever import is removed, every other row of every table is
-// as it was, byte for byte.
+// as it was, byte for byte. Only the mapping of an account goes with the last
+// import that used it (SP-007 after the security audit of cycle 07).
 #[tokio::test]
 async fn s008_ac1_an_import_is_removed_with_its_movements_and_nothing_else() {
     for removed in 0..3 {
-        let (app, imports, _) = prepared().await;
+        let (app, imports, other) = prepared().await;
         let import = &imports[removed];
         let before = content(&app.app);
         let answer = delete(&app, import).await;
@@ -278,7 +282,13 @@ async fn s008_ac1_an_import_is_removed_with_its_movements_and_nothing_else() {
         assert_eq!(answer, json!({ "removed_transactions": expected }));
 
         let after = content(&app.app);
-        assert_eq!(after, without(before.clone(), import));
+        let mut expected_rows = without(before.clone(), import);
+        if removed == 2 {
+            let mappings = expected_rows.get_mut("column_mappings").unwrap();
+            mappings.retain(|row| row[0] != Stored::Text(other.clone()));
+            assert_eq!(mappings.len(), 1);
+        }
+        assert_eq!(after, expected_rows);
         for (table, fewer) in [
             ("imports", 1),
             ("transactions", expected),

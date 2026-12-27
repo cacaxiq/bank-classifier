@@ -2,6 +2,7 @@
 
 mod account;
 mod duplicates;
+mod elsewhere;
 mod file_name;
 mod import;
 mod mapping;
@@ -14,12 +15,13 @@ mod use_cases;
 
 pub use account::{Account, AccountName, AccountNameInvalid, AccountSummary, AccountType};
 pub use duplicates::MovementKey;
+pub use elsewhere::{FindElsewhere, FoundElsewhere};
 pub use file_name::clean_file_name;
 pub use import::{
     DeleteImport, Import, ImportPage, ImportRepository, ImportStatementFile,
     ImportStatementFileError, ListImports, StoredImport, Transaction,
 };
-pub use mapping::ColumnMapping;
+pub use mapping::{ColumnMapping, NotRemembered};
 pub use row::{RejectReason, StatementRow};
 pub use statement::{StatementLine, StatementReader, StatementUnreadable};
 pub use statement_file::{
@@ -28,5 +30,5 @@ pub use statement_file::{
 };
 pub use table::{ColumnNameSource, ColumnNames};
 pub use use_cases::{
-    AccountRepository, CreateAccount, CreateAccountError, FindAccount, ListAccounts,
+    AccountReading, AccountRepository, CreateAccount, CreateAccountError, FindAccount, ListAccounts,
 };

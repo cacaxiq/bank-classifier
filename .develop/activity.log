@@ -178,3 +178,39 @@
 2026-12-27T08:12:10Z|team|dev-backend|SP-011|T-055, T-020, T-028 assigned
 2026-12-27T08:12:11Z|team|dev-database|SP-017|T-070, T-065, T-066 assigned
 2026-12-27T08:12:11Z|team|dev-frontend|SP-018|T-071, T-029, T-067, T-021, T-057, T-072 assigned
+2026-12-27T08:45:10Z|dev-database|team|SP-017|Opens by double click; nothing left after a deletion
+2026-12-27T08:51:59Z|dev-backend|dev-frontend|SP-011|Card ready: real files, nothing counted twice in 12 months
+2026-12-27T08:59:19Z|dev-frontend|team|SP-011|Accounts, card and remembered columns on screen
+2026-12-27T09:19:44Z|team|reviewer|SP-011|Card, accounts, mapping and double click ready to check
+2026-12-27T09:29:04Z|security|team|SP-017|Security approved; 9 conditions for the builds on GitHub
+2026-12-27T09:29:04Z|security|infra|SP-017|Finding 42 (medium): A stranger's pull request could offer a file with the program's name
+2026-12-27T09:29:05Z|security|dev-backend|SP-007|Finding 43 (low): Remembered column names can hold a movement or the account line of a file without header
+2026-12-27T09:29:05Z|security|architect|SP-017|Finding 44 (low): The browser history keeps the address with a token that no longer works
+2026-12-27T09:29:05Z|security|dev-backend|SP-017|Finding 45 (low): The log file has no size limit
+2026-12-27T09:40:20Z|qa|team|SP-011|QA approved: real card and checking match in all 39 summaries
+2026-12-27T09:40:20Z|qa|dev-backend|SP-011|Finding 46 (medium): A checking file sent to the card account counts twice
+2026-12-27T09:40:21Z|qa|dev-backend|SP-011|Finding 47 (medium): A very small first card file can enter with the sign inverted, and it is remembered
+2026-12-27T09:40:21Z|qa|dev-frontend|SP-011|Finding 48 (medium): The sentence about older card payments can show when nothing is missing
+2026-12-27T09:41:20Z|reviewer|dev-frontend|SP-018|Finding 49 (high): In lists over 1000, a late reading lets Next skip movements
+2026-12-27T09:41:20Z|reviewer|dev-backend|SP-007|Finding 50 (high): Remembered columns without a real name fit a file whose columns moved
+2026-12-27T09:41:21Z|reviewer|team|SP-007|Review rejected: two blocking findings
+2026-12-27T09:49:39Z|team|||Finding 45 resolved
+2026-12-27T09:49:40Z|dev-database|team|SP-017|Log capped at 5 MB; reopening right after closing works
+2026-12-27T09:49:40Z|team|||Finding 44 resolved
+2026-12-27T09:59:15Z|team|||Finding 43 resolved
+2026-12-27T09:59:16Z|team|||Finding 46 resolved
+2026-12-27T09:59:16Z|team|||Finding 47 resolved
+2026-12-27T09:59:16Z|team|||Finding 50 resolved
+2026-12-27T09:59:17Z|dev-backend|dev-frontend|SP-007|Safer mapping and card warnings ready on the server
+2026-12-27T10:04:58Z|team|||Finding 48 resolved
+2026-12-27T10:04:58Z|team|||Finding 49 resolved
+2026-12-27T10:04:59Z|dev-frontend|reviewer|SP-018|Paging waits for the list; warnings for account, sign and older bills
+2026-12-27T10:11:30Z|security|team|SP-017|Second look approved: C16 and C18 closed
+2026-12-27T10:15:15Z|reviewer|team|SP-018|Second look approved: 7196 walks and 1500 mappings, nothing wrong
+2026-12-27T10:15:15Z|reviewer|dev-frontend|SP-011|Finding 51 (low): Changing the amount column clears the sign choice without saying so
+2026-12-27T10:15:16Z|reviewer|architect|SP-011|Finding 52 (low): Bills of a card that was never registered are told as the registered card's
+2026-12-27T10:15:16Z|reviewer|architect|SP-011|Finding 53 (low): The other-account warning can appear for very short files
+2026-12-27T10:25:05Z|qa|team|SP-011|The owner may load the card: yes
+2026-12-27T10:25:05Z|qa|dev-backend|SP-011|Finding 54 (medium): After a file went to the wrong account, the right account is told it belongs to the card
+2026-12-27T10:25:06Z|qa|architect|SP-011|Finding 55 (low): The older-bills sentence disappears once a second card account exists
+2026-12-27T10:25:06Z|qa|dev-frontend|SP-011|Finding 56 (low): A checking file sent to a card with remembered columns shows four texts

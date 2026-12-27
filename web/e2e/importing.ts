@@ -9,7 +9,10 @@ import { expect, testOnFreshData } from './test';
 export { expect };
 
 export const { file: fileCopy, columns: copy, result: resultCopy, problems } = messages.import;
+type Account = { name: string; type: 'checking' | 'credit_card' };
 type Fixtures = {
+  /** Creates an account without the screen. */
+  createAccount: (account: Account) => Promise<void>;
   /** Writes a file for the browser to choose; it goes away with the test. */
   save: FilesFolder['save'];
   /** The import screen, with one account created. */
@@ -21,12 +24,17 @@ export const test = testOnFreshData.extend<Fixtures>({
     await use(files.save);
     files.remove();
   },
-  importing: async ({ page, application, startupAddress }, use) => {
-    const created = await page.request.post(`${application.origin}/api/accounts`, {
-      headers: { Authorization: `Bearer ${readToken(application.folder)}`, Origin: application.origin },
-      data: { name: 'Conta à ordem CGD', type: 'checking' },
+  createAccount: async ({ page, application }, use) => {
+    await use(async (account) => {
+      const created = await page.request.post(`${application.origin}/api/accounts`, {
+        headers: { Authorization: `Bearer ${readToken(application.folder)}`, Origin: application.origin },
+        data: account,
+      });
+      expect(created.status()).toBe(201);
     });
-    expect(created.status()).toBe(201);
+  },
+  importing: async ({ page, createAccount, startupAddress }, use) => {
+    await createAccount({ name: 'Conta à ordem CGD', type: 'checking' });
     const complaints: string[] = [];
     page.on('pageerror', (error) => complaints.push(error.message));
     await page.goto(startupAddress);

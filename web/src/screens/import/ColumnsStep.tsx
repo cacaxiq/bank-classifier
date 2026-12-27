@@ -1,35 +1,47 @@
-import { useId, useRef, useState, type Ref } from 'react';
-import { flushSync } from 'react-dom';
+import { Fragment, useId, useRef, useState } from 'react';
 import {
-  ApiFailure,
-  importStatement,
   previewStatement,
+  type Account,
   type ColumnMapping,
   type ImportPreview,
   type ImportResult,
   type InterpretedRow,
   type Statement,
 } from '../../api/client';
-import { Amount } from '../../components/Amount';
 import { Button } from '../../components/Button';
-import { CheckboxField, SelectField } from '../../components/Field';
+import { CheckboxField, ChoiceField, SelectField } from '../../components/Field';
+import { FilledText } from '../../components/FilledText';
 import { Message } from '../../components/Message';
 import { useFocusMain } from '../../components/Shell';
 import { Table, type Column } from '../../components/Table';
-import { fillText, formatCounted, formatDate, formatMoney } from '../../format';
+import { formatCounted } from '../../format';
 import { messages } from '../../messages';
+import { MoneyInWarning, NotRemembered, OtherAccountWarning } from './Confirmation';
 import { importProblem } from './problems';
+import { ReadingTable } from './ReadingTable';
 import { Step } from './Step';
+import { useImport } from './useImport';
 
-const { columns: copy, row: rowCopy, reasons, problems } = messages.import;
+const { columns: copy, row: rowCopy, problems } = messages.import;
+
+const SIGNS = (['spending', 'received'] as const).map((value) => ({ value, label: copy.sign[value] }));
 
 const ROLES = ['date', 'description', 'amount'] as const;
 type Role = (typeof ROLES)[number];
 /** The column chosen for each role; empty while none is. */
 type Choice = Readonly<Record<Role, string>>;
 
+/** Whether positive amounts are spending: what she said or, before that, what the file tells. */
+type Sign = {
+  hers?: boolean;
+  ofFile?: boolean;
+  /** The file does not tell: she was asked, with neither side chosen. */
+  asked: boolean;
+};
+
 /** The reading of the current choice, or why there is none to show. */
 type Reading =
+  /** The columns are not chosen yet, or the sign is not. */
   | { state: 'none' }
   | { state: 'shown' | 'asking'; rows: readonly InterpretedRow[]; mostlyMoneyIn: boolean }
   | { state: 'failed'; problem: string };
@@ -42,11 +54,8 @@ function proposedChoice(mapping: ColumnMapping | undefined): Choice {
   };
 }
 
-const shownReading = ({ interpreted_rows, mostly_money_in }: ImportPreview): Reading => ({
-  state: 'shown',
-  rows: interpreted_rows ?? [],
-  mostlyMoneyIn: mostly_money_in ?? false,
-});
+const readingOf = ({ interpreted_rows: rows, mostly_money_in }: ImportPreview): Reading =>
+  rows ? { state: 'shown', rows, mostlyMoneyIn: mostly_money_in ?? false } : { state: 'none' };
 
 const isComplete = (choice: Choice) => ROLES.every((role) => choice[role] !== '');
 
@@ -58,43 +67,81 @@ function repeatedRole(choice: Choice, changed: Role | undefined): Role | undefin
   return repeated.find((role) => role === changed) ?? repeated.at(-1);
 }
 
+/** What is said above the columns: why she is asked for them. */
+function Reason({ preview, remapping }: { preview: ImportPreview; remapping: boolean }) {
+  if (preview.layout_changed) {
+    return (
+      <Message kind="warning">
+        <p>{copy.layoutChanged}</p>
+        {preview.proposed_mapping && <p>{copy.recognised}</p>}
+      </Message>
+    );
+  }
+  return (
+    <Message kind="info">
+      <p>{remapping ? copy.remapping : preview.proposed_mapping ? copy.recognised : copy.unknown}</p>
+    </Message>
+  );
+}
+
 export function ColumnsStep({
   statement,
+  account,
   preview,
   onImporting,
   onImported,
 }: {
   statement: Statement;
+  /** The one the file is for. */
+  account?: Pick<Account, 'name' | 'type'>;
   preview: ImportPreview;
   onImporting: (importing: boolean) => void;
   onImported: (result: ImportResult) => void;
 }) {
-  const [choice, setChoice] = useState(() => proposedChoice(preview.proposed_mapping));
-  const [changed, setChanged] = useState<Role>();
-  const [reading, setReading] = useState<Reading>(() =>
-    preview.interpreted_rows ? shownReading(preview) : { state: 'none' },
+  const remembered = preview.remembered_mapping;
+  /** She has chosen to do it again, though the remembered one fits. */
+  const remapping = remembered !== undefined && !preview.layout_changed;
+  const [choice, setChoice] = useState(() =>
+    proposedChoice(preview.proposed_mapping ?? (remapping ? remembered : undefined)),
   );
-  const [importing, setImporting] = useState(false);
-  const [refused, setRefused] = useState<string>();
-  const [confirmed, setConfirmed] = useState(false);
-  const confirmation = useRef<HTMLInputElement>(null);
+  const [changed, setChanged] = useState<Role>();
+  const [sign, setSign] = useState<Sign>(() => ({
+    hers: remapping ? remembered.positive_is_spending : undefined,
+    ofFile: preview.proposed_mapping?.positive_is_spending,
+    asked: preview.sign_undecided,
+  }));
+  const [reading, setReading] = useState<Reading>(() => readingOf(preview));
+  /** What the last answer says besides the rows. */
+  const [latest, setLatest] = useState(preview);
+  const { importing, refused, confirmed, answerTo, forget, submit } = useImport({
+    statement,
+    onImporting,
+    onImported,
+    onUnconfirmed: (what) =>
+      what === 'moneyIn'
+        ? setReading((last) => ('rows' in last ? { ...last, mostlyMoneyIn: true } : last))
+        : read(choice, sign),
+  });
   // An answer to an earlier choice is dropped.
   const question = useRef(0);
   const focusMain = useFocusMain();
+  const signId = useId();
 
-  const mappingOf = (columns: Choice): ColumnMapping => ({
+  const chosenSign = sign.hers ?? sign.ofFile;
+  const mappingOf = (columns: Choice, positiveIsSpending: boolean | undefined): ColumnMapping => ({
     header_row: preview.header_row,
     date_column: columns.date,
     description_column: columns.description,
     amount_mode: 'signed',
     amount_column: columns.amount,
-    positive_is_spending: false,
+    positive_is_spending: positiveIsSpending,
   });
 
-  async function read(columns: Choice) {
+  async function read(columns: Choice, { hers }: Sign) {
     const current = ++question.current;
     if (!isComplete(columns) || repeatedRole(columns, undefined)) {
       setReading({ state: 'none' });
+      setLatest((last) => ({ ...last, found_in_other_account: undefined, mapping_not_remembered: undefined }));
       return;
     }
     setReading(
@@ -102,59 +149,60 @@ export function ColumnsStep({
         ? { ...reading, state: 'asking' }
         : { state: 'asking', rows: [], mostlyMoneyIn: false },
     );
-    let next: Reading;
     try {
-      next = shownReading(await previewStatement(statement, mappingOf(columns)));
-    } catch (failure) {
-      next = { state: 'failed', problem: importProblem(failure) };
-    }
-    if (current === question.current) {
-      setReading(next);
-    }
-  }
-
-  function choose(role: Role, column: string) {
-    const next = { ...choice, [role]: column };
-    setChoice(next);
-    setChanged(role);
-    setRefused(undefined);
-    setConfirmed(false);
-    void read(next);
-  }
-
-  async function submit() {
-    const busy = (value: boolean) => {
-      setImporting(value);
-      onImporting(value);
-    };
-    setRefused(undefined);
-    busy(true);
-    try {
-      onImported(await importStatement(statement, mappingOf(choice), confirmed));
-    } catch (failure) {
-      if (failure instanceof ApiFailure && failure.code === 'money_in_unconfirmed' && 'rows' in reading) {
-        // The button pressed is disabled now: the focus goes to what is missing.
-        flushSync(() => {
-          setConfirmed(false);
-          setReading({ ...reading, mostlyMoneyIn: true });
-          busy(false);
-        });
-        confirmation.current?.focus();
-        return;
+      // Without her sign the application answers with the one of the file, or that it does not tell.
+      const answer = await previewStatement(statement, mappingOf(columns, hers));
+      if (current === question.current) {
+        setReading(readingOf(answer));
+        setLatest(answer);
+        if (hers === undefined) {
+          setSign({ ofFile: answer.proposed_mapping?.positive_is_spending, asked: answer.sign_undecided });
+        }
       }
-      setRefused(importProblem(failure));
+    } catch (failure) {
+      if (current === question.current) {
+        setReading({ state: 'failed', problem: importProblem(failure) });
+      }
     }
-    busy(false);
   }
+
+  function change(next: Choice, nextSign: Sign) {
+    setChoice(next);
+    setSign(nextSign);
+    forget();
+    void read(next, nextSign);
+  }
+  function choose(role: Role, column: string) {
+    setChanged(role);
+    // Another column of amounts has a sign of its own.
+    change({ ...choice, [role]: column }, role === 'amount' ? { asked: sign.asked } : sign);
+  }
+  const chooseSign = (hers: boolean) => change(choice, { ...sign, hers });
 
   const wrong = repeatedRole(choice, changed);
   const mostlyMoneyIn = 'rows' in reading && reading.mostlyMoneyIn;
-  const unconfirmed = mostlyMoneyIn && !confirmed;
+  const { found_in_other_account: found, mapping_not_remembered: notRemembered } = latest;
+  const unconfirmed = [mostlyMoneyIn && !confirmed.moneyIn, found && !confirmed.otherAccount].filter(Boolean).length;
+  // Duplicates are recognised by the date of the movement.
+  const dateBefore = remembered?.date_column;
+  const otherDate =
+    dateBefore !== undefined && preview.columns.includes(dateBefore) && choice.date !== '' && choice.date !== dateBefore;
+  /** What the file tells is still the choice: once she changes it, its sentence is not true. */
+  const ofFile = chosenSign === sign.ofFile ? sign.ofFile : undefined;
+  const signBefore = preview.layout_changed ? remembered?.positive_is_spending : undefined;
+  const signSaid =
+    ofFile !== undefined && signBefore !== undefined && ofFile !== signBefore
+      ? copy.sign.otherThanBefore[ofFile ? 'spending' : 'received']
+      : ofFile
+        ? copy.sign.proposed
+        : undefined;
+  /** The other side of a card: it can be one, and is more often the wrong account. */
+  const likeChecking = ofFile === false && account?.type === 'credit_card' ? account : undefined;
+  const signNoted = signSaid !== undefined || likeChecking !== undefined;
   return (
     <Step heading={copy.heading}>
-      <Message kind="info">
-        <p>{preview.proposed_mapping ? copy.recognised : copy.unknown}</p>
-      </Message>
+      <Reason preview={preview} remapping={remapping} />
+      {found && <OtherAccountWarning found={found} {...answerTo('otherAccount', reading.state === 'asking')} />}
       {preview.ignored_line_count > 0 && (
         <p className="note">
           {formatCounted(preview.ignored_line_count, copy.ignored, { row: String(preview.header_row) })}
@@ -162,23 +210,65 @@ export function ColumnsStep({
       )}
       <div className="fields fields--3">
         {ROLES.map((role) => (
-          <SelectField
-            key={role}
-            label={copy[role]}
-            error={role === wrong ? problems.mapping_invalid : undefined}
-            value={choice[role]}
-            disabled={importing}
-            onChange={(event) => choose(role, event.target.value)}
-          >
-            {choice[role] === '' && <option value="">{copy.choose}</option>}
-            {preview.columns.map((column) => (
-              <option key={column} value={column}>
-                {column}
-              </option>
-            ))}
-          </SelectField>
+          <Fragment key={role}>
+            <SelectField
+              label={copy[role]}
+              error={role === wrong ? problems.mapping_invalid : undefined}
+              value={choice[role]}
+              disabled={importing}
+              onChange={(event) => choose(role, event.target.value)}
+            >
+              {choice[role] === '' && <option value="">{copy.choose}</option>}
+              {preview.columns.map((column) => (
+                <option key={column} value={column}>
+                  {column}
+                </option>
+              ))}
+            </SelectField>
+            {role === 'date' && otherDate && (
+              <div className="fields__note">
+                <Message kind="warning">
+                  <p>
+                    <FilledText text={copy.otherDate} values={{ column: <bdi>{dateBefore}</bdi> }} />
+                  </p>
+                </Message>
+              </div>
+            )}
+          </Fragment>
         ))}
       </div>
+      {sign.asked ? (
+        <div className="sign sign--proposed">
+          <ChoiceField
+            label={copy.sign.question}
+            hint={copy.sign.why}
+            options={SIGNS}
+            value={chosenSign === undefined ? undefined : chosenSign ? 'spending' : 'received'}
+            disabled={importing}
+            onChoose={(value) => chooseSign(value === 'spending')}
+          />
+        </div>
+      ) : (
+        <div className={signNoted ? 'sign sign--proposed' : 'sign'}>
+          {signNoted && (
+            <div className="sign__said" id={signId} role="status">
+              {signSaid && <p>{signSaid}</p>}
+              {likeChecking && (
+                <p>
+                  <FilledText text={copy.sign.likeChecking} values={{ account: <bdi>{likeChecking.name}</bdi> }} />
+                </p>
+              )}
+            </div>
+          )}
+          <CheckboxField
+            label={copy.sign.label}
+            describedBy={signNoted ? signId : undefined}
+            checked={chosenSign ?? false}
+            disabled={importing}
+            onChange={({ target }) => chooseSign(target.checked)}
+          />
+        </div>
+      )}
       {reading.state === 'failed' && (
         <>
           <Message kind="danger">
@@ -189,7 +279,7 @@ export function ColumnsStep({
               onClick={() => {
                 // This button is about to go away.
                 focusMain();
-                void read(choice);
+                void read(choice, sign);
               }}
             >
               {messages.errors.retry}
@@ -202,12 +292,11 @@ export function ColumnsStep({
       )}
       {mostlyMoneyIn && (
         <MoneyInWarning
-          ref={confirmation}
-          confirmed={confirmed}
-          disabled={importing || reading.state === 'asking'}
-          onConfirm={setConfirmed}
+          sign={sign.asked ? 'choice' : 'box'}
+          {...answerTo('moneyIn', reading.state === 'asking')}
         />
       )}
+      {notRemembered && <NotRemembered reason={notRemembered} />}
       <RawTable preview={preview} choice={choice} />
       {refused && (
         <Message kind="danger">
@@ -220,47 +309,19 @@ export function ColumnsStep({
           icon="upload"
           busy={importing}
           busyLabel={copy.submitting}
-          disabled={reading.state !== 'shown' || unconfirmed}
-          onClick={() => void submit()}
+          disabled={reading.state !== 'shown' || unconfirmed > 0}
+          onClick={() => void submit(mappingOf(choice, chosenSign ?? false))}
         >
           {copy.submit}
         </Button>
         {/* The warning can be out of sight, above or below this bar. */}
-        {unconfirmed && <p className="note">{copy.moneyIn.pending}</p>}
+        {sign.asked && chosenSign === undefined ? (
+          <p className="note">{copy.sign.missing}</p>
+        ) : (
+          unconfirmed > 0 && <p className="note">{formatCounted(unconfirmed, copy.pending)}</p>
+        )}
       </div>
     </Step>
-  );
-}
-
-/** The purchases of a card would become income, and nothing undoes it yet. */
-function MoneyInWarning({
-  ref,
-  confirmed,
-  disabled,
-  onConfirm,
-}: {
-  ref: Ref<HTMLInputElement>;
-  confirmed: boolean;
-  disabled: boolean;
-  onConfirm: (confirmed: boolean) => void;
-}) {
-  const id = useId();
-  return (
-    <div className="confirmation">
-      <Message kind="warning" title={copy.moneyIn.title} bodyId={id}>
-        <p>{copy.moneyIn.card}</p>
-        <p>{copy.moneyIn.debits}</p>
-        <p>{copy.moneyIn.right}</p>
-      </Message>
-      <CheckboxField
-        ref={ref}
-        label={copy.moneyIn.confirm}
-        describedBy={id}
-        checked={confirmed}
-        disabled={disabled}
-        onChange={(event) => onConfirm(event.target.checked)}
-      />
-    </div>
   );
 }
 
@@ -285,48 +346,6 @@ function RawTable({ preview, choice }: { preview: ImportPreview; choice: Choice 
           cell: ([, row]) => <bdi className="raw">{row[index]}</bdi>,
         };
       })}
-    />
-  );
-}
-
-/** The same rows as movements, or why one will be left out. */
-function ReadingTable({ rows, asking }: { rows: readonly InterpretedRow[]; asking: boolean }) {
-  return (
-    <Table
-      caption={copy.reading}
-      rows={rows}
-      loading={asking && rows.length === 0}
-      refreshing={asking && rows.length > 0}
-      rowKey={({ row_number }) => row_number}
-      rowNote={({ row_number, reject_reason }) =>
-        reject_reason &&
-        fillText(copy.leftOut, {
-          row: String(row_number),
-          reason: reasons[reject_reason],
-        })
-      }
-      columns={[
-        {
-          key: 'date',
-          header: rowCopy.date,
-          align: 'fit',
-          cell: ({ movement_date }) => movement_date && formatDate(movement_date),
-        },
-        {
-          key: 'description',
-          header: rowCopy.description,
-          rowHeader: true,
-          cell: ({ description }) => <bdi>{description}</bdi>,
-        },
-        {
-          key: 'amount',
-          header: rowCopy.amount,
-          align: 'end',
-          cell: ({ amount_cents, direction }) =>
-            amount_cents !== undefined &&
-            direction && <Amount text={formatMoney(amount_cents)} direction={direction} />,
-        },
-      ]}
     />
   );
 }

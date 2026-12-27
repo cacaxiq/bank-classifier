@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 2
 estimate: M
 change:
-version: 6
+version: 7
 external:
 date: 2026-12-26
 ---
@@ -112,3 +112,5 @@ S-004/AC-4 and AC-11 are checked here on the summary's `fixed_commitments_cents`
   - A wrong rule that is changed or deleted later, in "Regras", leaves the movement it began with in the wrong category, set by hand, and nothing says so (QA finding 1, second look). The store does not keep which movement a rule began with, and it needs no migration: the answer of a change and of a deletion gains the movements **set by hand, in the category the rule had, that match the text and direction it had**, as a count and at most 5 examples, and the message offers them: "N movimentos escolhidos à mão continuam em «C»", with a link to that category in "Movimentos". It also covers the others she corrected before making the rule.
 
 - **Version 6 — 2026-12-27.** What changed: order 13; the second point above. Change record: to be opened by the orchestrator. The spec had not started.
+
+- **Version 7 — 2026-12-27.** To take in when this spec is prepared: the category of card payments is found by its starting name, so renaming it must not silence the figure of older card bills (SP-011). Decided by the team under the owner's autonomy grant.

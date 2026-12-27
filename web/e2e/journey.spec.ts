@@ -63,7 +63,9 @@ async function expectSummary(page: Page) {
   await expect(figure(page, summaryCopy.balance)).toHaveText(formatMoney(sumOf(ROWS) - sumOf(only('apart'))));
   const days = ROWS.map(([day]) => day).sort();
   await expect(page.getByText(`De ${days[0]}/03/2026 a ${days.at(-1)}/03/2026`)).toBeVisible();
-  await expect(page.getByText(/^1 movimento não conta nos totais: .* um pagamento do cartão /)).toBeVisible();
+  const apart = page.getByRole('region', { name: summaryCopy.internalTransfers.heading });
+  await expect(apart.getByRole('definition')).toHaveText(['1', formatMoney(0), formatMoney(-sumOf(only('apart')))]);
+  await expect(apart.getByText(summaryCopy.internalTransfers.cardMissing)).toBeVisible();
   const uncategorized = ROWS.filter(([, , , category]) => category === UNCATEGORIZED).length;
   await expect(page.getByText(`${uncategorized} movimentos ainda não têm categoria.`)).toBeVisible();
   await expectSide(page, summaryCopy.spendingByCategory, 'out');
@@ -92,8 +94,8 @@ test('S-001/AC-4, AC-5, AC-6, AC-10, SP-004/TC-7: from an empty start to the tot
   test.setTimeout(90_000);
   const file = inMemory('extrato-março.csv', fileOf(ROWS));
   await page.goto(startupAddress);
-  await page.getByRole('textbox', { name: messages.firstRun.name }).fill('Conta à ordem CGD');
-  await button(page, messages.firstRun.submit).click();
+  await page.getByRole('textbox', { name: messages.accounts.form.name }).fill('Conta à ordem CGD');
+  await button(page, messages.accounts.form.submit).click();
   await expect(heading(page, messages.accounts.title)).toBeVisible();
   await page.getByRole('link', { name: messages.navigation.entries.transactions }).click();
   await expect(page.getByText(messages.transactions.empty)).toBeVisible();
@@ -102,7 +104,7 @@ test('S-001/AC-4, AC-5, AC-6, AC-10, SP-004/TC-7: from an empty start to the tot
 
   await page.getByRole('main').getByRole('link', { name: messages.transactions.import }).click();
   await read(page, file);
-  await expect(page.getByRole('checkbox')).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: messages.import.moneyIn.confirm })).toHaveCount(0);
   await button(page, copy.submit).click();
   await expectResult(page, `${ROWS.length} movimentos importados.`);
   // SP-004/TC-9
@@ -117,9 +119,9 @@ test('S-001/AC-4, AC-5, AC-6, AC-10, SP-004/TC-7: from an empty start to the tot
   await expect(list).toHaveCount(50);
   for (const [index, [day, text, amount, category]] of NAMED.entries()) {
     await expect(list.nth(index).getByRole('rowheader')).toHaveText(text);
-    const [date, money] = [list.nth(index).getByRole('cell').nth(0), list.nth(index).getByRole('cell').nth(1)];
+    const [date, money] = [list.nth(index).getByRole('cell').nth(0), list.nth(index).getByRole('cell').nth(2)];
     await expect(date).toHaveText(`${day}/03/2026`);
-    await expect(money).toHaveText(new RegExp(`${formatMoney(cents(amount))}$`));
+    await expect(money).toHaveText(new RegExp(`${formatMoney(cents(amount))}`));
     // The category is a select, whose text is all of its options.
     await expect(list.nth(index).getByRole('combobox').locator('option:checked')).toHaveText(category);
   }
@@ -174,9 +176,9 @@ test('SP-004/TC-4: the export of a card is imported only once she confirms, by k
 }) => {
   await read(page, save('cartao.csv', cardExport()));
   await expect(step(page, copy.heading)).toBeFocused();
-  const confirmation = page.getByRole('checkbox', { name: copy.moneyIn.confirm });
-  await expect(page.getByRole('status').filter({ hasText: copy.moneyIn.title })).toBeVisible();
-  await expect(confirmation).toHaveAccessibleDescription(/^Atenção:.*Não importe se for um extrato de cartão.*Se se enganar, pode eliminar a importação no Histórico\.$/);
+  const confirmation = page.getByRole('checkbox', { name: messages.import.moneyIn.confirm });
+  await expect(page.getByRole('status').filter({ hasText: messages.import.moneyIn.title })).toBeVisible();
+  await expect(confirmation).toHaveAccessibleDescription(/^Atenção:.*Se for um extrato de cartão de crédito, importe-o numa conta do tipo.*Se se enganar, pode eliminar a importação no Histórico\.$/);
   await expect(button(page, copy.submit)).toBeDisabled();
   await inEveryLook(page, () => expect(confirmation).not.toBeChecked());
 
@@ -199,8 +201,8 @@ test('SP-004/TC-4: the export of a card is imported only once she confirms, by k
 
 test('SP-004/TC-4: a file with a salary only is imported once she confirms', async ({ importing: page, save }) => {
   await read(page, save('ordenado.csv', bankExport([['31', 'TRF ORDENADO EMPRESA X', '1500.00']])));
-  await expect(page.getByText(copy.moneyIn.right)).toBeVisible();
-  await page.getByRole('checkbox', { name: copy.moneyIn.confirm }).check();
+  await expect(page.getByText(messages.import.moneyIn.right)).toBeVisible();
+  await page.getByRole('checkbox', { name: messages.import.moneyIn.confirm }).check();
   await button(page, copy.submit).click();
   await expectResult(page, '1 movimento importado.');
   await page.getByRole('link', { name: resultCopy.transactions }).click();
@@ -222,7 +224,7 @@ test('SP-004/TC-4: the column of debits chosen alone asks too; as much in as out
   await select(page, copy.date).selectOption('Data');
   await select(page, copy.description).selectOption('Descrição');
   await select(page, copy.amount).selectOption('Débito');
-  await expect(page.getByText(copy.moneyIn.title)).toBeVisible();
+  await expect(page.getByText(messages.import.moneyIn.title)).toBeVisible();
   await expect(button(page, copy.submit)).toBeDisabled();
 
   const even = [rows[0]!.slice(0, 3), ['05/03/2026', 'CAFE', '-1,20'], ['06/03/2026', 'REEMBOLSO', '1,20']];
@@ -231,7 +233,7 @@ test('SP-004/TC-4: the column of debits chosen alone asks too; as much in as out
   await select(page, copy.description).selectOption('Descrição');
   await select(page, copy.amount).selectOption('Débito');
   await expect(button(page, copy.submit)).toBeEnabled();
-  await expect(page.getByRole('checkbox')).toHaveCount(0);
+  await expect(page.getByRole('checkbox', { name: messages.import.moneyIn.confirm })).toHaveCount(0);
 });
 
 for (const [how, press] of [

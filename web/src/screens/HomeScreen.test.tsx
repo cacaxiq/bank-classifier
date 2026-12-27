@@ -7,7 +7,7 @@ import { Shell } from '../components/Shell';
 import { messages } from '../messages';
 import { HomeScreen } from './HomeScreen';
 
-const copy = messages.firstRun;
+const copy = messages.accounts.form;
 
 /** Stands for the API, faithful to contracts/openapi.yaml. */
 let accounts: Account[];
@@ -60,7 +60,8 @@ const describedBy = (element: HTMLElement) =>
 test('S-001/AC-1: without an account, invites her to create one of type "Conta à ordem"', async () => {
   await screen.findByRole('heading', { level: 1, name: 'Bem-vindo ao Classificador Bancário' });
   expect(describedBy(await field())).toEqual(['por exemplo, "Conta à ordem CGD"']);
-  expect(screen.getByText('Conta à ordem')).toBeDefined();
+  expect(screen.getAllByRole<HTMLInputElement>('radio').map(({ checked }) => checked)).toEqual([true, false]);
+  expect(describedBy(screen.getByRole('group', { name: 'Tipo de conta' }))).toEqual([copy.typeHint]);
 
   await userEvent.type(await field(), '  Conta à ordem CGD {Enter}');
   await screen.findByRole('heading', { level: 1, name: 'Contas' });
@@ -70,6 +71,7 @@ test('S-001/AC-1: without an account, invites her to create one of type "Conta �
     'Conta à ordem CGD',
     'Conta à ordem',
     '0',
+    'Não',
   ]);
   expect(document.activeElement).toBe(screen.getByRole('main'));
 });
@@ -156,7 +158,16 @@ test('a list that cannot be read says so, and can be asked for again', async () 
   await userEvent.click(screen.getByRole('button', { name: messages.errors.retry }));
   await waitFor(() => expect(screen.getByRole('table')).toBeDefined());
   expect(screen.getByText('Cartão de crédito')).toBeDefined();
-  expect(screen.getAllByRole('cell').at(-1)?.textContent).toBe('0');
+  expect(screen.getAllByRole('cell').map(({ textContent }) => textContent)).toEqual(['Cartão de crédito', '0', 'Não']);
+});
+
+test('S-005/AC-1: the first account can be a credit card', async () => {
+  await field();
+  await userEvent.click(screen.getByRole('radio', { name: 'Cartão de crédito' }));
+  expect(describedBy(await field())).toEqual(['por exemplo, "Cartão CGD"']);
+  await userEvent.type(await field(), 'Cartão CGD{Enter}');
+  await screen.findByRole('heading', { level: 1, name: 'Contas' });
+  expect(answers.create).toHaveBeenCalledExactlyOnceWith({ name: 'Cartão CGD', type: 'credit_card' });
 });
 
 test('SP-015/TC-9: without movements it says so and offers the import once; with movements the block is gone', async () => {

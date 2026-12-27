@@ -1,10 +1,11 @@
 use bank_classifier_core::categorization::CategoryKind;
 use bank_classifier_core::ports::StoreFailure;
 use bank_classifier_core::reporting::{
-    AssignmentSource, CategorizedTransaction, CategorizedTransactionReader, CategoryAmount,
-    CountedAs, ListedTransaction, SummaryFilter, TransactionFilter, TransactionPage,
+    AssignmentSource, Card, CardPayment, CategorizedTransaction, CategorizedTransactionReader,
+    CategoryAmount, CountedAs, ListedTransaction, SummaryFilter, TransactionFilter,
+    TransactionPage,
 };
-use bank_classifier_core::shared::{Direction, Money, Month, OwnerId, Page};
+use bank_classifier_core::shared::{normalize, Direction, Money, Month, OwnerId, Page};
 use rusqlite::types::Value;
 use rusqlite::{params_from_iter, OptionalExtension, Row};
 
@@ -146,6 +147,59 @@ impl CategorizedTransactionReader for UnitOfWork<'_> {
                             sum: Money::from_cents(row.get(6)?),
                             first_date: stored_date(row, 7)?,
                             last_date: stored_date(row, 8)?,
+                        })
+                    })?
+                    .collect()
+            })
+            .map_err(failure)
+    }
+
+    fn cards(&self, owner: &OwnerId) -> Result<Vec<Card>, StoreFailure> {
+        // The read model has no account without movements, so the accounts come
+        // from their table.
+        self.connection()
+            .prepare(
+                "SELECT id, name,
+                     (SELECT min(movement_date) FROM transactions
+                      WHERE owner_id = ?1 AND account_id = accounts.id)
+                 FROM accounts WHERE owner_id = ?1 AND type = 'credit_card'",
+            )
+            .and_then(|mut statement| {
+                statement
+                    .query_map([owner.as_str()], |row| {
+                        let first: Option<String> = row.get(2)?;
+                        Ok(Card {
+                            account_id: row.get(0)?,
+                            account_name: row.get(1)?,
+                            first_movement_date: first.map(|_| stored_date(row, 2)).transpose()?,
+                        })
+                    })?
+                    .collect()
+            })
+            .map_err(failure)
+    }
+
+    fn card_payments(
+        &self,
+        owner: &OwnerId,
+        category_name: &str,
+    ) -> Result<Vec<CardPayment>, StoreFailure> {
+        self.connection()
+            .prepare(
+                "SELECT account_id, account_type = 'credit_card', movement_date, amount_cents
+                 FROM categorized_transactions
+                 WHERE owner_id = ?1 AND category_kind = 'internal_transfer'
+                     AND category_id = (SELECT id FROM categories
+                                        WHERE owner_id = ?1 AND normalized_name = ?2)",
+            )
+            .and_then(|mut statement| {
+                statement
+                    .query_map([owner.as_str(), &normalize(category_name)], |row| {
+                        Ok(CardPayment {
+                            account_id: row.get(0)?,
+                            is_on_card: row.get(1)?,
+                            movement_date: stored_date(row, 2)?,
+                            amount: Money::from_cents(row.get(3)?),
                         })
                     })?
                     .collect()

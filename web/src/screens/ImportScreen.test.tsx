@@ -17,6 +17,7 @@ type Sent = {
   mapping: ColumnMapping | undefined;
   /** The part as it was sent; undefined when it was not. */
   moneyIn: string | undefined;
+  otherAccount: string | undefined;
 };
 type Answer = Response | Promise<Response>;
 const answers = {
@@ -54,6 +55,7 @@ const PREVIEW: ImportPreview = {
   ],
   ignored_line_count: 11,
   layout_changed: false,
+  sign_undecided: false,
   mostly_money_in: false,
   proposed_mapping: PROPOSED,
   interpreted_rows: [
@@ -113,6 +115,7 @@ beforeEach(() => {
       text: await file.text(),
       mapping: sentMapping === null ? undefined : JSON.parse(String(sentMapping)),
       moneyIn: body.has('money_in_confirmed') ? String(body.get('money_in_confirmed')) : undefined,
+      otherAccount: body.has('other_account_confirmed') ? String(body.get('other_account_confirmed')) : undefined,
     };
     return address === '/api/imports' ? answers.store(sent) : answers.preview(sent);
   });
@@ -122,9 +125,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function open() {
+function open(address = '/importar') {
   render(
-    <MemoryRouter initialEntries={['/importar']}>
+    <MemoryRouter initialEntries={[address]}>
       <Shell>
         <Routes>
           <Route path="/" element={<p>início</p>} />
@@ -145,10 +148,13 @@ const tableRows = (name: string) =>
     .slice(1)
     .map((row) => [...row.children].map(({ textContent }) => textContent));
 
-async function openColumns(file = FILE) {
+async function readFile(file = FILE) {
   open();
   await userEvent.upload(await fileField(), file);
   await userEvent.click(button(fileCopy.submit));
+}
+async function openColumns(file = FILE) {
+  await readFile(file);
   await stepHeading(copy.heading);
 }
 
@@ -172,7 +178,7 @@ test('S-001/AC-13: recognised columns are chosen, the reading is shown, and she 
     ),
   ).toBeDefined();
   expect(tableRows(copy.reading)).toEqual([
-    ['05/03/2026', 'FARMÁCIA SÃO JOÃO', 'Saída:-1\u00a0234,56\u00a0€'],
+    ['05/03/2026', 'FARMÁCIA SÃO JOÃO', 'Saída -1\u00a0234,56\u00a0€'],
     ['Data ilegível: a linha 15 não vai ser importada.'],
   ]);
 
@@ -224,7 +230,8 @@ test('S-001/AC-2: without a proposal she chooses the three columns, and only the
   await userEvent.selectOptions(select(copy.amount), 'Montante');
   await screen.findByRole('table', { name: copy.reading });
   const chosen = mapping('Data valor', 'Descrição', 'Montante');
-  expect(answers.preview.mock.lastCall?.[0].mapping).toEqual(chosen);
+  // The sign is not hers to know: the application reads it in the file.
+  expect(answers.preview.mock.lastCall?.[0].mapping).toEqual({ ...chosen, positive_is_spending: undefined });
   await userEvent.click(button(copy.submit));
   await stepHeading(resultCopy.heading);
   expect(answers.store.mock.lastCall?.[0].mapping).toEqual(chosen);
@@ -475,16 +482,16 @@ test.each([
 });
 
 const MONEY_IN: ImportPreview = { ...PREVIEW, mostly_money_in: true };
-const confirmation = () => screen.getByRole<HTMLInputElement>('checkbox', { name: copy.moneyIn.confirm });
+const confirmation = () => screen.getByRole<HTMLInputElement>('checkbox', { name: messages.import.moneyIn.confirm });
 
 test('SP-004/TC-4: a file that is mostly money in is imported only after she confirms it', async () => {
   answers.preview.mockImplementation(() => json(200, MONEY_IN));
   await openColumns();
-  const warning = screen.getByText(copy.moneyIn.title).closest('[role=status]')!;
+  const warning = screen.getByText(messages.import.moneyIn.title).closest('[role=status]')!;
   expect(warning.textContent).toBe(
     'Atenção:A maioria destes movimentos vai entrar como dinheiro recebido.' +
-      'Não importe se for um extrato de cartão de crédito: ainda não é possível lê-lo corretamente ' +
-      'e as compras seriam contadas como receitas.' +
+      'Se for um extrato de cartão de crédito, importe-o numa conta do tipo «Cartão de crédito» com ' +
+      '«Neste ficheiro, os valores positivos são despesas» escolhido: sem isso, as compras seriam contadas como receitas.' +
       'Não importe se escolheu só a coluna dos débitos: as despesas seriam contadas como receitas.' +
       'Confirme só se for mesmo dinheiro que entrou nesta conta, como um ordenado. ' +
       'Se se enganar, pode eliminar a importação no Histórico.',
@@ -494,14 +501,14 @@ test('SP-004/TC-4: a file that is mostly money in is imported only after she con
   expect(reading!.compareDocumentPosition(warning)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   expect(raw!.compareDocumentPosition(warning)).toBe(Node.DOCUMENT_POSITION_PRECEDING);
   expect(document.getElementById(confirmation().getAttribute('aria-describedby')!)?.textContent).toContain(
-    copy.moneyIn.card,
+    messages.import.moneyIn.card.box,
   );
   expect(document.activeElement).toBe(await stepHeading(copy.heading));
   expect(button(copy.submit).disabled).toBe(true);
-  expect(screen.getByText(copy.moneyIn.pending)).toBeDefined();
+  expect(screen.getByText(copy.pending.one)).toBeDefined();
 
   await userEvent.click(confirmation());
-  expect(screen.queryByText(copy.moneyIn.pending)).toBeNull();
+  expect(screen.queryByText(copy.pending.one)).toBeNull();
   await userEvent.click(button(copy.submit));
   await stepHeading(resultCopy.heading);
   expect(answers.store).toHaveBeenCalledTimes(1);
@@ -510,7 +517,7 @@ test('SP-004/TC-4: a file that is mostly money in is imported only after she con
 
 test('SP-004/TC-4: for any other file nothing is asked and nothing is said to the application', async () => {
   await openColumns();
-  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(screen.queryByRole('checkbox', { name: messages.import.moneyIn.confirm })).toBeNull();
   await userEvent.click(button(copy.submit));
   await stepHeading(resultCopy.heading);
   expect(answers.store.mock.lastCall?.[0].moneyIn).toBeUndefined();
@@ -535,14 +542,14 @@ test('SP-004 Behavior 10: a change of column clears the confirmation', async () 
   answers.preview.mockImplementationOnce(() => json(200, PREVIEW));
   await userEvent.selectOptions(select(copy.amount), 'Saldo');
   await waitFor(() => expect(button(copy.submit).disabled).toBe(false));
-  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(screen.queryByRole('checkbox', { name: messages.import.moneyIn.confirm })).toBeNull();
 });
 
 test('SP-004 Behavior 10: a refusal for lack of confirmation shows the same warning', async () => {
   await openColumns();
   answers.store.mockImplementationOnce(() => problem(409, 'money_in_unconfirmed'));
   await userEvent.click(button(copy.submit));
-  await screen.findByText(copy.moneyIn.title);
+  await screen.findByText(messages.import.moneyIn.title);
   expect(screen.queryByRole('alert')).toBeNull();
   expect(button(copy.submit).disabled).toBe(true);
   // The button that had the focus cannot keep it.
@@ -592,4 +599,313 @@ test('without accounts the first run takes its place; a list that fails can be a
   open();
   await userEvent.click(await screen.findByRole('button', { name: messages.errors.retry }));
   await fileField();
+});
+
+const REMEMBERED = { ...PROPOSED, date_column: 'Data valor' };
+/** What the application answers when the remembered mapping fits the file. */
+const FITS: ImportPreview = { ...PREVIEW, proposed_mapping: undefined, remembered_mapping: REMEMBERED };
+const facts = () =>
+  [...document.querySelectorAll('.mapping > div')].map((fact) => [...fact.children].map(({ textContent }) => textContent));
+
+test('S-002/AC-4: the remembered mapping is shown in words, no column is asked, and she imports', async () => {
+  answers.preview.mockImplementation(() => json(200, FITS));
+  await readFile();
+  const heading = await screen.findByRole('heading', { level: 2, name: '2. A usar o mapeamento guardado para esta conta' });
+  expect(document.activeElement).toBe(heading);
+  expect(facts()).toEqual([
+    ['Linha de cabeçalho', '13'],
+    ['Data', 'Data valor'],
+    ['Descrição', 'Descrição'],
+    ['Montante', 'Montante'],
+    ['Sinal', 'Os valores negativos são despesas'],
+  ]);
+  expect(screen.getByRole('table', { name: copy.reading })).toBeDefined();
+  expect(screen.queryByRole('combobox', { name: copy.date })).toBeNull();
+  expect(answers.preview).toHaveBeenCalledTimes(1);
+  expect(answers.preview.mock.calls[0]![0].mapping).toBeUndefined();
+  await userEvent.click(button(copy.submit));
+  await screen.findByText('42 movimentos importados.');
+  // What she saw is what is sent, whatever another window remembered meanwhile.
+  expect(answers.store.mock.calls[0]![0]).toMatchObject({ mapping: REMEMBERED, moneyIn: undefined });
+});
+
+test('SP-007 Behavior 6: "Mapear de novo" opens the columns, with those remembered already chosen', async () => {
+  answers.preview.mockImplementation(() => json(200, FITS));
+  await readFile();
+  await userEvent.click(await screen.findByRole('button', { name: 'Mapear de novo' }));
+  expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: copy.heading }));
+  expect(screen.getByText(copy.remapping)).toBeDefined();
+  expect(select(copy.date).value).toBe('Data valor');
+  // SP-007/TC-3: another date column, and back.
+  const warning = 'Na última importação desta conta, a data veio da coluna «Data valor».';
+  expect(screen.queryByText(new RegExp(warning))).toBeNull();
+  await userEvent.selectOptions(select(copy.date), 'Data lançamento');
+  const said = await screen.findByText((_text, element) => element?.tagName === 'P' && element.textContent!.startsWith(warning));
+  expect(said.closest('[role="status"]')).not.toBeNull();
+  await waitFor(() => expect(button(copy.submit).disabled).toBe(false));
+  await userEvent.selectOptions(select(copy.date), 'Data valor');
+  expect(document.querySelector('.fields__note')).toBeNull();
+  await userEvent.selectOptions(select(copy.date), 'Data lançamento');
+  await waitFor(() => expect(button(copy.submit).disabled).toBe(false));
+  await userEvent.click(button(copy.submit));
+  await screen.findByText('42 movimentos importados.');
+  expect(answers.store.mock.calls[0]![0].mapping).toEqual(PROPOSED);
+});
+
+test('S-002/AC-5: the layout changed: told, asked again with the new proposal chosen, nothing imported', async () => {
+  answers.preview.mockImplementation(() =>
+    json(200, { ...PREVIEW, layout_changed: true, remembered_mapping: { ...REMEMBERED, date_column: 'Dia' } }),
+  );
+  await readFile();
+  expect((await screen.findByText(copy.layoutChanged)).closest('[role="status"]')!.className).toContain('warning');
+  expect(select(copy.date).value).toBe('Data lançamento');
+  // The remembered column is not in this file: there is nothing to compare with.
+  expect(document.querySelector('.fields__note')).toBeNull();
+  expect(answers.store).not.toHaveBeenCalled();
+});
+
+test('SP-007 Behavior 4: a remembered mapping and a file that is mostly money in: she confirms it', async () => {
+  answers.preview.mockImplementation(() => json(200, { ...FITS, mostly_money_in: true }));
+  await readFile();
+  await screen.findByText(messages.import.moneyIn.title);
+  expect(button(copy.submit).disabled).toBe(true);
+  await userEvent.click(screen.getByRole('checkbox', { name: messages.import.moneyIn.confirm }));
+  await userEvent.click(button(copy.submit));
+  await screen.findByText('42 movimentos importados.');
+  expect(answers.store.mock.calls[0]![0].moneyIn).toBe('true');
+});
+
+test('SP-007/TC-4: an import that fails after she left is told where she is, until she closes it', async () => {
+  const { answer, arrive } = held();
+  answers.store.mockReturnValueOnce(answer);
+  await readFile();
+  await userEvent.click(await screen.findByRole('button', { name: copy.submit }));
+  await userEvent.click(screen.getByRole('link', { name: messages.product.name }));
+  await screen.findByText('início');
+  arrive(problem(500, 'unexpected_error'));
+  const said = await screen.findByRole('alert');
+  expect(said.textContent).toContain(
+    'Não foi possível importar o ficheiro «extrato.csv». Tente de novo: os movimentos que já existirem não são repetidos.',
+  );
+  await userEvent.click(screen.getByRole('button', { name: messages.message.close }));
+  expect(screen.queryByRole('alert')).toBeNull();
+  expect(document.activeElement).toBe(screen.getByRole('main'));
+});
+
+const { sign } = copy;
+const signBox = () => screen.getByRole<HTMLInputElement>('checkbox', { name: sign.label });
+/** One purchase of a card, positive in the file, and one payment. */
+const cardPreview = (positive: boolean): ImportPreview => ({
+  ...PREVIEW,
+  proposed_mapping: { ...PROPOSED, positive_is_spending: true },
+  mostly_money_in: !positive,
+  interpreted_rows: [1000, 1200, -3000].map((cents, index) => ({
+    row_number: 14 + index,
+    movement_date: '2026-03-05',
+    description: `LOJA ${index}`,
+    amount_cents: positive ? -cents : cents,
+    direction: cents > 0 === positive ? 'out' : 'in',
+  })),
+});
+const sides = () => document.querySelector('.reading__sides')!.textContent;
+const readingAmounts = () =>
+  [...screen.getByRole('table', { name: copy.reading }).querySelectorAll('.amount')].map(({ textContent }) => textContent);
+
+test('S-005/AC-2: the sign proposed for a card is checked, explained, shown in each row, and can be changed', async () => {
+  answers.preview.mockImplementation(({ mapping: sent }) => json(200, cardPreview(sent?.positive_is_spending ?? true)));
+  await readFile();
+  await screen.findByText(sign.proposed);
+  expect(signBox().checked).toBe(true);
+  expect(document.getElementById(signBox().getAttribute('aria-describedby')!)!.textContent).toBe(sign.proposed);
+  expect(readingAmounts()).toEqual(['Saída -10,00 €', 'Saída -12,00 €', 'Entrada 30,00 €']);
+  expect(sides()).toBe('Nestas linhas: 2 saídas e 1 entrada.');
+  expect(screen.queryByText(messages.import.moneyIn.title)).toBeNull();
+
+  // Cleared: the reading follows, is announced, and she has to confirm.
+  await userEvent.click(signBox());
+  await waitFor(() => expect(sides()).toBe('Nestas linhas: 1 saída e 2 entradas.'));
+  expect(document.querySelector('.reading__sides')!.getAttribute('role')).toBe('status');
+  expect(readingAmounts()[0]).toBe('Entrada 10,00 €');
+  expect(screen.queryByText(sign.proposed)).toBeNull();
+  expect(screen.getByText(/^Se for um extrato de cartão de crédito, importe-o numa conta do tipo «Cartão de crédito»/)).toBeDefined();
+  expect(button(copy.submit).disabled).toBe(true);
+
+  await userEvent.click(signBox());
+  await waitFor(() => expect(button(copy.submit).disabled).toBe(false));
+  await userEvent.click(button(copy.submit));
+  await screen.findByText('42 movimentos importados.');
+  expect(answers.store.mock.calls[0]![0].mapping).toEqual({ ...PROPOSED, positive_is_spending: true });
+});
+
+test('SP-011 Behavior 2: the remembered sign is said in words, and nothing is proposed again', async () => {
+  answers.preview.mockImplementation(() =>
+    json(200, { ...cardPreview(true), proposed_mapping: undefined, remembered_mapping: { ...PROPOSED, positive_is_spending: true } }),
+  );
+  await readFile();
+  await screen.findByRole('button', { name: 'Mapear de novo' });
+  expect(facts().at(-1)).toEqual(['Sinal', 'Os valores positivos são despesas']);
+  await userEvent.click(button('Mapear de novo'));
+  expect(signBox().checked).toBe(true);
+  expect(screen.queryByText(sign.proposed)).toBeNull();
+});
+
+const { otherAccount, notRemembered, moneyIn } = messages.import;
+const FOUND = { account_id: 'ordem', account_name: 'À <i>ordem</i>', row_count: 42, file_row_count: 45 };
+const otherBox = () => screen.getByRole<HTMLInputElement>('checkbox', { name: otherAccount.confirm });
+
+test.each([
+  ['with the columns proposed', () => PREVIEW],
+  ['with a remembered mapping', () => FITS],
+])('QA 1: a file that is in another account, %s: said with the numbers, and imported only once she confirms', async (_what, base) => {
+  answers.preview.mockImplementation(() => json(200, { ...base(), found_in_other_account: FOUND, mostly_money_in: true }));
+  await readFile();
+  await screen.findByRole('button', { name: copy.submit });
+  const warning = document.getElementById(otherBox().getAttribute('aria-describedby')!)!;
+  expect(warning.textContent).toBe(
+    'Atenção:Este ficheiro parece ser da conta «À <i>ordem</i>».' +
+      '42 das 45 linhas do ficheiro já estão nessa conta, e não na que escolheu.' +
+      'Se as importar aqui, ficam contadas duas vezes. Se se enganou na conta, troque-a em «1. Ficheiro», em cima.',
+  );
+  expect(button(copy.submit).disabled).toBe(true);
+  expect(screen.getByText('Para importar, leia primeiro os 2 avisos e confirme cada um.')).toBeDefined();
+  await userEvent.click(otherBox());
+  expect(button(copy.submit).disabled).toBe(true);
+  expect(screen.getByText('Para importar, leia primeiro o aviso e confirme.')).toBeDefined();
+  await userEvent.click(screen.getByRole('checkbox', { name: moneyIn.confirm }));
+  await userEvent.click(button(copy.submit));
+  await screen.findByText('42 movimentos importados.');
+  expect(answers.store.mock.calls[0]![0]).toMatchObject({ moneyIn: 'true', otherAccount: 'true' });
+});
+
+test.each([['proposed', () => PREVIEW], ['remembered', () => FITS]])(
+  'QA 1: a refusal because the file is in another account shows the warning, with the focus on its box (%s)',
+  async (_what, base) => {
+    answers.preview.mockImplementation(() => json(200, base()));
+    answers.store.mockImplementationOnce(() => problem(409, 'found_in_other_account'));
+    await readFile();
+    await screen.findByRole('button', { name: copy.submit });
+    answers.preview.mockImplementation(() => json(200, { ...base(), found_in_other_account: FOUND }));
+    await userEvent.click(button(copy.submit));
+    await waitFor(() => expect(document.activeElement).toBe(otherBox()));
+    expect(screen.queryByRole('alert')).toBeNull();
+    await userEvent.click(otherBox());
+    await userEvent.click(button(copy.submit));
+    await screen.findByText('42 movimentos importados.');
+  },
+);
+
+const WITHOUT_SIGN: ColumnMapping = { ...PROPOSED, positive_is_spending: undefined };
+const UNDECIDED: ImportPreview = {
+  ...PREVIEW,
+  proposed_mapping: WITHOUT_SIGN,
+  interpreted_rows: undefined,
+  mostly_money_in: undefined,
+  sign_undecided: true,
+};
+
+test('QA 2: a file that does not show the sign: neither side is chosen, and nothing is imported before she says', async () => {
+  answers.preview.mockImplementation(({ mapping: sent }) =>
+    json(200, sent?.positive_is_spending === undefined ? UNDECIDED : cardPreview(sent.positive_is_spending)),
+  );
+  await readFile();
+  const question = await screen.findByRole('group', { name: 'Neste ficheiro, os valores positivos são' });
+  expect(document.getElementById(question.getAttribute('aria-describedby')!)!.textContent).toBe(sign.why);
+  const options = within(question).getAllByRole<HTMLInputElement>('radio');
+  expect(options.map(({ checked }) => checked)).toEqual([false, false]);
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  expect(screen.queryByRole('table', { name: copy.reading })).toBeNull();
+  expect(button(copy.submit).disabled).toBe(true);
+  expect(screen.getByText(sign.missing)).toBeDefined();
+
+  await userEvent.click(screen.getByRole('radio', { name: 'Dinheiro recebido' }));
+  await screen.findByText(moneyIn.title);
+  // It names the choice that is in sight, and not a box that is not.
+  expect(screen.getByText(moneyIn.card.choice)).toBeDefined();
+  await userEvent.click(screen.getByRole('radio', { name: 'Despesas' }));
+  await waitFor(() => expect(sides()).toBe('Nestas linhas: 2 saídas e 1 entrada.'));
+  // Another date keeps what she said; another column of amounts is another question.
+  await userEvent.selectOptions(select(copy.date), 'Data valor');
+  await waitFor(() => expect(button(copy.submit).disabled).toBe(false));
+  expect(answers.preview.mock.lastCall![0].mapping).toMatchObject({ date_column: 'Data valor', positive_is_spending: true });
+  await userEvent.selectOptions(select(copy.amount), 'Saldo');
+  await waitFor(() => expect(answers.preview.mock.lastCall![0].mapping).not.toHaveProperty('positive_is_spending'));
+  await waitFor(() => expect(screen.getByText(sign.missing)).toBeDefined());
+  await userEvent.click(screen.getByRole('radio', { name: 'Despesas' }));
+  await waitFor(() => expect(button(copy.submit).disabled).toBe(false));
+  await userEvent.click(button(copy.submit));
+  await screen.findByText('42 movimentos importados.');
+  expect(answers.store.mock.calls[0]![0].mapping!.positive_is_spending).toBe(true);
+});
+
+test('columns chosen by hand: the sign that the file tells comes with the answer', async () => {
+  answers.preview.mockImplementation(({ mapping: sent }) =>
+    json(200, sent ? cardPreview(true) : { ...PREVIEW, proposed_mapping: undefined, interpreted_rows: undefined }),
+  );
+  await openColumns();
+  await userEvent.selectOptions(select(copy.date), 'Data lançamento');
+  await userEvent.selectOptions(select(copy.description), 'Descrição');
+  await userEvent.selectOptions(select(copy.amount), 'Montante');
+  await screen.findByText(sign.proposed);
+  expect(signBox().checked).toBe(true);
+  await userEvent.click(button(copy.submit));
+  await screen.findByText('42 movimentos importados.');
+  expect(answers.store.mock.calls[0]![0].mapping).toEqual({ ...PROPOSED, positive_is_spending: true });
+});
+
+test('review 3: the layout changed, and the sign of the file is not the one remembered: she is told', async () => {
+  answers.preview.mockImplementation(() =>
+    json(200, { ...PREVIEW, layout_changed: true, remembered_mapping: { ...REMEMBERED, date_column: 'Dia', positive_is_spending: true } }),
+  );
+  await readFile();
+  const said = await screen.findByText(sign.otherThanBefore.received);
+  expect(signBox().getAttribute('aria-describedby')).toBe(said.parentElement!.id);
+  await userEvent.click(signBox());
+  expect(screen.queryByText(sign.otherThanBefore.received)).toBeNull();
+});
+
+test.each(['column_without_name', 'column_name_repeated', 'column_name_like_data'] as const)(
+  'review 2: columns that cannot be remembered (%s): why, before and after importing',
+  async (reason) => {
+    answers.preview.mockImplementation(() => json(200, { ...PREVIEW, mapping_not_remembered: reason }));
+    answers.store.mockImplementation(() => json(201, { ...stored(42), mapping_not_remembered: reason }));
+    await openColumns();
+    expect(screen.getByText(notRemembered[reason])).toBeDefined();
+    await userEvent.click(button(copy.submit));
+    await screen.findByText('42 movimentos importados.');
+    expect(screen.getByText(notRemembered[reason])).toBeDefined();
+  },
+);
+
+test('QA 4: with a remembered mapping, the warning says how to correct the sign, and names no box that is not there', async () => {
+  answers.preview.mockImplementation(() => json(200, { ...FITS, mostly_money_in: true }));
+  await readFile();
+  const warning = (await screen.findByText(moneyIn.title)).closest('[role=status]')!;
+  expect(warning.textContent).toContain('prima «Mapear de novo», em baixo, e corrija-o');
+  expect(warning.textContent).not.toContain(sign.label);
+  expect(button('Mapear de novo')).toBeDefined();
+});
+
+test('QA 5: the account in the address is the one chosen; an unknown one is not', async () => {
+  answers.accounts.mockImplementation(() => json(200, [account('Conta'), account('Cartão')]));
+  open('/importar?account_id=Cart%C3%A3o');
+  await waitFor(() => expect(select(fileCopy.account).value).toBe('Cartão'));
+  cleanup();
+  open('/importar?account_id=antiga');
+  await fileField();
+  expect(select(fileCopy.account).value).toBe('');
+});
+
+test('a file of a checking account in a card account, never imported before: she is told what it looks like', async () => {
+  answers.accounts.mockImplementation(() => json(200, [{ ...account('Cartão <b>B</b>'), type: 'credit_card' }]));
+  await openColumns();
+  const said = document.getElementById(signBox().getAttribute('aria-describedby')!)!;
+  expect(said.textContent).toBe(
+    'Neste ficheiro a maioria dos valores é negativa, como num extrato da conta à ordem. ' +
+      'Confirme que é mesmo o extrato de «Cartão <b>B</b>»; se não for, troque a conta em «1. Ficheiro», em cima.',
+  );
+  expect(said.getAttribute('role')).toBe('status');
+  cleanup();
+  answers.accounts.mockImplementation(() => json(200, [account('Conta')]));
+  await openColumns();
+  expect(signBox().getAttribute('aria-describedby')).toBeNull();
 });

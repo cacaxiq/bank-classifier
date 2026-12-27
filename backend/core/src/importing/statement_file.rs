@@ -1,11 +1,16 @@
 //! Reading a statement file with a mapping (SP-003, Behaviors 4a to 6).
 //! Nothing here touches the store.
 
-use super::mapping::ColumnMapping;
-use super::money_in::is_mostly_money_in;
+use super::account::AccountType;
+use super::mapping::{ColumnMapping, NotRemembered};
+use super::money_in::{is_mostly_money_in, side, sign_shown};
 use super::row::{read_rows, ColumnPositions, RejectReason, StatementRow};
 use super::statement::{StatementLine, StatementReader, StatementUnreadable};
-use super::table::{find_table, ColumnNameSource, StatementTable, TableRefused};
+use super::table::{
+    find_table, fit_mapping, not_remembered, ColumnNameSource, StatementTable, TableRefused,
+};
+use super::use_cases::AccountReading;
+use crate::shared::Direction;
 
 const SAMPLE_ROWS: usize = 10;
 
@@ -13,6 +18,12 @@ const SAMPLE_ROWS: usize = 10;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StatementRefused {
     Unreadable(StatementUnreadable),
+    /// None was sent and the account remembers none.
+    MappingRequired,
+    /// None was sent, and the file has not every column of the remembered one.
+    LayoutChanged,
+    /// The mapping does not say what a positive amount is.
+    SignRequired,
     /// The mapping names a header or a column the file does not have.
     MappingInvalid,
     NoReadableRows,
@@ -39,12 +50,27 @@ impl From<TableRefused> for StatementRefused {
 pub struct StatementPreview {
     pub header_row: u32,
     pub columns: Vec<String>,
-    /// The first rows as text.
+    /// The first rows as text, and the first row of a side they do not show.
     pub sample_rows: Vec<Vec<String>>,
     pub row_count: usize,
     pub ignored_line_count: u32,
+    /// The one of the account, with the line of its columns in this file when
+    /// it fits.
+    pub remembered_mapping: Option<ColumnMapping>,
+    /// The file has not every column of the remembered mapping.
+    pub layout_changed: bool,
+    /// The one sent without a sign, with the sign that the file shows; or, when
+    /// the remembered mapping does not fit, the one of the known names.
     pub proposed_mapping: Option<ColumnMapping>,
-    /// How the same rows are read, when a mapping applies.
+    /// The columns are known and the file does not show the sign.
+    pub sign_undecided: bool,
+    /// Why the mapping that applies is not to be remembered.
+    pub not_remembered: Option<NotRemembered>,
+    /// Every row that can be read, as it is in the file while the sign is
+    /// undecided; none when the columns are not known.
+    pub rows: Vec<StatementRow>,
+    /// How the same rows are read, when a mapping applies: the one sent, the
+    /// remembered one or the proposed one, in this order.
     pub interpreted_rows: Option<Vec<InterpretedRow>>,
     /// Of the whole file, when a mapping applies.
     pub mostly_money_in: Option<bool>,
@@ -65,33 +91,47 @@ impl PreviewStatementFile<'_> {
     pub fn run(
         &self,
         file: &[u8],
-        mapping: Option<&ColumnMapping>,
+        sent: Option<&ColumnMapping>,
+        account: &AccountReading,
     ) -> Result<StatementPreview, StatementRefused> {
-        let table = open_table(self.reader, self.column_names, file, mapping)?;
-        let readings = mapping
-            .or(table.proposed_mapping.as_ref())
-            .map(|mapping| read_table(&table, mapping))
+        let lines = self.reader.read(file)?;
+        let remembered = account.remembered();
+        let fitting = remembered.and_then(|mapping| fit_mapping(&lines, mapping));
+        let known = sent.or(fitting.as_ref());
+        let header = known.map(|mapping| mapping.header_row);
+        let table = find_table(lines, &self.column_names.column_names(), header)?;
+        let to_complete = match (sent, &fitting) {
+            (Some(sent), _) if sent.positive_is_spending.is_none() => Some(sent.clone()),
+            (_, Some(_)) => None,
+            (_, None) => table.proposed_mapping.clone(),
+        };
+        let proposed_mapping = to_complete
+            .map(|mapping| with_sign(&table, mapping, account.account_type))
             .transpose()?;
-        let mostly_money_in = readings
-            .as_ref()
-            .map(|readings| is_mostly_money_in(readings.iter().flatten()));
-        let interpreted_rows = readings.map(|readings| {
-            table
-                .rows
+        let applied = known
+            .filter(|mapping| mapping.positive_is_spending.is_some())
+            .or(proposed_mapping.as_ref());
+        let sign_undecided = applied.is_some_and(|mapping| mapping.positive_is_spending.is_none());
+        let not_remembered = applied.and_then(|mapping| not_remembered(&table.header, mapping));
+        let readings = applied
+            .map(|mapping| read_table(&table, mapping))
+            .transpose()?
+            .unwrap_or_default();
+        let is_read = applied.is_some() && !sign_undecided;
+        let mostly_money_in = is_read.then(|| is_mostly_money_in(readings.iter().flatten()));
+        let shown = rows_to_show(table.rows.len(), &readings);
+        let interpreted_rows = is_read.then(|| {
+            shown
                 .iter()
-                .zip(readings)
-                .take(SAMPLE_ROWS)
-                .map(|(line, reading)| InterpretedRow {
-                    number: line.number,
-                    reading,
+                .map(|index| InterpretedRow {
+                    number: table.rows[*index].number,
+                    reading: readings[*index].clone(),
                 })
                 .collect()
         });
-        let sample_rows = table
-            .rows
+        let sample_rows = shown
             .iter()
-            .take(SAMPLE_ROWS)
-            .map(|line| cells(line, table.columns.len()))
+            .map(|index| cells(&table.rows[*index], table.columns.len()))
             .collect();
         Ok(StatementPreview {
             header_row: table.header_row,
@@ -100,7 +140,12 @@ impl PreviewStatementFile<'_> {
             ignored_line_count: table.ignored_line_count,
             interpreted_rows,
             mostly_money_in,
-            proposed_mapping: table.proposed_mapping,
+            layout_changed: remembered.is_some() && fitting.is_none(),
+            remembered_mapping: fitting.or_else(|| remembered.cloned()),
+            proposed_mapping,
+            sign_undecided,
+            not_remembered,
+            rows: readings.into_iter().flatten().collect(),
             columns: table.columns,
         })
     }
@@ -109,6 +154,12 @@ impl PreviewStatementFile<'_> {
 /// Every row of the table: the ones that were read, at least one, and the
 /// ones that were not.
 pub struct ReadStatement {
+    /// The one it was read with.
+    pub mapping: ColumnMapping,
+    /// Whether that one came with the request: then it is to be remembered.
+    pub is_mapping_sent: bool,
+    /// Why it is not to be remembered.
+    pub not_remembered: Option<NotRemembered>,
     pub rows: Vec<StatementRow>,
     pub rejected: Vec<RejectedRow>,
 }
@@ -130,13 +181,32 @@ impl ReadStatementFile<'_> {
     pub fn run(
         &self,
         file: &[u8],
-        mapping: &ColumnMapping,
+        sent: Option<ColumnMapping>,
+        account: &AccountReading,
         money_in_confirmed: bool,
     ) -> Result<ReadStatement, StatementRefused> {
-        let table = open_table(self.reader, self.column_names, file, Some(mapping))?;
+        let known = sent.as_ref().or(account.remembered());
+        let known = known.ok_or(StatementRefused::MappingRequired)?;
+        if known.positive_is_spending.is_none() {
+            return Err(StatementRefused::SignRequired);
+        }
+        let names = self.column_names.column_names();
+        let lines = self.reader.read(file)?;
+        let is_mapping_sent = sent.is_some();
+        let fitting = if is_mapping_sent {
+            Some(known.clone())
+        } else {
+            fit_mapping(&lines, known)
+        };
+        let Some(mapping) = fitting else {
+            // A file that has no table is told as such, as in the preview.
+            find_table(lines, &names, None)?;
+            return Err(StatementRefused::LayoutChanged);
+        };
+        let table = find_table(lines, &names, Some(mapping.header_row))?;
         let mut rows = Vec::new();
         let mut rejected = Vec::new();
-        for (line, reading) in table.rows.iter().zip(read_table(&table, mapping)?) {
+        for (line, reading) in table.rows.iter().zip(read_table(&table, &mapping)?) {
             match reading {
                 Ok(row) => rows.push(row),
                 Err(reason) => rejected.push(RejectedRow {
@@ -152,26 +222,55 @@ impl ReadStatementFile<'_> {
         if is_mostly_money_in(&rows) && !money_in_confirmed {
             return Err(StatementRefused::MoneyInUnconfirmed);
         }
-        Ok(ReadStatement { rows, rejected })
+        Ok(ReadStatement {
+            not_remembered: not_remembered(&table.header, &mapping),
+            mapping,
+            is_mapping_sent,
+            rows,
+            rejected,
+        })
     }
 }
 
-fn open_table(
-    reader: &dyn StatementReader,
-    column_names: &dyn ColumnNameSource,
-    file: &[u8],
-    mapping: Option<&ColumnMapping>,
-) -> Result<StatementTable, StatementRefused> {
-    let lines = reader.read(file)?;
-    let chosen_header = mapping.map(|mapping| mapping.header_row);
-    Ok(find_table(
-        lines,
-        &column_names.column_names(),
-        chosen_header,
-    )?)
+/// The mapping with the sign that the file shows. Banks write the purchases of
+/// a card as positive amounts or as negative ones (SP-011, Behavior 2a); in a
+/// checking account a negative amount is money out.
+fn with_sign(
+    table: &StatementTable,
+    mapping: ColumnMapping,
+    account_type: AccountType,
+) -> Result<ColumnMapping, StatementRefused> {
+    let positive_is_spending = match account_type {
+        AccountType::Checking => Some(false),
+        AccountType::CreditCard => sign_shown(read_table(table, &mapping)?.iter().flatten()),
+    };
+    Ok(ColumnMapping {
+        positive_is_spending,
+        ..mapping
+    })
 }
 
-/// Reads every row, so that the decimal convention is the one of the file.
+/// The positions of the first rows and, after them, of the first one that is
+/// money out and the first one that is money in, when they are further down.
+fn rows_to_show(row_count: usize, readings: &[Result<StatementRow, RejectReason>]) -> Vec<usize> {
+    let first_of = |direction| {
+        readings.iter().position(|reading| {
+            reading
+                .as_ref()
+                .is_ok_and(|row| side(row) == Some(direction))
+        })
+    };
+    let mut further: Vec<_> = [Direction::Out, Direction::In]
+        .into_iter()
+        .filter_map(first_of)
+        .filter(|index| *index >= SAMPLE_ROWS)
+        .collect();
+    further.sort_unstable();
+    (0..row_count.min(SAMPLE_ROWS)).chain(further).collect()
+}
+
+/// Reads every row, so that the decimal convention is the one of the file. While
+/// the sign is undecided, the amounts stay as they are written.
 fn read_table(
     table: &StatementTable,
     mapping: &ColumnMapping,
@@ -189,7 +288,13 @@ fn read_table(
         amount: position(&mapping.amount_column)?,
         count: table.columns.len(),
     };
-    Ok(read_rows(&table.rows, positions))
+    let mut readings = read_rows(&table.rows, positions);
+    if mapping.positive_is_spending == Some(true) {
+        for row in readings.iter_mut().flatten() {
+            *row = row.inverted();
+        }
+    }
+    Ok(readings)
 }
 
 /// The row as text: one cell per column, and what there is beyond them.
@@ -206,7 +311,85 @@ fn cells(line: &StatementLine, column_count: usize) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::table::ColumnNames;
     use super::*;
+
+    fn names() -> ColumnNames {
+        let list = |name: &str| vec![name.to_string()];
+        ColumnNames {
+            date: list("data"),
+            description: list("descricao"),
+            amount: list("montante"),
+        }
+    }
+
+    /// The table of a file with these amounts.
+    fn table(amounts: &[&str]) -> StatementTable {
+        let header = ["Data", "Descrição", "Montante"];
+        let rows = amounts.iter().map(|amount| ["05-03-2026", "LOJA", amount]);
+        let lines = (1..).zip(std::iter::once(header).chain(rows));
+        let lines = lines
+            .map(|(number, fields)| StatementLine {
+                number,
+                fields: fields.map(str::to_string).to_vec(),
+            })
+            .collect();
+        find_table(lines, &names(), None).ok().unwrap()
+    }
+
+    fn sign(amounts: &[&str], account_type: AccountType) -> Option<bool> {
+        let table = table(amounts);
+        let proposed = table.proposed_mapping.clone().unwrap();
+        let proposed = with_sign(&table, proposed, account_type).ok().unwrap();
+        proposed.positive_is_spending
+    }
+
+    // SP-011, Behavior 2
+    #[test]
+    fn sp011_the_choice_of_sign_inverts_every_amount() {
+        let table = table(&["45.10", "-300.00", "0.00", "x"]);
+        let read = |positive_is_spending| -> Vec<_> {
+            let mapping = ColumnMapping {
+                positive_is_spending: Some(positive_is_spending),
+                ..table.proposed_mapping.clone().unwrap()
+            };
+            let rows = read_table(&table, &mapping).ok().unwrap();
+            rows.into_iter()
+                .map(|row| row.map(|row| row.amount.cents()).ok())
+                .collect()
+        };
+        assert_eq!(read(false), [Some(4_510), Some(-30_000), Some(0), None]);
+        assert_eq!(read(true), [Some(-4_510), Some(30_000), Some(0), None]);
+    }
+
+    // SP-011, Behavior 2a, after the QA of cycle 07
+    #[test]
+    fn sp011_a_clear_majority_of_a_card_file_tells_the_sign() {
+        let rows = |positive: usize, negative: usize, others: &[&'static str]| {
+            let signed = [vec!["1.00"; positive], vec!["-1.00"; negative]].concat();
+            [&signed[..], others].concat()
+        };
+        for (amounts, expected) in [
+            (rows(5, 0, &[]), Some(true)),
+            (rows(0, 5, &[]), Some(false)),
+            (rows(6, 2, &[]), Some(true)),
+            (rows(2, 6, &[]), Some(false)),
+            // Not three in four.
+            (rows(5, 2, &[]), None),
+            (rows(4, 4, &[]), None),
+            // Too few, whatever they say.
+            (rows(4, 0, &[]), None),
+            (rows(1, 1, &[]), None),
+            // Zeros are on neither side, and what cannot be read on none.
+            (rows(4, 0, &["0.00", "x"]), None),
+            (rows(5, 0, &["0.00", "0.00", "x", "-y", "-z"]), Some(true)),
+            (rows(0, 0, &["x"]), None),
+        ] {
+            let of = |account_type| sign(&amounts, account_type);
+            assert_eq!(of(AccountType::CreditCard), expected, "{amounts:?}");
+            assert_eq!(of(AccountType::Checking), Some(false));
+        }
+    }
 
     #[test]
     fn a_row_has_a_cell_for_every_column_and_loses_no_text() {

@@ -82,7 +82,7 @@ async fn sp015_tc12_two_full_files_of_the_largest_amount_are_added_up_exactly() 
     let full = file(std::iter::repeat_n("-999.999.999,99", ROWS));
     app.import(full.clone(), &columns).await;
     app.account = new_account(&app.running, "Outra conta").await;
-    let second: Value = app.import(full, &columns).await;
+    let second: Value = app.import_as_proposed(full).await;
     assert_eq!(second["import"]["added_count"], ROWS);
 
     let list = body(&app.running.get(TRANSACTIONS).await);

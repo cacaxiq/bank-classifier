@@ -11,7 +11,7 @@ use crate::platform::http::{ApiError, ProblemCode};
 use crate::platform::logging::Cause;
 use crate::platform::settings::StatementLimits;
 
-const MAX_PARTS: usize = 4;
+const MAX_PARTS: usize = 5;
 pub const MAX_MAPPING_BYTES: usize = 4 * 1024;
 
 /// The parts of the request, before anything in them is judged.
@@ -23,6 +23,8 @@ pub struct Upload {
     pub mapping: Option<Vec<u8>>,
     /// The person confirmed that a file is mostly money in.
     pub money_in_confirmed: bool,
+    /// The person confirmed the account of a file that is in another one.
+    pub other_account_confirmed: bool,
 }
 
 pub async fn receive(request: Request, limits: &StatementLimits) -> Result<Upload, ApiError> {
@@ -41,6 +43,7 @@ pub async fn receive(request: Request, limits: &StatementLimits) -> Result<Uploa
     let mut file = None;
     let mut mapping = None;
     let mut money_in_confirmed = None;
+    let mut other_account_confirmed = None;
     let mut count = 0;
     // The size is judged first, so what is wrong with the parts is told only
     // when all of them have arrived.
@@ -66,7 +69,7 @@ pub async fn receive(request: Request, limits: &StatementLimits) -> Result<Uploa
             "mapping" => mapping
                 .replace(read(part, MAX_MAPPING_BYTES).await?.0)
                 .is_some(),
-            "money_in_confirmed" => {
+            "money_in_confirmed" | "other_account_confirmed" => {
                 let confirmed = match read(part, "false".len()).await?.0.as_slice() {
                     b"true" => true,
                     b"false" => false,
@@ -75,7 +78,11 @@ pub async fn receive(request: Request, limits: &StatementLimits) -> Result<Uploa
                         false
                     }
                 };
-                money_in_confirmed.replace(confirmed).is_some()
+                let answer = match name.as_str() {
+                    "money_in_confirmed" => &mut money_in_confirmed,
+                    _ => &mut other_account_confirmed,
+                };
+                answer.replace(confirmed).is_some()
             }
             _ => {
                 read(part, 0).await?;
@@ -100,6 +107,7 @@ pub async fn receive(request: Request, limits: &StatementLimits) -> Result<Uploa
         file_name,
         mapping: mapping.filter(|text| !text.is_empty()),
         money_in_confirmed: money_in_confirmed.unwrap_or(false),
+        other_account_confirmed: other_account_confirmed.unwrap_or(false),
     })
 }
 

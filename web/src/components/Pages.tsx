@@ -12,7 +12,7 @@ export function Pages({
   more = false,
   onChange,
 }: {
-  /** How many rows come before the page shown. */
+  /** How many rows come before the page shown: not always a multiple of `limit`. */
   offset: number;
   limit: number;
   total: number;
@@ -23,6 +23,9 @@ export function Pages({
   if (total <= limit && !more) {
     return null;
   }
+  // The pages are counted from the place shown, which can be any.
+  const before = Math.ceil(offset / limit);
+  const pages = Math.max(before + 1, before + Math.ceil((total - offset) / limit));
   return (
     <nav className="pages" aria-label={copy.label}>
       <Button disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - limit))}>
@@ -30,8 +33,8 @@ export function Pages({
       </Button>
       <p className="pages__position">
         {fillText(copy.position, {
-          page: formatCount(Math.floor(offset / limit) + 1),
-          pages: formatCount(Math.ceil(total / limit)),
+          page: formatCount(before + 1),
+          pages: formatCount(pages),
         })}
       </p>
       <Button disabled={offset + limit >= total && !more} onClick={() => onChange(offset + limit)}>

@@ -1,15 +1,13 @@
 // Compositions of the real components with invented data, to judge the whole.
-import { useRef, useState, type FormEvent } from 'react';
+import type { Account } from '../src/api/client';
 import { Amount, type Direction } from '../src/components/Amount';
-import { Button, ButtonLink } from '../src/components/Button';
 import { Category } from '../src/components/Category';
-import { TextField } from '../src/components/Field';
 import { navigation } from '../src/components/navigation';
-import { Page, Welcome } from '../src/components/Page';
-import { EmptyState, Panel } from '../src/components/Panel';
 import { Shell } from '../src/components/Shell';
 import { Table } from '../src/components/Table';
-import { messages } from '../src/messages';
+import { AccountsScreen } from '../src/screens/AccountsScreen';
+import { FirstRunScreen } from '../src/screens/FirstRunScreen';
+import { answerWith, type FakeData } from './fake-api';
 
 /** The navigation as it will be once every screen exists. */
 export const wholeNavigation = navigation.map((group) => ({
@@ -17,79 +15,36 @@ export const wholeNavigation = navigation.map((group) => ({
   entries: group.entries.map((entry) => ({ ...entry, ready: true })),
 }));
 
-export function FirstRunSample() {
-  const copy = messages.firstRun;
-  const field = useRef<HTMLInputElement>(null);
-  const [name, setName] = useState('');
-  const [error, setError] = useState<string>();
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    const missing = name.trim() === '';
-    setError(missing ? copy.nameMissing : undefined);
-    if (missing) field.current?.focus();
-  }
-  return (
-    <Shell>
-      <Welcome heading={copy.title}>
-        <p>{copy.lede}</p>
-        <form className="form" noValidate onSubmit={submit}>
-          <TextField
-            ref={field}
-            label={copy.name}
-            hint={copy.nameHint}
-            error={error}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-          <div className="fact">
-            <span className="fact__label">{copy.type}</span>
-            <span>{messages.accounts.types.checking}</span>
-          </div>
-          <Button type="submit" variant="primary">
-            {copy.submit}
-          </Button>
-        </form>
-      </Welcome>
-    </Shell>
-  );
-}
+export const FirstRunSample = () => (
+  <Shell>
+    <FirstRunScreen onCreated={() => {}} />
+  </Shell>
+);
 
-const ACCOUNTS = [
-  { id: 1, name: 'Conta à ordem CGD', type: 'checking', transactions: '0' },
-  { id: 2, name: 'Cartão Millennium', type: 'credit_card', transactions: '0' },
-] as const;
+export const account = (id: string, name: string, more: Partial<Account> = {}): Account => ({
+  id,
+  name,
+  type: 'checking',
+  has_mapping: false,
+  transaction_count: 0,
+  ...more,
+});
+export const ACCOUNTS: readonly Account[] = [
+  account('2', 'Cartão Millennium', { type: 'credit_card', has_mapping: true, transaction_count: 146 }),
+  account('1', 'Conta à ordem CGD', { has_mapping: true, transaction_count: 1_388 }),
+  account('3', 'Conta da casa', { transaction_count: 0 }),
+  account('4', 'Cartão da empresa com um nome muito comprido e_sem_quebras_ABCDEFGHIJABCDEFGHIJ', {
+    type: 'credit_card',
+    transaction_count: 12,
+  }),
+];
 
-export function AccountsSample() {
-  const copy = messages.accounts;
+/** The answers come from `answerWith`, which also creates. */
+export function AccountsSample({ accounts, mode }: { accounts: readonly Account[] } & Pick<FakeData, 'mode'>) {
+  answerWith({ accounts: [...accounts], mode });
   return (
-    <Shell>
-      <Page heading={copy.title}>
-        <Panel>
-          <Table
-            caption={copy.title}
-            captionHidden
-            rows={ACCOUNTS}
-            rowKey={({ id }) => id}
-            columns={[
-              { key: 'name', header: copy.name, rowHeader: true, cell: (row) => row.name },
-              { key: 'type', header: copy.type, cell: (row) => copy.types[row.type] },
-              { key: 'count', header: copy.transactions, align: 'end', cell: (row) => row.transactions },
-            ]}
-          />
-        </Panel>
-        <Panel>
-          <EmptyState
-            title={copy.noTransactions.title}
-            action={
-              <ButtonLink to="/importar" icon="upload">
-                {copy.import}
-              </ButtonLink>
-            }
-          >
-            {copy.noTransactions.text}
-          </EmptyState>
-        </Panel>
-      </Page>
+    <Shell navigation={wholeNavigation}>
+      <AccountsScreen />
     </Shell>
   );
 }

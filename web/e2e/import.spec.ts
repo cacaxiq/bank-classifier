@@ -167,7 +167,7 @@ test('S-001/AC-8: columns with which nothing can be read import nothing', async 
   await expect(page.getByRole('alert')).toContainText(problems.no_readable_rows);
   await expect(select(page, copy.amount)).toHaveValue('Tipo');
   await page.getByRole('link', { name: messages.product.name }).click();
-  await expect(page.getByRole('row', { name: /Conta à ordem CGD/ }).getByRole('cell').last()).toHaveText('0');
+  await expect(page.getByRole('row', { name: /Conta à ordem CGD/ }).getByRole('cell').nth(1)).toHaveText('0');
 });
 
 test('every step, light and dark, 1280 and 320 px, with a very long description @a11y', async ({ importing: page, save }) => {
@@ -196,6 +196,7 @@ test('the whole import with the keyboard only @a11y', async ({ importing: page, 
   await page.keyboard.press('Enter');
   await expect(step(page, copy.heading)).toBeFocused();
   await tabTo(page, select(page, copy.date));
+  await tabTo(page, page.getByRole('checkbox', { name: copy.sign.label }));
   await tabTo(page, page.getByRole('region', { name: copy.raw }));
   await tabTo(page, button(page, copy.submit));
   await expectAccessible(page);

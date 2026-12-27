@@ -36,13 +36,30 @@ const VIEWS = [
   'components',
   'first-run',
   'accounts',
+  'accounts-start',
+  'accounts-loading',
+  'accounts-failed',
   'import-file',
   'import-columns',
   'import-unknown',
   'import-money-in',
+  'import-remembered',
+  'import-layout-changed',
+  'import-other-date',
+  'import-other-account',
+  'import-other-account-remembered',
+  'import-sign',
+  'import-like-checking',
+  'import-card',
+  'import-card-wrong-sign',
+  'import-card-remembered',
+  'import-failed-elsewhere',
   'import-result',
   'import-nothing-new',
   'transactions',
+  'transactions-card',
+  'transactions-card-account',
+  'transactions-empty-account',
   'transactions-year',
   'transactions-uncategorized',
   'transactions-empty',
@@ -74,6 +91,9 @@ const VIEWS = [
 ];
 /** By `confirm`: only the dialog, what follows it, or (null) a button that asks nothing. What opens on top of "Regras" and "Histórico", and what is said afterwards. */
 const TASKS: readonly [view: string, opener: RegExp, confirm?: string | null][] = [
+  ['accounts', /^Nova conta$/],
+  ['accounts', /^Nova conta$/, 'Criar conta'],
+  ['accounts-refused', /^Nova conta$/, 'Criar conta'],
   ['transactions-undo', /^Anular regra$/, null],
   ['rules-held-back', /^Nova regra$/],
   ['rules-held-back', /^Alterar a regra «GINASIO INVENTADO»$/],
@@ -111,6 +131,8 @@ const LOOKS: readonly { name: string; open: (page: Page, theme: string) => Promi
       const dialog = page.locator('dialog[open]');
       await expect(dialog).toBeVisible();
       if (confirm) {
+        const name = dialog.getByRole('textbox', { name: 'Nome da conta' });
+        if ((await name.count()) > 0) await name.fill('Cartão novo');
         await dialog.getByRole('button', { name: confirm }).click();
         await expect(page.locator('.message').first()).toBeVisible();
       } else {
@@ -179,8 +201,10 @@ test('first run with the keyboard only: order, visible focus, error', async ({ p
     page.getByRole('link', { name: 'Movimentos' }),
     page.getByRole('link', { name: 'Importar' }),
     page.getByRole('link', { name: 'Regras' }),
+    page.getByRole('link', { name: 'Contas' }),
     page.getByRole('link', { name: 'Histórico' }),
     field,
+    page.getByRole('radio', { name: 'Conta à ordem' }),
     submit,
   ];
   // A key pressed before the screen is there goes nowhere.
@@ -189,7 +213,10 @@ test('first run with the keyboard only: order, visible focus, error', async ({ p
     await page.keyboard.press('Tab');
     await expect(stop).toBeFocused();
     await expect(stop).toBeInViewport();
-    expect(await stop.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe('solid');
+    // The box around a radio button shows the focus, and not the dot.
+    expect(
+      await stop.evaluate((element) => getComputedStyle(element.closest('.choice__option') ?? element).outlineStyle),
+    ).toBe('solid');
   }
   await page.keyboard.press('Enter');
   await expect(field).toBeFocused();
@@ -206,7 +233,7 @@ test('in a narrow window the menu opens, and a table keeps its meaning', async (
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   await expectAccessible(page);
   const table = page.getByRole('table', { name: 'Movimentos' });
-  await expect(table.getByRole('columnheader')).toHaveCount(4);
+  await expect(table.getByRole('columnheader')).toHaveCount(5);
   await expect(table.getByRole('row')).toHaveCount(38);
 });
 

@@ -7,7 +7,9 @@ use std::ops::RangeInclusive;
 use thiserror::Error;
 use time::{Date, OffsetDateTime};
 
-use super::duplicates::{rows_to_add, MovementKey};
+use super::duplicates::{divide, MovementKey};
+use super::elsewhere::find_elsewhere;
+use super::row::StatementRow;
 use super::statement_file::ReadStatement;
 use super::use_cases::AccountRepository;
 use crate::events::{EventPublisher, TransactionsImported};
@@ -63,8 +65,9 @@ pub trait ImportRepository {
     fn delete(&self, owner: &OwnerId, id: &str) -> Result<Option<u32>, StoreFailure>;
 }
 
-/// The second half of an import: stores what was read from the file. Runs in
-/// one unit of work, so either all of it is kept or nothing is.
+/// The second half of an import: stores what was read from the file, and
+/// remembers the mapping that was sent with it. Runs in one unit of work, so
+/// either all of it is kept or nothing is.
 pub struct ImportStatementFile<'a> {
     pub accounts: &'a dyn AccountRepository,
     pub imports: &'a dyn ImportRepository,
@@ -101,8 +104,10 @@ impl ListImports<'_> {
 }
 
 /// Removes an import of the current owner and exactly its transactions. Runs
-/// in one unit of work. Rules stay, those made from its movements included.
+/// in one unit of work. Rules stay, those made from its movements included; the
+/// mapping of the account goes with the last import that used it.
 pub struct DeleteImport<'a> {
+    pub accounts: &'a dyn AccountRepository,
     pub imports: &'a dyn ImportRepository,
     pub current_owner: &'a dyn CurrentOwner,
 }
@@ -112,7 +117,11 @@ impl DeleteImport<'_> {
     /// import.
     pub fn run(&self, import_id: &str) -> Result<Option<u32>, StoreFailure> {
         let owner = self.current_owner.current_owner();
-        self.imports.delete(&owner, import_id)
+        let deleted = self.imports.delete(&owner, import_id)?;
+        if deleted.is_some() {
+            self.accounts.forget_unused_mappings(&owner)?;
+        }
+        Ok(deleted)
     }
 }
 
@@ -120,6 +129,8 @@ impl DeleteImport<'_> {
 pub enum ImportStatementFileError {
     #[error("the owner has no such account")]
     AccountUnknown,
+    #[error("most rows of the file are in another account, and nobody confirmed this one")]
+    FoundElsewhere,
     #[error(transparent)]
     Store(#[from] StoreFailure),
 }
@@ -130,17 +141,25 @@ impl ImportStatementFile<'_> {
         account_id: &str,
         file_name: &str,
         statement: &ReadStatement,
+        other_account_confirmed: bool,
     ) -> Result<StoredImport, ImportStatementFileError> {
         let owner = self.current_owner.current_owner();
         let account_name = self
             .accounts
             .find_name(&owner, account_id)?
             .ok_or(ImportStatementFileError::AccountUnknown)?;
-        let held = match dates_of(statement) {
+        if !other_account_confirmed {
+            let rows = &statement.rows;
+            let found = find_elsewhere(self.accounts, self.imports, &owner, account_id, rows)?;
+            if found.is_some() {
+                return Err(ImportStatementFileError::FoundElsewhere);
+            }
+        }
+        let held = match dates_of(&statement.rows) {
             Some(dates) => self.imports.held(&owner, account_id, dates)?,
             None => HashMap::new(),
         };
-        let new_rows = rows_to_add(&statement.rows, held);
+        let (skipped, new_rows) = divide(&statement.rows, held);
         let import = Import {
             id: self.ids.new_id(),
             owner: owner.clone(),
@@ -148,7 +167,7 @@ impl ImportStatementFile<'_> {
             file_name: file_name.to_string(),
             imported_at: self.clock.now(),
             added_count: count(new_rows.len()),
-            skipped_count: count(statement.rows.len() - new_rows.len()),
+            skipped_count: count(skipped.len()),
             rejected_count: count(statement.rejected.len()),
         };
         let transactions: Vec<_> = new_rows
@@ -160,12 +179,24 @@ impl ImportStatementFile<'_> {
                 import_id: import.id.clone(),
                 row_number: row.number,
                 movement_date: row.movement_date,
-                description: row.description.clone(),
                 normalized_description: normalize(&row.description),
+                description: row.description,
                 amount: row.amount,
             })
             .collect();
         self.imports.insert(&import, &transactions)?;
+        if statement.is_mapping_sent {
+            match statement.not_remembered {
+                None => self.accounts.remember_mapping(
+                    &owner,
+                    account_id,
+                    &statement.mapping,
+                    import.imported_at,
+                )?,
+                // The earlier one is not what the person chose now.
+                Some(_) => self.accounts.forget_mapping(&owner, account_id)?,
+            }
+        }
         self.events.publish(&TransactionsImported {
             owner,
             account_id: import.account_id.clone(),
@@ -183,8 +214,8 @@ impl ImportStatementFile<'_> {
 }
 
 /// From the oldest to the newest movement. The rows are in no known order.
-fn dates_of(statement: &ReadStatement) -> Option<RangeInclusive<Date>> {
-    let dates = || statement.rows.iter().map(|row| row.movement_date);
+pub(super) fn dates_of(rows: &[StatementRow]) -> Option<RangeInclusive<Date>> {
+    let dates = || rows.iter().map(|row| row.movement_date);
     Some(dates().min()?..=dates().max()?)
 }
 

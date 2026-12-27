@@ -3,14 +3,19 @@
 #![cfg(unix)]
 
 use std::fs::{self, Permissions};
+use std::net::{Ipv4Addr, TcpStream};
 use std::os::unix::fs::PermissionsExt;
+use std::os::unix::process::ExitStatusExt;
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use rusqlite::Connection;
 use serde_json::{json, Value};
 
-use crate::process::{command, command_after, data_folder, logged, output_within, RunningProcess};
+use crate::process::{
+    command, command_after, command_killed_after, data_folder, logged, output_within,
+    RunningProcess, FILE_TOO_LARGE,
+};
 use crate::sp003_import::{mapping, IMPORT};
 use crate::sp016_private::{found, with_a_deleted_import};
 
@@ -127,89 +132,110 @@ fn sp015_tc6_the_store_and_its_copy_are_taken_back_from_others() {
     assert!(!warned, "it could be done, so there is nothing to say");
 }
 
-// SP-015/TC-11
-#[test]
-fn sp015_tc11_an_import_cut_off_is_there_whole_or_not_at_all() {
-    const ROWS: usize = 49_000;
+const ROWS: usize = 5_000;
+
+/// Sends an import of `ROWS` movements. The status; nothing when the process
+/// ended before it answered.
+fn send_import(running: &RunningProcess, account: &str) -> Option<u16> {
     let mut file = "Data;Descrição;Montante\n".to_string();
     for row in 0..ROWS {
         file += &format!("05-03-2026;COMPRA {row} LOJA INVENTADA;-1,00\n");
     }
     let columns = mapping(1, "Data", "Descrição", "Montante").to_string();
+    let parts = [
+        ("account_id", account.as_bytes()),
+        ("file", file.as_bytes()),
+        ("mapping", columns.as_bytes()),
+    ];
+    let (status, _) = running.try_post_statement(IMPORT, &parts)?;
+    Some(status)
+}
 
-    // The store is written only by the commit, so the kill may come late: it is
-    // tried until one comes in the middle.
-    let mut cut = 0;
-    for signal in std::iter::repeat_n("KILL", 20).chain(["INT"]) {
-        if signal == "KILL" && cut > 0 {
-            continue;
-        }
-        let folder = data_folder();
-        let store = folder.path().join(STORE);
-        let account = with_a_deleted_import(folder.path(), 9_000);
-        let running = RunningProcess::start(folder.path());
-        let size = || fs::metadata(&store).unwrap().len();
-        let before = size();
-        std::thread::scope(|scope| {
-            let sent = scope.spawn(|| {
-                let parts = [
-                    ("account_id", account.as_bytes()),
-                    ("file", file.as_bytes()),
-                    ("mapping", columns.as_bytes()),
-                ];
-                running.post_statement(IMPORT, &parts)
-            });
-            let limit = Instant::now() + LIMIT;
-            while size() == before {
-                assert!(Instant::now() < limit, "nothing was written");
-                std::thread::sleep(Duration::from_millis(1));
-            }
-            running.signal(signal);
-            // The answer may never come.
-            let _ = sent.join();
-        });
-        let output = running.output_within(LIMIT);
-        let is_cut = folder.path().join(JOURNAL).exists();
-        cut += u32::from(is_cut);
-        if signal == "KILL" {
-            assert_eq!(output.status.code(), None);
-        } else {
-            assert!(!is_cut);
-            assert_eq!(output.status.code(), Some(0));
-        }
+/// Starts the product again and returns how many movements there are, each
+/// with its assignment and all of one import, or none of them.
+fn movements_after_a_start(folder: &Path) -> usize {
+    assert!(RunningProcess::start(folder).stop("INT").status.success());
+    assert!(!folder.join(JOURNAL).exists());
+    let connection = Connection::open(folder.join(STORE)).unwrap();
+    let check: String = connection
+        .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(check, "ok");
+    let count = |table: &str| -> usize {
+        let sql = format!("SELECT count(*) FROM {table}");
+        let count: u32 = connection.query_row(&sql, [], |row| row.get(0)).unwrap();
+        count as usize
+    };
+    assert_eq!(count("accounts"), 1);
+    let movements = count("transactions");
+    assert_eq!(count("category_assignments"), movements);
+    assert_eq!(count("imports"), usize::from(movements > 0));
+    movements
+}
 
-        assert!(RunningProcess::start(folder.path())
-            .stop("INT")
-            .status
-            .success());
-        assert!(!folder.path().join(JOURNAL).exists());
-        let connection = Connection::open(&store).unwrap();
-        let answer = |sql: &str| -> String {
-            connection
-                .query_row(sql, [], |row| row.get::<_, rusqlite::types::Value>(0))
-                .map(|value| match value {
-                    rusqlite::types::Value::Integer(number) => number.to_string(),
-                    rusqlite::types::Value::Text(text) => text,
-                    other => panic!("{other:?}"),
-                })
-                .unwrap()
-        };
-        assert_eq!(answer("PRAGMA integrity_check"), "ok");
-        assert_eq!(answer("SELECT count(*) FROM accounts"), "1");
-        let imports = answer("SELECT count(*) FROM imports");
-        let rows = match imports.as_str() {
-            "1" if !is_cut => ROWS,
-            "0" if is_cut => 0,
-            other => panic!("{signal}: {other} imports"),
-        };
-        for table in ["transactions", "category_assignments"] {
-            let count = answer(&format!("SELECT count(*) FROM {table}"));
-            assert_eq!(count, rows.to_string(), "{signal}: {table}");
+// SP-015/TC-11: the store grows with the import, and the system ends the
+// process at the first page it writes after 1 MB more.
+#[test]
+fn sp015_tc11_an_import_killed_in_the_middle_of_its_commit_is_not_there() {
+    let folder = data_folder();
+    let store = folder.path().join(STORE);
+    let account = with_a_deleted_import(folder.path(), 9_000);
+    let before = fs::metadata(&store).unwrap().len();
+    let place = before + 1_000_000;
+    let running = RunningProcess::spawn(command_killed_after(place, folder.path()), folder.path());
+    assert_eq!(send_import(&running, &account), None);
+    let output = running.output_within(LIMIT);
+    assert_eq!(output.status.signal(), Some(FILE_TOO_LARGE));
+    assert!(folder.path().join(JOURNAL).exists());
+    assert!(
+        fs::metadata(&store).unwrap().len() > before,
+        "cut in the middle"
+    );
+    assert!(found(folder.path(), "LOJA INVENTADA") > 0);
+
+    assert_eq!(movements_after_a_start(folder.path()), 0);
+    // C13: the next start leaves nothing of what was cut off.
+    assert_eq!(found(folder.path(), "LOJA INVENTADA"), 0);
+    let running = RunningProcess::start(folder.path());
+    assert_eq!(send_import(&running, &account), Some(201));
+    running.stop("INT");
+    assert_eq!(movements_after_a_start(folder.path()), ROWS);
+}
+
+// SP-015/TC-11: another reader keeps the import from ending until the process
+// was asked to stop. The stop gives it a limited time, so on a slow computer
+// it may be cut off: then it is not there at all.
+#[test]
+fn sp015_tc11_an_import_in_progress_at_the_stop_is_there_whole_or_not_at_all() {
+    let folder = data_folder();
+    let account = with_a_deleted_import(folder.path(), 9_000);
+    let running = RunningProcess::start(folder.path());
+    let reader = Connection::open(folder.path().join(STORE)).unwrap();
+    reader
+        .execute_batch("BEGIN; SELECT count(*) FROM imports;")
+        .unwrap();
+    let status = std::thread::scope(|scope| {
+        let sent = scope.spawn(|| send_import(&running, &account));
+        // The journal is there from the first change of the import on.
+        while !folder.path().join(JOURNAL).exists() {
+            assert!(!sent.is_finished(), "answered without a change");
+            std::thread::sleep(Duration::from_millis(1));
         }
-        // C13: the next start leaves nothing of what was cut off.
-        if is_cut {
-            assert_eq!(found(folder.path(), "LOJA INVENTADA"), 0);
+        running.signal("INT");
+        // It takes no new connection once it is stopping.
+        while TcpStream::connect((Ipv4Addr::LOCALHOST, running.port)).is_ok() {
+            std::thread::sleep(Duration::from_millis(1));
         }
+        reader.execute_batch("COMMIT").unwrap();
+        sent.join().unwrap()
+    });
+    drop(reader);
+    assert_eq!(running.output_within(LIMIT).status.code(), Some(0));
+    let movements = movements_after_a_start(folder.path());
+    match status {
+        Some(201) => assert_eq!(movements, ROWS),
+        // Stored, and cut off before the answer.
+        None => assert!([0, ROWS].contains(&movements), "{movements}"),
+        Some(status) => assert_eq!((status, movements), (500, 0)),
     }
-    assert_eq!(cut, 1, "no kill came in the middle");
 }

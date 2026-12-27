@@ -1,0 +1,105 @@
+import { useState } from 'react';
+import {
+  previewStatement,
+  type ColumnMapping,
+  type ImportPreview,
+  type ImportResult,
+  type Statement,
+} from '../../api/client';
+import { Button } from '../../components/Button';
+import { Message } from '../../components/Message';
+import { formatCounted } from '../../format';
+import { messages } from '../../messages';
+import { MoneyInWarning, OtherAccountWarning } from './Confirmation';
+import { ReadingTable } from './ReadingTable';
+import { Step } from './Step';
+import { useImport } from './useImport';
+
+const { columns, remembered: copy, row } = messages.import;
+
+/**
+ * In place of the columns when the account remembers them: which mapping is
+ * used, how the first rows are read with it, and one button.
+ */
+export function RememberedStep({
+  statement,
+  preview,
+  mapping,
+  onRemap,
+  onImporting,
+  onImported,
+}: {
+  statement: Statement;
+  preview: ImportPreview;
+  /** The remembered one, with the header where this file has it. */
+  mapping: ColumnMapping;
+  onRemap: () => void;
+  onImporting: (importing: boolean) => void;
+  onImported: (result: ImportResult) => void;
+}) {
+  const [{ mostly_money_in: mostlyMoneyIn = false, found_in_other_account: found }, setLatest] = useState(preview);
+  const { importing, refused, confirmed, answerTo, submit } = useImport({
+    statement,
+    onImporting,
+    onImported,
+    onUnconfirmed: async (what) =>
+      what === 'moneyIn'
+        ? setLatest((last) => ({ ...last, mostly_money_in: true }))
+        : setLatest(await previewStatement(statement, mapping)),
+  });
+  const unconfirmed = [mostlyMoneyIn && !confirmed.moneyIn, found && !confirmed.otherAccount].filter(Boolean).length;
+  return (
+    <Step heading={copy.heading}>
+      {found && <OtherAccountWarning found={found} {...answerTo('otherAccount', false)} />}
+      <dl className="mapping">
+        <Fact name={copy.headerRow} value={String(mapping.header_row)} />
+        <Fact name={row.date} value={mapping.date_column} />
+        <Fact name={row.description} value={mapping.description_column} />
+        <Fact name={row.amount} value={mapping.amount_column ?? ''} />
+        <div className="mapping__sign">
+          <dt>{copy.sign}</dt>
+          <dd>{mapping.positive_is_spending ? copy.positive : copy.negative}</dd>
+        </div>
+      </dl>
+      {preview.ignored_line_count > 0 && (
+        <p className="note">
+          {formatCounted(preview.ignored_line_count, columns.ignored, { row: String(mapping.header_row) })}
+        </p>
+      )}
+      <ReadingTable rows={preview.interpreted_rows ?? []} />
+      {mostlyMoneyIn && <MoneyInWarning sign="remembered" {...answerTo('moneyIn', false)} />}
+      {refused && (
+        <Message kind="danger">
+          <p>{refused}</p>
+        </Message>
+      )}
+      <div className="step__actions">
+        {/* The mapping she sees is the one that is sent: another window can have changed the remembered one. */}
+        <Button
+          variant="primary"
+          icon="upload"
+          busy={importing}
+          busyLabel={columns.submitting}
+          disabled={unconfirmed > 0}
+          onClick={() => void submit(mapping)}
+        >
+          {columns.submit}
+        </Button>
+        <Button disabled={importing} onClick={onRemap}>
+          {copy.remap}
+        </Button>
+        {unconfirmed > 0 && <p className="note">{formatCounted(unconfirmed, columns.pending)}</p>}
+      </div>
+    </Step>
+  );
+}
+
+/** A name of the file, as the bank writes it. */
+const Fact = ({ name, value }: { name: string; value: string }) => (
+  <div>
+    <dt>{name}</dt>
+    <dd>
+      <bdi>{value}</bdi>
+    </dd>
+  </div>
+);

@@ -4,17 +4,42 @@
 use super::row::StatementRow;
 use crate::shared::Direction;
 
+/// With fewer rows than this, a month of payments and refunds looks like one
+/// of purchases.
+const MIN_ROWS_TO_TELL: usize = 5;
+
 /// Whether, of the rows whose amount is not zero, more than half are money in.
 pub(super) fn is_mostly_money_in<'a>(rows: impl IntoIterator<Item = &'a StatementRow>) -> bool {
-    let (mut money_in, mut money_out) = (0_usize, 0_usize);
+    let (money_in, money_out) = count_sides(rows);
+    money_in > money_out
+}
+
+/// Whether positive amounts are the spending of a card, by the rows as the file
+/// has them: most rows of a card are purchases. Nothing when they do not tell:
+/// a few rows, or less than three in four on one side.
+pub(super) fn sign_shown<'a>(rows: impl IntoIterator<Item = &'a StatementRow>) -> Option<bool> {
+    let (positive, negative) = count_sides(rows);
+    let all = positive + negative;
+    let is_clear = all >= MIN_ROWS_TO_TELL && positive.max(negative) * 4 >= all * 3;
+    is_clear.then_some(positive > negative)
+}
+
+/// Rows of money in and of money out.
+fn count_sides<'a>(rows: impl IntoIterator<Item = &'a StatementRow>) -> (usize, usize) {
+    let (mut money_in, mut money_out) = (0, 0);
     for row in rows {
-        match row.amount.direction() {
-            _ if row.amount.cents() == 0 => {}
-            Direction::In => money_in += 1,
-            Direction::Out => money_out += 1,
+        match side(row) {
+            None => {}
+            Some(Direction::In) => money_in += 1,
+            Some(Direction::Out) => money_out += 1,
         }
     }
-    money_in > money_out
+    (money_in, money_out)
+}
+
+/// The side of a row; an amount of zero is on neither.
+pub(super) fn side(row: &StatementRow) -> Option<Direction> {
+    (row.amount.cents() != 0).then(|| row.amount.direction())
 }
 
 #[cfg(test)]
