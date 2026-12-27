@@ -11,7 +11,7 @@ owners: [dev-database, dev-backend, dev-frontend, infra]
 priority: 3
 estimate: M
 change: C-020
-version: 9
+version: 11
 external:
 date: 2026-12-26
 ---
@@ -115,3 +115,12 @@ A store cut short, or whose first page is not one, is refused as today or with t
 - **Version 8 — 2026-12-27.** What changed: only the place in the sequence (order 18, wave 11): the corrections after the card and the reports come first ([[plan]]). Dependencies and content are the same.
 
 - **Version 9 — 2026-12-27.** Ready for cycle 09. What changed: wave 13; Behavior 7 and TC-4, the data folder that a restored copy leaves open (board 57, review of the workflow in cycle 07): the program takes back its own default folder, as it already does with the files; Behavior 8 and TC-5, the guide; what a store cut short does. The alternative for the folder, to tell her to copy only what is inside it, asks a person for a care that a program can have. It shares the cycle with SP-008, on which only its proof with a category of her own depends. No story criterion changed. Tasks: T-084 new; T-064, T-035, T-036 updated. Change record: to be opened by the orchestrator. The spec had not started.
+
+- **Version 10 — 2026-12-27.** The copy made before a migration is removed before the deletion, not after: a request that fails deletes no data, but that copy may already be gone. Why: the other order could delete the data and leave a copy of them behind. Decided by the team under the owner's autonomy grant.
+
+- **Version 11 — 2026-12-27.** After the review, security check and QA of cycle 09; where this differs from Behavior 6, this wins:
+  - A journal left by a cut write is undone only when it is proven to be of the store that is there: every record intact, and its original first page with the store's run number (random, written at each start) and the store's change counter or the one before it. Certainly of another store, or without a store: it is removed, because it holds movements that no deletion would reach, and the store opens as it is. In doubt: the start is refused (`journal_uncertain`) and nothing changes.
+  - The texts ask for the whole folder to be replaced, not one file. `store_damaged` and `journal_uncertain` are in `refusal_text.rs`.
+  - Permissions are never changed through a link.
+  - Not covered, and why the texts ask for the folder: a store file copied alone out of a folder that a cut write left half done; nothing in the file shows it.
+  Proof: 6 000 forced stops followed by nothing, a restored file, a restored folder or a removed store, and no state that had not existed. Decided by the team under the owner's autonomy grant.

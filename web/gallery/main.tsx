@@ -3,6 +3,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { MemoryRouter } from 'react-router';
 import '../src/styles.css';
+import { categoryViews } from './category-samples';
 import { Components } from './Components';
 import './gallery.css';
 import {
@@ -26,7 +27,7 @@ import {
   ImportUnknownSample,
 } from './import-samples';
 import { reportViews } from './report-samples';
-import { ACCOUNTS, AccountsSample, FirstRunSample } from './samples';
+import { ACCOUNTS, AccountsSample, AFTER_DELETION, FirstRunSample, SettingsSample } from './samples';
 import {
   AllCategorizedSample,
   AnyCardSample,
@@ -60,6 +61,15 @@ import { undoViews } from './undo-samples';
 const views = {
   components: { path: '/', view: <Components /> },
   'first-run': { path: '/', view: <FirstRunSample /> },
+  'first-run-after-deletion': { path: AFTER_DELETION, view: <FirstRunSample /> },
+  settings: { path: '/definicoes', view: <SettingsSample /> },
+  'settings-readable': {
+    path: '/definicoes',
+    view: <SettingsSample storage={{ location: `C:\\Dados\\${'SEM_QUEBRAS_'.repeat(8)}`, folder_readable_by_others: true }} />,
+  },
+  'settings-refused': { path: '/definicoes', view: <SettingsSample mode="failing" /> },
+  'settings-loading': { path: '/definicoes', view: <SettingsSample mode="loading" /> },
+  'settings-failed': { path: '/definicoes', view: <SettingsSample mode="failed" /> },
   accounts: { path: '/contas', view: <AccountsSample accounts={ACCOUNTS} /> },
   'accounts-start': {
     path: '/contas',
@@ -120,6 +130,7 @@ const views = {
   'transactions-group-gone': { path: '/movimentos', view: <GroupGoneSample /> },
   'transactions-any-card': { path: '/movimentos', view: <AnyCardSample /> },
   ...undoViews,
+  ...categoryViews,
   ...reportViews,
 };
 

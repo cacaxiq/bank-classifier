@@ -197,6 +197,8 @@ export const ptPT = {
       pending: 'Prima Enter para guardar',
       notSaved: 'Não foi possível guardar a categoria. Tente de novo.',
       gone: 'Este movimento já foi eliminado. A lista foi lida de novo.',
+      categoryGone:
+        'Essa categoria já não existe: foi eliminada noutra janela. O movimento ficou como estava. Escolha outra categoria.',
       createRule: 'Criar regra',
       createRuleFrom: 'Criar regra a partir de «{description}»',
       notOffered: 'Não foi possível preparar a regra. Tente de novo.',
@@ -220,6 +222,11 @@ export const ptPT = {
       other: '{count} movimentos por categorizar: {out} de saídas e {in} de entradas.',
     },
     seeThese: { one: 'Ver este movimento', other: 'Ver estes movimentos' },
+    /** An account that stopped before the others: this month can have less than there was. */
+    behind: {
+      credit_card: 'O cartão «{account}» só tem movimentos até {date}: podem faltar compras deste mês.',
+      checking: 'A conta «{account}» só tem movimentos até {date}: podem faltar movimentos deste mês.',
+    },
     spendingByCategory: 'Despesas por categoria',
     incomeByCategory: 'Receitas por categoria',
     noSpending: 'Não houve despesas neste mês.',
@@ -264,21 +271,33 @@ export const ptPT = {
     total: 'Total',
     change: 'Diferença para o mês anterior',
     changeShare: 'Variação',
-    /** Which end of the data can have days missing: only that one is said. */
-    incomplete: {
-      both: 'Os movimentos vão de {from} a {to}: o primeiro e o último mês podem não estar completos.',
-      first: 'Os movimentos começam em {from}: o primeiro mês pode não estar completo.',
-      last: 'Os movimentos vão até {to}: o último mês pode não estar completo.',
+    /** An account that stopped before the others. */
+    behind: {
+      credit_card: 'O cartão «{account}» só tem movimentos até {date}: podem faltar as compras daí em diante.',
+      checking: 'A conta «{account}» só tem movimentos até {date}: podem faltar as receitas e as despesas daí em diante.',
+      importFor: 'para «{account}»',
+      nothingMissing: {
+        question: 'E se não faltar nada?',
+        credit_card:
+          'Importe outra vez o ficheiro mais recente deste cartão: mesmo que não traga movimentos novos, o aviso desaparece. Se o cartão está parado há mais de cinco semanas, desaparece sozinho cerca de três meses depois do último movimento, desde que a conta à ordem não tenha mais pagamentos dele.',
+        checking:
+          'Importe outra vez o ficheiro mais recente desta conta: mesmo que não traga movimentos novos, o aviso desaparece. Se a conta está parada há mais de cinco semanas, desaparece sozinho cerca de três meses depois do último movimento.',
+        /** With nothing to compare with, it never goes away by itself. */
+        onlyChecking:
+          'Importe outra vez o ficheiro mais recente desta conta: mesmo que não traga movimentos novos, o aviso desaparece, a não ser que a conta esteja parada há mais de cinco semanas.',
+      },
     },
     /** Beside a month, in the table and above the drawing. The dates have no year. */
     partial: {
-      mark: 'Mês incompleto',
+      mark: 'Pode estar incompleto',
       from: 'desde {date}',
       until: 'até {date}',
       withoutCard: 'sem compras do cartão',
       /** When another card already has its purchases there. */
-      withoutOther: 'falta outro cartão',
+      withoutOther: 'sem compras de outro cartão',
       cardFrom: 'cartão desde {date}',
+      accountUntil: { credit_card: 'cartão até {date}', checking: 'conta à ordem até {date}' },
+      withoutChecking: 'sem movimentos de uma conta à ordem',
     },
     uncategorized: {
       one: 'Há 1 movimento por categorizar neste período ({total}). Se for de «{category}», falta neste total.',
@@ -378,6 +397,19 @@ export const ptPT = {
     /** In the place `{rule}` of the messages. */
     named: '«{text}» → {category}',
     gone: 'Esta regra já não existe.',
+    /** After a rule was changed, deleted or undone: what it does not take with it. */
+    left: {
+      stay: {
+        one: '1 movimento que escolheu à mão continua em «{category}».',
+        other: '{count} movimentos que escolheu à mão continuam em «{category}».',
+      },
+      /** After the sentence about the movement corrected. */
+      others: {
+        one: 'Mais 1 movimento que escolheu à mão continua em «{category}».',
+        other: 'Mais {count} movimentos que escolheu à mão continuam em «{category}».',
+      },
+      see: 'Ver os movimentos de «{category}»',
+    },
     proposal: {
       title: 'Criar uma regra?',
       corrected: 'Movimento corrigido',
@@ -417,8 +449,8 @@ export const ptPT = {
         other: '{count} ficam na categoria «{category}».',
       },
       leaves: {
-        one: '1 movimento deixa de ser decidido por esta regra.',
-        other: '{count} movimentos deixam de ser decididos por esta regra.',
+        one: '1 movimento deixa esta regra.',
+        other: '{count} movimentos deixam esta regra.',
       },
       decidedExamples: 'Movimentos que esta regra decide',
       released: 'Os movimentos que deixarem de corresponder voltam a ser avaliados pelas outras regras.',
@@ -476,6 +508,167 @@ export const ptPT = {
       notGivenBack: 'Não foi possível devolver o movimento. Tente de novo.',
     },
   },
+  categories: {
+    title: 'Categorias',
+    lede: 'Cada movimento fica numa categoria, e o tipo da categoria diz como ele conta nos totais. Para juntar duas, elimine uma e escolha a outra para receber os movimentos.',
+    create: 'Nova categoria',
+    /** The tables, one for each kind. */
+    headings: {
+      spending: 'Despesas',
+      income: 'Receitas',
+      internal_transfer: 'Transferências internas',
+      uncategorized: 'Por categorizar',
+    },
+    kinds: {
+      spending: 'Despesa',
+      income: 'Receita',
+      internal_transfer: 'Transferência interna',
+      uncategorized: 'Por categorizar (conta como receita ou despesa conforme o sinal)',
+    },
+    list: {
+      count: { one: '1 categoria', other: '{count} categorias' },
+      none: 'Não há categorias deste tipo.',
+      name: 'Nome',
+      kind: 'Tipo',
+      fixed: 'Compromisso fixo',
+      fixedHint: 'Somado à parte no relatório',
+      /** After the words of the column, for a screen reader. */
+      ofCategory: 'de «{name}»',
+      transactions: 'N.º de movimentos',
+      unit: { one: 'movimento', other: 'movimentos' },
+      actions: 'Ações',
+      rename: 'Mudar o nome',
+      renameOf: 'Mudar o nome da categoria «{name}»',
+      changeKind: 'Mudar o tipo',
+      changeKindOf: 'Mudar o tipo da categoria «{name}»',
+      delete: 'Eliminar',
+      deleteOf: 'Eliminar a categoria «{name}»',
+      protected:
+        'Esta categoria não pode ser eliminada nem mudar de tipo, porque recebe os movimentos que nenhuma regra reconhece.',
+    },
+    form: {
+      title: 'Nova categoria',
+      name: 'Nome da categoria',
+      nameHint: 'por exemplo, "Animais de estimação"',
+      kind: 'Tipo',
+      kindHint:
+        'Uma transferência interna é dinheiro entre as suas contas: não conta como receita nem como despesa.',
+      fixed: 'Compromisso fixo',
+      fixedHint: 'Uma despesa que se repete, como a renda, a luz ou uma prestação. O relatório soma estas despesas à parte.',
+      submit: 'Criar categoria',
+      submitting: 'A criar…',
+      nameMissing: 'Indique um nome para a categoria.',
+      nameTooLong: 'O nome da categoria pode ter até 60 caracteres.',
+      nameTaken: 'Já existe uma categoria com esse nome.',
+      failed: 'Não foi possível criar a categoria. Tente de novo.',
+      done: 'Categoria «{name}» criada.',
+      next: 'Já a pode escolher em {transactions} e em {rules}.',
+      goOn: 'Continuar com os movimentos por categorizar',
+    },
+    rename: {
+      submit: 'Guardar',
+      submitting: 'A guardar…',
+      failed: 'Não foi possível mudar o nome. Tente de novo.',
+      done: 'A categoria «{before}» chama-se agora «{name}».',
+    },
+    fixed: {
+      failed: 'Não foi possível guardar o compromisso fixo de «{name}». Tente de novo.',
+      on: '«{name}» é agora um compromisso fixo.',
+      off: '«{name}» já não é um compromisso fixo.',
+    },
+    kindChange: {
+      title: 'Mudar o tipo da categoria «{name}»',
+      question: 'Mudar o tipo da categoria «{name}» de {from} para {to}?',
+      choose: 'Novo tipo',
+      notChosen: 'Escolha o novo tipo para ver o que muda.',
+      counting: 'A contar os movimentos…',
+      notCounted: 'Não foi possível contar os movimentos desta categoria.',
+      counts: {
+        one: '1 movimento passa a contar de forma diferente nos totais e relatórios.',
+        other: '{count} movimentos passam a contar de forma diferente nos totais e relatórios.',
+      },
+      countsNone: 'Não tem movimentos: os totais e os relatórios ficam iguais.',
+      stays: 'Os movimentos e as regras ficam nesta categoria.',
+      markLost: 'A marca «Compromisso fixo» será removida.',
+      submit: 'Mudar tipo',
+      submitting: 'A mudar…',
+      failed: 'Não foi possível mudar o tipo. Tente de novo.',
+      done: 'Tipo alterado.',
+      where: 'A categoria «{name}» está agora em «{heading}».',
+    },
+    deletion: {
+      title: 'Eliminar a categoria «{name}»?',
+      counting: 'A contar os movimentos e as regras…',
+      notCounted: 'Não foi possível contar os movimentos e as regras desta categoria.',
+      /** The two halves of `both`. */
+      moves: { one: 'Será movido 1 movimento', other: 'Serão movidos {count} movimentos' },
+      removes: { one: 'eliminada 1 regra', other: 'eliminadas {count} regras' },
+      both: '{moves} e {removes} da categoria «{name}».',
+      /** The rules go with the movements to the receiving category. */
+      together: 'Serão movidos {movements} e {rules} da categoria «{name}».',
+      movements: { one: '1 movimento', other: '{count} movimentos' },
+      ofRules: { one: '1 regra', other: '{count} regras' },
+      onlyRulesMove: {
+        one: 'Será movida 1 regra da categoria «{name}». Não tem movimentos.',
+        other: 'Serão movidas {count} regras da categoria «{name}». Não tem movimentos.',
+      },
+      onlyMoves: '{moves} da categoria «{name}». Não tem regras.',
+      onlyRemoves: {
+        one: 'Será eliminada 1 regra da categoria «{name}». Não tem movimentos.',
+        other: 'Serão eliminadas {count} regras da categoria «{name}». Não tem movimentos.',
+      },
+      nothing: 'A categoria «{name}» não tem movimentos nem regras.',
+      receiver: 'Mover os movimentos para',
+      receiverOfRules: 'Passar as regras para',
+      receiverGone: 'Essa categoria já não existe. Escolha outra.',
+      /** What changes in the totals when the receiving category counts in another way. */
+      countsAs: {
+        spending: 'Passam a contar como despesa nos totais e relatórios.',
+        income: 'Passam a contar como receita nos totais e relatórios.',
+        internal_transfer: 'Deixam de contar nos totais e relatórios.',
+        uncategorized: 'Passam a contar nos totais e relatórios, como receita ou despesa conforme o sinal.',
+      },
+      uncategorized: 'Ficam todos por categorizar, também os que escolheu à mão, até os corrigir ou criar uma regra para eles.',
+      whichRules: 'O que acontece às regras',
+      rulesMove: { one: 'Passa para «{receiver}»', other: 'Passam para «{receiver}»' },
+      rulesGo: { one: 'É eliminada', other: 'São eliminadas' },
+      rules: { one: 'Regra que é eliminada', other: 'Regras que são eliminadas' },
+      rulesMoving: { one: 'Regra que passa para «{receiver}»', other: 'Regras que passam para «{receiver}»' },
+      rulesGoOn: {
+        one: 'Continua a categorizar os próximos movimentos, agora em «{receiver}».',
+        other: 'Continuam a categorizar os próximos movimentos, agora em «{receiver}».',
+      },
+      keepRules: {
+        one: 'Sem ela, os próximos movimentos com esse texto podem ficar por categorizar. Para a manter, mude-lhe primeiro a categoria em {rules}.',
+        other:
+          'Sem elas, os próximos movimentos com esses textos podem ficar por categorizar. Para manter alguma, mude-lhe primeiro a categoria em {rules}.',
+      },
+      cardCountsTwice: {
+        spending:
+          'Se é aqui que estão os pagamentos do cartão, as compras do cartão e o pagamento da fatura passam a contar os dois como despesa: o mesmo dinheiro conta duas vezes.',
+        income:
+          'Se é aqui que estão os pagamentos do cartão, as compras do cartão e o pagamento da fatura passam a contar os dois nos totais: o mesmo dinheiro conta duas vezes.',
+      },
+      cardPayments:
+        'Se é aqui que estão os pagamentos do cartão, a aplicação deixa também de avisar quando faltam as compras que eles pagaram.',
+      final: 'Não é possível desfazer a eliminação.',
+      submit: 'Eliminar categoria',
+      submitting: 'A eliminar…',
+      failed: 'Não foi possível eliminar a categoria. Tente de novo.',
+      done: 'Categoria eliminada. {moved}, {removed}.',
+      moved: { one: '1 movimento movido', other: '{count} movimentos movidos' },
+      movedNone: 'Nenhum movimento movido',
+      removed: { one: '1 regra eliminada', other: '{count} regras eliminadas' },
+      removedNone: 'nenhuma regra eliminada',
+      movedRules: { one: '1 regra movida', other: '{count} regras movidas' },
+      doneNothing: 'Categoria eliminada. Não tinha movimentos nem regras.',
+      where: 'Os movimentos de «{name}» estão agora em «{receiver}».',
+      whereAll: 'Os movimentos e as regras de «{name}» estão agora em «{receiver}».',
+      whereRules: 'As regras de «{name}» estão agora em «{receiver}».',
+      see: 'Ver os movimentos de «{receiver}»',
+    },
+    gone: 'Esta categoria já não existe.',
+  },
   pages: {
     label: 'Páginas',
     previous: 'Anterior',
@@ -523,6 +716,30 @@ export const ptPT = {
       credit_card:
         'Importe agora o extrato deste cartão. As compras contam como despesas; o pagamento do cartão não conta outra vez.',
     },
+    actions: 'Ações',
+    delete: 'Eliminar conta',
+    deleteOf: 'Eliminar conta «{name}»',
+    deletion: {
+      title: 'Eliminar a conta «{name}»?',
+      removes: {
+        one: 'Será removido 1 movimento, com as suas importações e o mapeamento guardado.',
+        other: 'Serão removidos {count} movimentos, as suas importações e o mapeamento guardado.',
+      },
+      removesNone: 'Não tem movimentos. As importações e o mapeamento guardado, se existirem, também são removidos.',
+      counting: 'A contar os movimentos desta conta…',
+      notCounted: 'Não foi possível contar os movimentos desta conta.',
+      keeps: 'As regras ficam. As categorias que escolheu à mão nesses movimentos perdem-se.',
+      final: 'Não é possível desfazer a eliminação.',
+      submit: 'Eliminar conta',
+      submitting: 'A eliminar…',
+      failed: 'Não foi possível eliminar a conta. Tente de novo.',
+      done: {
+        one: 'Conta eliminada. 1 movimento removido.',
+        other: 'Conta eliminada. {count} movimentos removidos.',
+      },
+      doneNothing: 'Conta eliminada. Não tinha movimentos.',
+    },
+    gone: 'Esta conta já não existe.',
   },
   import: {
     title: 'Importar',
@@ -532,6 +749,7 @@ export const ptPT = {
       accountHint: 'A conta a que este extrato pertence.',
       chooseAccount: 'Escolha a conta',
       accountMissing: 'Escolha uma conta.',
+      accountGone: 'Esta conta já não existe. Escolha outra.',
       field: 'Ficheiro de extrato (CSV)',
       hint: 'Exporte os movimentos no site do seu banco, em formato CSV.',
       missing: 'Escolha um ficheiro.',
@@ -687,6 +905,8 @@ export const ptPT = {
       no_readable_rows:
         'Nenhuma linha pôde ser lida com estas colunas. Verifique a escolha das colunas.',
       mapping_invalid: 'Escolha três colunas diferentes.',
+      account_gone:
+        'Esta conta já não existe: foi eliminada noutra janela. Escolha outra em «1. Ficheiro», em cima.',
     },
   },
   history: {
@@ -724,6 +944,46 @@ export const ptPT = {
       doneNothing: 'Importação eliminada. Não tinha movimentos.',
     },
     gone: 'Esta importação já não existe.',
+  },
+  settings: {
+    title: 'Definições',
+    location: {
+      heading: 'Onde estão os seus dados',
+      folder: 'Pasta dos dados',
+      backup:
+        'Os seus dados ficam apenas neste computador, nesta pasta. Para fazer uma cópia de segurança, copie esta pasta com a aplicação fechada.',
+      noSync:
+        'Não guarde esta pasta num serviço de sincronização (por exemplo, uma pasta partilhada na nuvem).',
+      readable: 'Esta pasta pode ser lida por outras contas deste computador.',
+    },
+    deletion: {
+      heading: 'Eliminar todos os dados',
+      goes: 'O que é removido',
+      going: [
+        'Contas',
+        'Movimentos',
+        'Histórico de importações',
+        'Mapeamentos guardados',
+        'As categorias e regras que criou ou alterou',
+      ],
+      stays: 'O que fica',
+      staying: [
+        'As categorias e regras iniciais',
+        'Os ficheiros do seu banco e as cópias que tenha guardado',
+      ],
+      copyFirst:
+        'Não é possível desfazer a eliminação. Se quiser guardar uma cópia, faça-a primeiro: feche a aplicação e copie a pasta indicada em cima.',
+      /** What has to be typed, letter by letter. */
+      word: 'ELIMINAR',
+      confirm: 'Para confirmar, escreva ELIMINAR',
+      confirmHint: 'Em maiúsculas, sem espaços.',
+      /** For who does not see the button change. */
+      ready: 'Já pode eliminar todos os dados.',
+      submit: 'Eliminar todos os dados',
+      submitting: 'A eliminar…',
+      failed: 'Não foi possível eliminar todos os dados. Tente de novo.',
+      done: 'Todos os dados foram eliminados.',
+    },
   },
   openFromStart: {
     title: 'Abra a aplicação a partir do programa.',

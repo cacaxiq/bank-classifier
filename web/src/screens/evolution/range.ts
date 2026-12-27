@@ -12,18 +12,20 @@ const monthOf = (number: number) => `${String(Math.floor(number / 12)).padStart(
 export const lengthOf = ({ from, to }: Range) => numberOf(to) - numberOf(from) + 1;
 
 /**
- * Every month that can be an end, the newest first: those with data and the
- * empty ones between them. A gap of more months than can be compared is left
- * out: no range could cross it, and one wrong date in a file would otherwise
- * make a list of thousands.
+ * Every month that can be an end, the newest first: those with data, the
+ * empty ones between them and the two in use. A gap of more months than can be
+ * compared is left out: no range could cross it, and one wrong date in a file
+ * would otherwise make a list of thousands.
  */
-export function monthsToChoose(withData: readonly string[]): string[] {
-  return withData.flatMap((month, index) => {
+export function monthsToChoose(withData: readonly string[], inUse?: Range): string[] {
+  const all = withData.flatMap((month, index) => {
     const newer = withData[index - 1];
     const between = newer === undefined ? 0 : numberOf(newer) - numberOf(month) - 1;
     const gap = between > MOST_MONTHS ? 0 : between;
     return [...Array.from({ length: gap }, (_, back) => monthOf(numberOf(newer!) - 1 - back)), month];
   });
+  // A range can begin inside a gap that was left out.
+  return inUse ? [...new Set([...all, inUse.from, inUse.to])].sort().reverse() : all;
 }
 
 /**

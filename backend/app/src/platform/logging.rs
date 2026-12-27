@@ -32,10 +32,15 @@ pub enum Event {
     ImportStored,
     ImportRefused,
     CategoryCorrected,
+    CategoryCreated,
+    CategoryChanged,
+    CategoryDeleted,
     RuleCreated,
     RuleChanged,
     RuleDeleted,
     ImportDeleted,
+    AccountDeleted,
+    AllDataDeleted,
     Panic,
     /// Something is wrong that does not stop the process; the cause says what.
     Warning,
@@ -52,10 +57,15 @@ impl Event {
             Event::ImportStored => "import_stored",
             Event::ImportRefused => "import_refused",
             Event::CategoryCorrected => "category_corrected",
+            Event::CategoryCreated => "category_created",
+            Event::CategoryChanged => "category_changed",
+            Event::CategoryDeleted => "category_deleted",
             Event::RuleCreated => "rule_created",
             Event::RuleChanged => "rule_changed",
             Event::RuleDeleted => "rule_deleted",
             Event::ImportDeleted => "import_deleted",
+            Event::AccountDeleted => "account_deleted",
+            Event::AllDataDeleted => "all_data_deleted",
             Event::Panic => "panic",
             Event::Warning => "warning",
         }
@@ -85,6 +95,9 @@ pub enum Cause {
     MigrationFailed,
     MigrationCopyFailed,
     StoreNewerThanProgram,
+    StoreDamaged,
+    JournalUncertain,
+    JournalNotNeeded,
     StoreReadableByOthers,
     StoreUnavailable,
     StoreConstraintFailed,
@@ -116,6 +129,7 @@ pub enum Cause {
     FoundInOtherAccount,
     RuleTextTooShort,
     CategoryUnknown,
+    CategoryProtected,
 }
 
 impl Cause {
@@ -141,6 +155,9 @@ impl Cause {
             Cause::MigrationFailed => "migration_failed",
             Cause::MigrationCopyFailed => "migration_copy_failed",
             Cause::StoreNewerThanProgram => "store_newer_than_program",
+            Cause::StoreDamaged => "store_damaged",
+            Cause::JournalUncertain => "journal_uncertain",
+            Cause::JournalNotNeeded => "journal_not_needed",
             Cause::StoreReadableByOthers => "store_readable_by_others",
             Cause::StoreUnavailable => "store_unavailable",
             Cause::StoreConstraintFailed => "store_constraint_failed",
@@ -172,6 +189,7 @@ impl Cause {
             Cause::FoundInOtherAccount => "found_in_other_account",
             Cause::RuleTextTooShort => "rule_text_too_short",
             Cause::CategoryUnknown => "category_unknown",
+            Cause::CategoryProtected => "category_protected",
         }
     }
 }
@@ -303,8 +321,14 @@ pub enum Field {
     Added(u32),
     Skipped(u32),
     Rejected(u32),
-    /// Transactions removed with their import.
+    /// Transactions removed with their import, their account or everything.
     Removed(u32),
+    /// Transactions moved from a deleted category to another.
+    Moved(u32),
+    /// Rules that went with them.
+    MovedRules(u32),
+    /// Rules deleted with their category.
+    DeletedRules(usize),
     /// Transactions whose category a rule changed.
     Changed(u32),
     /// Transactions that older rules keep from a rule.
@@ -345,6 +369,11 @@ pub fn render(event: Event, fields: &[Field]) -> String {
             Field::Skipped(count) => line.insert("skipped_count".into(), Value::from(*count)),
             Field::Rejected(count) => line.insert("rejected_count".into(), Value::from(*count)),
             Field::Removed(count) => line.insert("removed_count".into(), Value::from(*count)),
+            Field::Moved(count) => line.insert("moved_count".into(), Value::from(*count)),
+            Field::MovedRules(count) => line.insert("moved_rule_count".into(), Value::from(*count)),
+            Field::DeletedRules(count) => {
+                line.insert("deleted_rule_count".into(), Value::from(*count))
+            }
             Field::Changed(count) => line.insert("changed_count".into(), Value::from(*count)),
             Field::HeldBack(count) => line.insert("held_back_count".into(), Value::from(*count)),
             Field::Source(source) => {
@@ -633,6 +662,9 @@ mod tests {
             Event::ImportStored,
             Event::ImportRefused,
             Event::CategoryCorrected,
+            Event::CategoryCreated,
+            Event::CategoryChanged,
+            Event::CategoryDeleted,
             Event::RuleCreated,
             Event::RuleChanged,
             Event::RuleDeleted,
@@ -694,6 +726,7 @@ mod tests {
             Cause::FoundInOtherAccount,
             Cause::RuleTextTooShort,
             Cause::CategoryUnknown,
+            Cause::CategoryProtected,
         ] {
             assert!(is_code(cause.code()), "{cause:?}");
         }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { listAccounts, onImportStored, type Account } from '../../api/client';
 import { Failure } from '../../components/Failure';
 import { Page } from '../../components/Page';
@@ -26,21 +26,23 @@ export function useAccounts() {
     };
   }, [accounts]);
 
-  // An import that was left running ended: the numbers shown are old. They are
-  // replaced in place; if this reading fails, they stay.
+  const shown = useRef(true);
+  /** The numbers shown are old: replaced in place; if this reading fails, they stay. */
+  const refresh = useCallback(() => {
+    listAccounts().then(
+      (list) => shown.current && setAccounts(list),
+      () => {},
+    );
+  }, []);
+  // An import that was left running ended.
   useEffect(() => {
-    let current = true;
-    const stopListening = onImportStored(() => {
-      listAccounts().then(
-        (list) => current && setAccounts(list),
-        () => {},
-      );
-    });
+    shown.current = true;
+    const stopListening = onImportStored(refresh);
     return () => {
-      current = false;
+      shown.current = false;
       stopListening();
     };
-  }, []);
+  }, [refresh]);
 
   /** What had the focus is about to go away with its screen. */
   const reload = useCallback(() => {
@@ -55,7 +57,16 @@ export function useAccounts() {
     [],
   );
 
-  return [accounts, reload, add] as const;
+  /** One that is gone: its row goes at once, and stays away if the new reading fails. */
+  const remove = useCallback(
+    (id: string) => {
+      setAccounts((last) => (typeof last === 'string' ? last : last.filter((one) => one.id !== id)));
+      refresh();
+    },
+    [refresh],
+  );
+
+  return [accounts, reload, add, remove] as const;
 }
 
 /** In place of a screen whose accounts could not be read. */

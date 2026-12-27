@@ -112,9 +112,27 @@ pub struct RulePreview {
     /// numerous first and then in alphabetical order; empty when it is 0.
     #[cfg_attr(feature = "test-support", schema(max_items = 5))]
     examples: Vec<RuleExample>,
+    /// Always there with a `rule_id` and absent without it: the transactions
+    /// the rule decides now and, as it would be, would not decide any more.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    released_count: Option<u32>,
 }
 
-/// A description a rule would take.
+/// The transactions set by hand, in the category the rule had, with the text
+/// and the direction it had. They stay in that category, and no rule changes
+/// them.
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+pub struct LeftByHand {
+    #[cfg_attr(feature = "test-support", schema(minimum = 1))]
+    transaction_count: u32,
+    /// Their different descriptions, in the order of `RulePreview`.
+    #[cfg_attr(feature = "test-support", schema(min_items = 1, max_items = 5))]
+    examples: Vec<RuleExample>,
+}
+
+/// A description, of those a rule would take or of those set by hand.
 #[derive(Debug, Serialize)]
 #[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
 pub struct RuleExample {
@@ -201,6 +219,12 @@ pub struct RuleOutcome {
     changed_count: u32,
     /// The oldest rule first; empty when nothing is held back.
     held_back: Vec<HeldBack>,
+    /// After a change: of the transactions set by hand in the category the
+    /// rule had, those that the rule would not put there any more. Absent
+    /// when there are none, and always when the rule is created.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    left_by_hand: Option<LeftByHand>,
 }
 
 #[derive(Debug, Serialize)]
@@ -217,6 +241,11 @@ pub struct RulePage {
 pub struct RuleDeletion {
     /// Transactions whose category changed.
     changed_count: u32,
+    /// The transactions set by hand in the category the rule had. Absent when
+    /// there are none.
+    #[cfg_attr(feature = "test-support", schema(nullable = false))]
+    #[serde(skip_serializing_if = "Option::is_none")]
+    left_by_hand: Option<LeftByHand>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -478,7 +507,7 @@ pub async fn delete_rule(
     let Path(rule_id) = rule_id.map_err(|_| ApiError::not_found())?;
     // Written in the log only after a rule with it was found.
     let logged_id = identifier(&rule_id, Field::Rule);
-    let changed_count = application
+    let deletion = application
         .run(move |application, unit| {
             DeleteRule {
                 categories: unit,
@@ -494,9 +523,12 @@ pub async fn delete_rule(
     record(
         Event::RuleDeleted,
         started,
-        [logged_id, Some(Field::Changed(changed_count))],
+        [logged_id, Some(Field::Changed(deletion.changed_count))],
     );
-    Ok(Json(RuleDeletion { changed_count }))
+    Ok(Json(RuleDeletion {
+        changed_count: deletion.changed_count,
+        left_by_hand: deletion.left_by_hand.map(LeftByHand::from),
+    }))
 }
 
 /// The log line of a rule created or changed.
@@ -589,16 +621,27 @@ impl From<categorization::RulePreview> for RulePreview {
             match_count: preview.match_count,
             applies_count: preview.applies_count,
             held_back: preview.held_back.into_iter().map(HeldBack::from).collect(),
-            examples: preview
-                .examples
-                .into_iter()
-                .map(|example| RuleExample {
-                    description: example.description,
-                    count: example.count,
-                })
-                .collect(),
+            examples: examples(preview.examples),
+            released_count: preview.released_count,
         }
     }
+}
+
+impl From<categorization::LeftByHand> for LeftByHand {
+    fn from(left: categorization::LeftByHand) -> Self {
+        LeftByHand {
+            transaction_count: left.transaction_count,
+            examples: examples(left.examples),
+        }
+    }
+}
+
+fn examples(examples: Vec<categorization::Example>) -> Vec<RuleExample> {
+    let example = |example: categorization::Example| RuleExample {
+        description: example.description,
+        count: example.count,
+    };
+    examples.into_iter().map(example).collect()
 }
 
 impl From<categorization::HeldBack> for HeldBack {
@@ -638,6 +681,7 @@ impl From<categorization::RuleOutcome> for RuleOutcome {
             rule: outcome.rule.into(),
             changed_count: outcome.changed_count,
             held_back: outcome.held_back.into_iter().map(HeldBack::from).collect(),
+            left_by_hand: outcome.left_by_hand.map(LeftByHand::from),
         }
     }
 }

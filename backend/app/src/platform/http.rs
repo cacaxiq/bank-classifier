@@ -29,7 +29,7 @@ use super::application::Application;
 use super::interface;
 use super::logging::{self, Cause, Event, Field, Route};
 use super::protection::{self, Guard};
-use crate::{categorization, importing, reporting};
+use crate::{categorization, datacontrol, importing, reporting};
 
 const CONTENT_SECURITY_POLICY_VALUE: &str = "default-src 'none'; script-src 'self'; \
     style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; \
@@ -47,6 +47,7 @@ pub enum ProblemCode {
     NotFound,
     ValidationFailed,
     NameTaken,
+    CategoryProtected,
     FileTooLarge,
     FileNotReadable,
     FileTypeNotAccepted,
@@ -139,6 +140,11 @@ impl ApiError {
         ApiError::conflict(ProblemCode::NameTaken, Cause::NameTaken)
     }
 
+    /// The uncategorized category is not deleted and its kind stays.
+    pub fn category_protected() -> Self {
+        ApiError::conflict(ProblemCode::CategoryProtected, Cause::CategoryProtected)
+    }
+
     /// What was sent cannot be done as things are.
     pub fn conflict(code: ProblemCode, cause: Cause) -> Self {
         ApiError {
@@ -150,7 +156,7 @@ impl ApiError {
 
     /// A failure the person can do nothing about; the cause is for the log
     /// only.
-    fn unexpected(cause: Cause) -> Self {
+    pub fn unexpected(cause: Cause) -> Self {
         ApiError {
             status: StatusCode::INTERNAL_SERVER_ERROR,
             code: ProblemCode::UnexpectedError,
@@ -301,6 +307,7 @@ pub fn router(guard: Guard, application: Application, extra: Router) -> Router {
         .merge(categorization::http::routes())
         .merge(categorization::rules_http::routes())
         .merge(reporting::http::routes())
+        .merge(datacontrol::http::routes())
         .with_state(application)
         .merge(extra)
         .method_not_allowed_fallback(api_not_found)

@@ -50,6 +50,30 @@ paths:
           $ref: '#/components/responses/ProblemResponse'
         '422':
           $ref: '#/components/responses/ProblemResponse'
+  /accounts/{accountId}:
+    delete:
+      tags:
+      - importing
+      summary: Removes an account for good, with its remembered mapping, its imports and their transactions. Categories and rules stay
+      operationId: deleteAccount
+      parameters:
+      - name: accountId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: How many transactions were removed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RemovedCount'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
   /categories:
     get:
       tags:
@@ -66,6 +90,125 @@ paths:
                 items:
                   $ref: '#/components/schemas/Category'
         '401':
+          $ref: '#/components/responses/ProblemResponse'
+    post:
+      tags:
+      - categorization
+      summary: Creates a category, without transactions or rules
+      operationId: createCategory
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryInput'
+        required: true
+      responses:
+        '201':
+          description: The category created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
+        '422':
+          $ref: '#/components/responses/ProblemResponse'
+  /categories/{categoryId}:
+    delete:
+      tags:
+      - categorization
+      summary: Deletes a category and moves its transactions, and its rules unless asked otherwise, to another one. Nothing is evaluated again
+      operationId: deleteCategory
+      parameters:
+      - name: categoryId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: move_to
+        in: query
+        description: Another category of the person, which receives the transactions.
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: rules
+        in: query
+        description: |-
+          `move` when absent. With the uncategorized category as `move_to` the
+          rules are deleted whatever is asked: no rule gives it.
+        required: false
+        schema:
+          $ref: '#/components/schemas/RulesOfDeleted'
+      responses:
+        '200':
+          description: What the deletion did
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CategoryDeletion'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
+        '422':
+          $ref: '#/components/responses/ProblemResponse'
+    patch:
+      tags:
+      - categorization
+      summary: Changes the name, the kind or the mark of a category, whose transactions and rules stay with it
+      operationId: changeCategory
+      parameters:
+      - name: categoryId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CategoryChange'
+        required: true
+      responses:
+        '200':
+          description: The category as it is now
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Category'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '404':
+          $ref: '#/components/responses/ProblemResponse'
+        '409':
+          $ref: '#/components/responses/ProblemResponse'
+        '422':
+          $ref: '#/components/responses/ProblemResponse'
+  /data/deletion:
+    post:
+      tags:
+      - datacontrol
+      summary: Removes everything of the person for good, and loads the starting categories and rules of this version again
+      operationId: deleteAllData
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DataDeletion'
+        required: true
+      responses:
+        '204':
+          description: The product is as on the first start
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
+        '422':
           $ref: '#/components/responses/ProblemResponse'
   /health:
     get:
@@ -462,6 +605,21 @@ paths:
           description: The token is valid
         '401':
           $ref: '#/components/responses/ProblemResponse'
+  /settings/storage:
+    get:
+      tags:
+      - datacontrol
+      summary: Where the data is
+      operationId: getStorageLocation
+      responses:
+        '200':
+          description: The folder
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StorageLocation'
+        '401':
+          $ref: '#/components/responses/ProblemResponse'
   /transactions:
     get:
       tags:
@@ -619,6 +777,34 @@ components:
           minimum: 0
         type:
           $ref: '#/components/schemas/AccountType'
+    AccountBehind:
+      type: object
+      description: |-
+        An account whose movements end before those of the others, so that the
+        months from `in_doubt_from` on can look complete and not be.
+      required:
+      - account_id
+      - account_name
+      - account_type
+      - last_movement_date
+      - in_doubt_from
+      properties:
+        account_id:
+          type: string
+        account_name:
+          type: string
+        account_type:
+          $ref: '#/components/schemas/AccountType'
+        in_doubt_from:
+          $ref: '#/components/schemas/Month'
+          description: |-
+            The first month that may be incomplete: that of the last movement or
+            the one after. So may every later one, to the last month with data of
+            all the accounts.
+        last_movement_date:
+          type: string
+          format: date
+          description: Of the account, whatever the period asked.
     AccountInput:
       type: object
       required:
@@ -668,7 +854,9 @@ components:
           type: string
         is_system:
           type: boolean
-          description: 'The uncategorized category: it can be renamed, never deleted.'
+          description: |-
+            The uncategorized category: it can be renamed; its kind never changes
+            and it is never deleted.
         kind:
           $ref: '#/components/schemas/CategoryKind'
         name:
@@ -681,6 +869,69 @@ components:
           type: integer
           format: int32
           minimum: 0
+    CategoryChange:
+      type: object
+      description: |-
+        What to change in a category; what is absent stays as it is. Its
+        transactions and its rules stay with it.
+      properties:
+        fixed_commitment:
+          type: boolean
+          description: '`true` only when the kind, after the change, is `spending`.'
+        kind:
+          $ref: '#/components/schemas/ChosenCategoryKind'
+          description: |-
+            Not of the uncategorized category: `409 category_protected`. One other
+            than `spending` takes `fixed_commitment` away.
+        name:
+          type: string
+          description: As in `CategoryInput`.
+          maxLength: 60
+          minLength: 1
+    CategoryDeletion:
+      type: object
+      description: What the deletion of a category did.
+      required:
+      - moved_transactions
+      - moved_rules
+      - deleted_rules
+      properties:
+        deleted_rules:
+          type: array
+          items:
+            $ref: '#/components/schemas/Rule'
+          description: |-
+            The rules that gave the category and were deleted, as they were, the
+            oldest first.
+        moved_rules:
+          type: integer
+          format: int32
+          description: The rules that gave the category and give the receiving one now.
+          minimum: 0
+        moved_transactions:
+          type: integer
+          format: int32
+          description: All those of the category, now in the receiving one.
+          minimum: 0
+    CategoryInput:
+      type: object
+      required:
+      - name
+      - kind
+      properties:
+        fixed_commitment:
+          type: boolean
+          description: '`true` only with kind `spending`.'
+          default: false
+        kind:
+          $ref: '#/components/schemas/ChosenCategoryKind'
+        name:
+          type: string
+          description: |-
+            Without the spaces around it; unique for the person, whatever the case
+            and the accents.
+          maxLength: 60
+          minLength: 1
     CategoryKind:
       type: string
       enum:
@@ -726,6 +977,13 @@ components:
           type: integer
           format: int32
           minimum: 0
+    ChosenCategoryKind:
+      type: string
+      description: 'A kind the person can give: every one but the uncategorized.'
+      enum:
+      - income
+      - spending
+      - internal_transfer
     ColumnMapping:
       type: object
       description: |-
@@ -761,6 +1019,10 @@ components:
             when it is read. Absent when nobody has decided it: to import it is
             required, and without it the answer is `sign_required`.
       additionalProperties: false
+    Confirmation:
+      type: boolean
+      enum:
+      - true
     Correction:
       type: object
       description: The transaction as it is now, and the rule to offer.
@@ -794,6 +1056,14 @@ components:
       - spending
       - counted
       - internal_transfer
+    DataDeletion:
+      type: object
+      required:
+      - confirmed
+      properties:
+        confirmed:
+          $ref: '#/components/schemas/Confirmation'
+      additionalProperties: false
     Direction:
       type: string
       enum:
@@ -802,8 +1072,15 @@ components:
     Evolution:
       type: object
       required:
+      - accounts_behind
+      - months_before_card
       - points
       properties:
+        accounts_behind:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountBehind'
+          description: As in `Summary`, for the range.
         category_id:
           type: string
           description: As it was asked.
@@ -819,6 +1096,17 @@ components:
           description: |-
             Of the newest transaction in the range and account, internal transfers
             included; absent when there is none.
+        months_before_card:
+          type: array
+          items:
+            $ref: '#/components/schemas/Month'
+          description: |-
+            The months of the range that may lack the purchases of a card because
+            its movements begin later: those before it and, when it begins on day 8
+            or later, the one where it begins. With several cards with movements,
+            only those with a payment of a card near them that has no other side.
+            The oldest first; empty when an account is asked.
+          maxItems: 60
         older_card_payments:
           $ref: '#/components/schemas/OlderCardPayments'
           description: As in `Summary`, for the range.
@@ -1171,6 +1459,27 @@ components:
           format: int32
           description: Line number in the file.
           minimum: 0
+    LeftByHand:
+      type: object
+      description: |-
+        The transactions set by hand, in the category the rule had, with the text
+        and the direction it had. They stay in that category, and no rule changes
+        them.
+      required:
+      - transaction_count
+      - examples
+      properties:
+        examples:
+          type: array
+          items:
+            $ref: '#/components/schemas/RuleExample'
+          description: Their different descriptions, in the order of `RulePreview`.
+          maxItems: 5
+          minItems: 1
+        transaction_count:
+          type: integer
+          format: int32
+          minimum: 1
     MappingNotRemembered:
       type: string
       description: |-
@@ -1276,6 +1585,7 @@ components:
       - not_found
       - validation_failed
       - name_taken
+      - category_protected
       - file_too_large
       - file_not_readable
       - file_type_not_accepted
@@ -1383,6 +1693,11 @@ components:
           format: int32
           description: Transactions whose category changed.
           minimum: 0
+        left_by_hand:
+          $ref: '#/components/schemas/LeftByHand'
+          description: |-
+            The transactions set by hand in the category the rule had. Absent when
+            there are none.
     RuleDirection:
       type: string
       description: 'The transactions a rule looks at: money in, money out or both.'
@@ -1392,7 +1707,7 @@ components:
       - both
     RuleExample:
       type: object
-      description: A description a rule would take.
+      description: A description, of those a rule would take or of those set by hand.
       required:
       - description
       - count
@@ -1446,6 +1761,12 @@ components:
           items:
             $ref: '#/components/schemas/HeldBack'
           description: The oldest rule first; empty when nothing is held back.
+        left_by_hand:
+          $ref: '#/components/schemas/LeftByHand'
+          description: |-
+            After a change: of the transactions set by hand in the category the
+            rule had, those that the rule would not put there any more. Absent
+            when there are none, and always when the rule is created.
         rule:
           $ref: '#/components/schemas/Rule'
     RulePage:
@@ -1496,6 +1817,13 @@ components:
           type: integer
           format: int32
           minimum: 0
+        released_count:
+          type: integer
+          format: int32
+          description: |-
+            Always there with a `rule_id` and absent without it: the transactions
+            the rule decides now and, as it would be, would not decide any more.
+          minimum: 0
     RulePreviewInput:
       type: object
       required:
@@ -1539,6 +1867,12 @@ components:
           description: |-
             The part of the description that names the place, at most 100
             characters. It can have fewer than the 3 a rule needs.
+    RulesOfDeleted:
+      type: string
+      description: What becomes of the rules of a category that is deleted.
+      enum:
+      - move
+      - delete
     StatementUpload:
       type: object
       required:
@@ -1569,6 +1903,20 @@ components:
             To import only: the person confirmed the account of a file whose rows
             are mostly in another one. Without it such a file is refused with
             `found_in_other_account`.
+    StorageLocation:
+      type: object
+      required:
+      - location
+      - folder_readable_by_others
+      properties:
+        folder_readable_by_others:
+          type: boolean
+          description: |-
+            Whether other accounts of the computer can read or write in it now.
+            Always false on a system where the product does not check it.
+        location:
+          type: string
+          description: The full path of the folder where all the data is.
     Summary:
       type: object
       description: |-
@@ -1583,9 +1931,17 @@ components:
       - fixed_commitments_cents
       - other_spending_cents
       - internal_transfers
+      - accounts_behind
       - uncategorized
       - top_spending_groups
       properties:
+        accounts_behind:
+          type: array
+          items:
+            $ref: '#/components/schemas/AccountBehind'
+          description: |-
+            Those with a month in doubt up to the end of the period asked. Empty
+            when there are none and when an account is asked.
         balance_cents:
           type: integer
           format: int64

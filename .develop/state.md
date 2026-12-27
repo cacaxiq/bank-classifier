@@ -2,7 +2,7 @@
 
 - **Current phase:** implementation
 - **Cycle:** 9
-- **Spec:** SP-020, SP-008 and SP-014, in the same cycle. Cycle 10 is the last: SP-009 and SP-005. SP-017 is in test on GitHub. "Finished" is defined in `specs/plan.md`
+- **Spec:** SP-020, SP-008 and SP-014, in the same cycle. Cycle 10 is the last: SP-009 and SP-005. SP-017: first green run on Windows and both Macs, version 2026-12-27-120b005 (run 52125056224), given to the owner on 2026-12-27; the owner ran it on their own computer without problems the same day (TC-12). "Finished" is defined in `specs/plan.md`
 - **Foundation closed:** yes
 - **Updated at:** 2026-12-26
 
@@ -38,6 +38,8 @@
 | Charts are plain drawings beside their table, without a library | they stay readable without colour and add no dependency | a chart library |
 | A card with no movement for 90 days counts as no longer used, and stops being asked for | nothing to declare | a box "this card is closed" |
 | Excel and other banks are built on invented files, and no bank is promised by name | there is no real file of another bank | wait for one |
+| Joining two categories keeps the rules of both | the next statement would come uncategorized | delete them, as first written |
+| An account imported on the same day as the others is not told as missing, up to 35 days without movements | a false warning costs the trust in all of them | mark it always |
 | No catch-all rule for transfers | it would be the oldest rule and block every transfer rule the person creates | categorize 66% of the account instead of 49%, with that cost |
 
 ## Queued requests

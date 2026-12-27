@@ -4,6 +4,7 @@ import {
   deleteRule,
   listCategories,
   listRules,
+  type LeftByHand as Left,
   type Rule,
   type RuleOutcome,
 } from '../api/client';
@@ -16,6 +17,7 @@ import { useFocusMain } from '../components/Shell';
 import { formatCounted } from '../format';
 import { messages } from '../messages';
 import { useAnswer } from './answer';
+import { LeftByHand } from './rules/LeftByHand';
 import { NamedRule } from './rules/NamedRule';
 import { RuleDeletion } from './rules/RuleDeletion';
 import { RuleEditor } from './rules/RuleEditor';
@@ -25,7 +27,11 @@ import { RulesPanel } from './rules/RulesPanel';
 const copy = messages.rules;
 
 type Open = { task: 'create' } | { task: 'change' | 'delete'; rule: Rule };
-type Done = { saved: RuleOutcome; isNew: boolean } | { deleted: Rule; changed: number } | 'gone';
+type Done =
+  /** `before`: the rule as it was, when it is not a new one. */
+  | { saved: RuleOutcome; before: Rule | undefined }
+  | { deleted: Rule; changed: number; left: Left | undefined }
+  | 'gone';
 
 /** Every rule, in the order in which they win: seen, created, changed and deleted. */
 export function RulesScreen() {
@@ -85,9 +91,9 @@ export function RulesScreen() {
 
   async function remove(rule: Rule) {
     setDeleting('busy');
-    let changed: number;
+    let deletion: Awaited<ReturnType<typeof deleteRule>>;
     try {
-      changed = (await deleteRule(rule.id)).changed_count;
+      deletion = await deleteRule(rule.id);
     } catch (failure) {
       if (failure instanceof ApiFailure && failure.code === 'not_found') {
         gone();
@@ -98,7 +104,7 @@ export function RulesScreen() {
     }
     leaving.current = true;
     rules.update((all) => all.filter(({ id }) => id !== rule.id));
-    finish({ deleted: rule, changed });
+    finish({ deleted: rule, changed: deletion.changed_count, left: deletion.left_by_hand });
   }
   function gone() {
     leaving.current = true;
@@ -147,11 +153,11 @@ export function RulesScreen() {
           rule={open.task === 'change' ? open.rule : undefined}
           categories={categories.value}
           onSaved={(saved) => {
-            const isNew = open.task === 'create';
+            const before = open.task === 'change' ? open.rule : undefined;
             rules.update((all) =>
-              isNew ? [...all, saved.rule] : all.map((rule) => (rule.id === saved.rule.id ? saved.rule : rule)),
+              before ? all.map((rule) => (rule.id === saved.rule.id ? saved.rule : rule)) : [...all, saved.rule],
             );
-            finish({ saved, isNew });
+            finish({ saved, before });
           }}
           onCancel={() => setOpen(undefined)}
           onGone={gone}
@@ -178,7 +184,7 @@ function DoneMessage({ done, onClose }: { done: Done; onClose: () => void }) {
   if ('deleted' in done) {
     return (
       <Message
-        kind="success"
+        kind={done.left ? 'warning' : 'success'}
         title={
           <NamedRule
             text={done.changed === 0 ? copy.deletion.doneNothing : formatCounted(done.changed, copy.deletion.done)}
@@ -187,9 +193,9 @@ function DoneMessage({ done, onClose }: { done: Done; onClose: () => void }) {
         }
         onClose={onClose}
       >
-        <p>{copy.deletion.byHand}</p>
+        {done.left ? <LeftByHand left={done.left} of={done.deleted} /> : <p>{copy.deletion.byHand}</p>}
       </Message>
     );
   }
-  return <RuleSavedMessage outcome={done.saved} isNew={done.isNew} onClose={onClose} />;
+  return <RuleSavedMessage outcome={done.saved} before={done.before} onClose={onClose} />;
 }

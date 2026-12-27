@@ -2006,6 +2006,51 @@
   gap: var(--space-5);
 }
 
+/* "Definições": where the data is, and what a deletion takes */
+.location {
+  margin: 0;
+  padding: var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-sunken);
+}
+.location dt {
+  color: var(--color-text-muted);
+  font-size: var(--text-sm);
+}
+.location dd {
+  margin: 0;
+  font-weight: var(--weight-strong);
+  overflow-wrap: anywhere;
+}
+.settings__text {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 44rem;
+}
+.settings__confirm {
+  display: grid;
+  gap: var(--space-4);
+  max-width: 24rem;
+}
+.things {
+  display: grid;
+  gap: var(--space-4) var(--space-6);
+}
+.things__heading {
+  font-family: inherit;
+  font-size: var(--text-md);
+  font-weight: var(--weight-strong);
+}
+.things ul {
+  margin: var(--space-2) 0 0;
+  padding-inline-start: var(--space-5);
+}
+@media (min-width: 52rem) {
+  .things {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* What is in no total: quiet, apart from what counts, with the reason */
 .apart {
   display: grid;
@@ -2361,12 +2406,35 @@
   font-size: var(--text-sm);
   font-weight: var(--weight-regular);
 }
+/* An account that stopped before the others: what is missing, and the way to bring it. */
+.behind {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: start;
+  gap: var(--space-2) var(--space-4);
+  color: var(--color-text);
+}
+.behind + .behind {
+  margin-top: var(--space-2);
+}
+.behind bdi {
+  overflow-wrap: anywhere;
+}
+@media (min-width: 52rem) {
+  .behind {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .behind > .button {
+    grid-area: 1 / 2 / span 2;
+    align-self: center;
+  }
+}
 /* One sentence, and the reason one press away. */
 .missing {
   display: grid;
   gap: var(--space-1);
 }
-.missing summary {
+:is(.missing, .behind) summary {
   width: fit-content;
   min-height: 1.5rem;
   color: var(--color-primary);
@@ -2375,7 +2443,7 @@
   text-underline-offset: 0.2em;
   cursor: pointer;
 }
-.missing details > p {
+:is(.missing, .behind) details > p {
   padding-top: var(--space-1);
 }
 /* The colours of the system: outline against full, and the side of the line. */
@@ -2571,4 +2639,292 @@
 }
 .figure--featured a:focus-visible {
   outline-color: var(--color-on-hero);
+}
+
+/* "Categorias": a table for each kind, whose columns are in line */
+.kinds {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-5);
+}
+.categories .category {
+  font-weight: var(--weight-strong);
+}
+.categories .category--uncategorized {
+  font-weight: var(--weight-regular);
+}
+/* The name takes what the others leave. */
+@container (min-width: 50.01rem) {
+  .categories .table .table__cell--label {
+    width: 11.5rem;
+  }
+  .categories td:has(.fixed) {
+    width: 8.5rem;
+  }
+  .categories--spending .table .table__cell--label {
+    width: 6rem;
+  }
+  .categories--uncategorized .table .table__cell--label {
+    width: 50%;
+  }
+  .categories .table .table__cell--end {
+    width: 7.5rem;
+  }
+  .categories .row-actions {
+    gap: 0;
+  }
+  .categories .row-actions--form {
+    gap: var(--space-2);
+  }
+  /* While a name is written it has the room of the kind too. */
+  .categories:not(.categories--uncategorized) tr:has(.rename) > .table__cell--label {
+    font-size: 0;
+  }
+  .categories .rename {
+    position: relative;
+    width: calc(100% + 11.5rem);
+  }
+  .categories--spending .rename {
+    width: calc(100% + 6rem);
+  }
+  .categories--uncategorized .rename {
+    width: 100%;
+  }
+}
+.categories .table__cell--end a {
+  display: inline-block;
+  min-width: 1.5rem;
+  line-height: 1.5rem;
+}
+.categories .table__cell--label .note {
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+}
+/* The unit is in sight only where the header of the column is not. */
+.categories .unit,
+.fixed__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+/* The whole of it can be pressed, 44 px high, also where only the box is seen. */
+.fixed {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: var(--size-control);
+  min-height: var(--size-control);
+  margin-block: calc(-1 * var(--space-2));
+  cursor: pointer;
+}
+.fixed .checkbox__box:focus-visible {
+  outline: 2px solid var(--color-focus);
+}
+.fixed > .spinner {
+  color: var(--color-text-muted);
+  animation:
+    spin 800ms linear infinite,
+    appear var(--motion-fast) ease-out 300ms backwards;
+}
+/* "Eliminar" is quiet and the last one; alone, "Mudar o nome" is not it. */
+.row-actions--one > .button:last-child,
+.row-actions--one > .button:last-child:hover {
+  color: var(--color-primary);
+}
+.row-actions--one > .button:last-child:hover,
+.row-actions--form > .button--secondary:hover {
+  background: var(--color-surface-hover);
+}
+.row-actions--form > .button--primary:last-child,
+.row-actions--form > .button--primary:last-child:hover {
+  color: var(--color-on-primary);
+}
+.row-actions--form > .button--primary:last-child:hover {
+  background: var(--color-primary-hover);
+}
+/* With three buttons in a row there is no room for columns before this width:
+   the name and the number, the kind and the mark, the buttons. */
+@container (max-width: 50rem) {
+  .categories :is(table, tbody) {
+    display: block;
+  }
+  .categories thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .categories tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 0 var(--space-3);
+    padding: var(--space-3) 0 var(--space-1);
+  }
+  .categories tbody tr + tr {
+    border-top: 1px solid var(--color-border);
+  }
+  .categories .table tbody tr > :is(th, td) {
+    width: auto;
+    padding: 0;
+    border-top: 0;
+  }
+  .categories .table tbody tr > .table__cell--end {
+    grid-column: 2;
+    grid-row: 1;
+  }
+  .categories .table__cell--end,
+  .categories .table__cell--label {
+    color: var(--color-text-muted);
+    font-size: var(--text-sm);
+  }
+  .categories .table tbody tr:not(:has(.fixed)) > .table__cell--label {
+    grid-column: 1 / -1;
+  }
+  .categories .table tbody tr > .table__cell--actions,
+  .categories .table tbody tr > :is(.table__empty, [aria-hidden]) {
+    grid-column: 1 / -1;
+  }
+  .categories tbody tr:has(.rename) > th {
+    grid-column: 1 / -1;
+  }
+  .categories tbody tr:has(.rename) > .table__cell--end {
+    display: none;
+  }
+  .categories .unit,
+  .fixed__label {
+    position: static;
+    width: auto;
+    height: auto;
+    clip-path: none;
+  }
+  .fixed {
+    margin-block: 0;
+    font-size: var(--text-sm);
+  }
+  .categories .row-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 0;
+    margin-inline: calc(-1 * var(--space-2));
+  }
+  .categories .row-actions > .button {
+    padding-inline: var(--space-2);
+    font-size: var(--text-sm);
+  }
+  .categories .row-actions:not(.row-actions--one, .row-actions--form) > .button:nth-child(3) {
+    margin-left: auto;
+  }
+  .categories .row-actions--form {
+    gap: var(--space-2);
+    margin: var(--space-2) 0;
+  }
+  .categories .row-actions--form > .button {
+    padding-inline: var(--space-4);
+  }
+}
+/* In a phone the name has a line of its own: the number is under it. */
+@container (max-width: 26rem) {
+  .categories .table tbody tr > th {
+    grid-column: 1 / -1;
+  }
+  .categories .table tbody tr > .table__cell--end {
+    grid-row: 2;
+  }
+  .categories .table tbody tr:not(:has(.fixed)) > .table__cell--label {
+    grid-column: 1;
+  }
+  .categories--uncategorized .table tbody tr:not(:has(.fixed)) > :is(.table__cell--label, .table__cell--end) {
+    grid-column: 1 / -1;
+    text-align: start;
+  }
+  .categories tbody tr > td:has(.fixed) {
+    grid-column: 1 / -1;
+  }
+}
+/* The three buttons in one line, down to 320 px. */
+@container (max-width: 18rem) {
+  .categories .row-actions:not(.row-actions--form) > .button {
+    font-size: var(--text-xs);
+  }
+}
+.rename {
+  min-width: 0;
+}
+/* "Transferência interna" does not fit in a third of a phone. */
+@media (max-width: 30rem) {
+  .choice-long .choice__options {
+    grid-auto-flow: row;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .choice-long .choice__option {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: var(--space-2);
+    padding-inline: var(--space-3);
+  }
+}
+.fixed-choice {
+  display: grid;
+  gap: var(--space-2);
+}
+/* What a choice in a dialog changes: its place is kept before there is one. */
+.effect {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-height: 7rem;
+}
+.receiver {
+  display: grid;
+  gap: var(--space-2);
+}
+.receiver [role='status'] {
+  display: grid;
+  gap: var(--space-1);
+}
+/* The rules that go with a category; many are read in a frame of their own. */
+.going {
+  display: grid;
+  gap: var(--space-2);
+}
+.going__heading {
+  font-weight: var(--weight-strong);
+}
+.going__rules {
+  padding: var(--space-3) var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--color-surface-sunken);
+}
+/* A line cut in half shows that there are more. */
+.going__rules[role='region'] {
+  max-height: 11.75rem;
+  overflow-y: auto;
+}
+.going__rules ul {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+.going > .note {
+  font-size: var(--text-sm);
+}
+/* The movements that stay where a rule had put them, inside its message */
+.left {
+  display: grid;
+  gap: var(--space-1);
+  padding: 0 0 0 var(--space-3);
+  border-left: 3px solid var(--color-border-control);
+  list-style: none;
+}
+.left li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
 }

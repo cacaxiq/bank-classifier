@@ -30,5 +30,6 @@ pub use statement_file::{
 };
 pub use table::{ColumnNameSource, ColumnNames};
 pub use use_cases::{
-    AccountReading, AccountRepository, CreateAccount, CreateAccountError, FindAccount, ListAccounts,
+    AccountReading, AccountRepository, CreateAccount, CreateAccountError, DeleteAccount,
+    FindAccount, ListAccounts,
 };

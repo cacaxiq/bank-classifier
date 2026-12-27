@@ -69,6 +69,8 @@ impl From<MigrationError> for Refusal {
     fn from(error: MigrationError) -> Self {
         match error {
             MigrationError::Store(failure) => Cause::from(failure).into(),
+            MigrationError::Damaged => Cause::StoreDamaged.into(),
+            MigrationError::JournalUncertain => Cause::JournalUncertain.into(),
             MigrationError::NewerStore => Cause::StoreNewerThanProgram.into(),
             MigrationError::Copy(failure) => Refusal {
                 cause: Cause::MigrationCopyFailed,
@@ -121,6 +123,10 @@ pub(crate) fn prepare(
 
     // 2. The data folder, and who can use it.
     files::create_owner_only_folder(data_dir).map_err(|_| Cause::DataFolderUnavailable)?;
+    if settings.is_default_folder {
+        // What is still open afterwards is reported, like any other folder.
+        let _ = files::take_back_folder(data_dir);
+    }
     if files::open_to_others(data_dir).map_err(|_| Cause::DataFolderUnavailable)? {
         logging::log(
             Event::Warning,

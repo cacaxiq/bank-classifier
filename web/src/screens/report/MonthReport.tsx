@@ -1,6 +1,6 @@
 import { useId, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import type { CategoryTotal, Summary } from '../../api/client';
+import type { Account, CategoryTotal, Summary } from '../../api/client';
 import { ButtonLink } from '../../components/Button';
 import { CategoryTotals, type CategoryTotalLine } from '../../components/CategoryTotals';
 import { Figures } from '../../components/Figures';
@@ -10,6 +10,7 @@ import { NoValue } from '../../components/NoValue';
 import { Panel } from '../../components/Panel';
 import { fillText, formatCount, formatCounted, formatDate, formatMoney, formatMonth, formatShare } from '../../format';
 import { messages } from '../../messages';
+import { AccountsBehind } from '../AccountsBehind';
 import { movementsOf, type Limits } from '../transactions/address';
 import { categoryLines } from '../transactions/categoryLines';
 
@@ -37,11 +38,11 @@ const uncategorizedIn = ({ spending_by_category, income_by_category }: Summary) 
     ?.category_id;
 
 /** What is missing in the month, or still to be done. Nothing when there is nothing to say. */
-function ToKnow({ summary, scope }: { summary: Summary; scope: Limits }) {
+function ToKnow({ summary, scope, accounts }: { summary: Summary; scope: Limits; accounts: readonly Account[] }) {
   const headingId = useId();
   const { transaction_count: count, in_cents, out_cents } = summary.uncategorized;
   const categoryId = uncategorizedIn(summary);
-  if (count === 0 && !summary.older_card_payments) {
+  if (count === 0 && !summary.older_card_payments && summary.accounts_behind.length === 0) {
     return null;
   }
   const amount = (cents: number, direction: 'in' | 'out') =>
@@ -72,6 +73,7 @@ function ToKnow({ summary, scope }: { summary: Summary; scope: Limits }) {
           )}
         </div>
       )}
+      <AccountsBehind behind={summary.accounts_behind} sentences={copy.behind} accounts={accounts} />
       <MissingPurchases payments={summary.older_card_payments} />
     </section>
   );
@@ -86,11 +88,13 @@ export function MonthReport({
   summary,
   month,
   accountId,
+  accounts,
 }: {
   /** Undefined while the first one is on its way. */
   summary: Summary | undefined;
   month: string | undefined;
   accountId: string | undefined;
+  accounts: readonly Account[];
 }) {
   const figuresId = useId();
   const scope: Limits = { from: month, to: month, accountId };
@@ -139,7 +143,7 @@ export function MonthReport({
           ]}
         />
       </section>
-      {summary && <ToKnow summary={summary} scope={scope} />}
+      {summary && <ToKnow summary={summary} scope={scope} accounts={accounts} />}
       {totals('spending', copy.spendingByCategory, copy.noSpending, summary?.spending_by_category)}
       <Panel heading={copy.groups.heading}>
         {summary && summary.top_spending_groups.length > 0 && <p className="notes">{copy.groups.onlyOut}</p>}

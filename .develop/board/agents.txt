@@ -1,11 +1,11 @@
 po|done|
 dev-ux|idle|
-infra|working|Second run on Windows and Mac
-reviewer|idle|
-security|idle|
-qa|idle|
 deploy|idle|
 architect|done|
-dev-backend|working|T-081 contract, categories
-dev-database|working|T-064, T-082, T-035 damaged store, deletion
-dev-frontend|working|T-083, T-023 screens
+reviewer|blocked|Waiting for the journal fix
+security|blocked|Waiting for the journal fix
+infra|done|
+qa|blocked|Waiting for the fixes
+dev-frontend|done|
+dev-database|done|
+dev-backend|done|

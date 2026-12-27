@@ -9,9 +9,11 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use bank_classifier_core::ports::StoreFailure;
 use rusqlite::{Connection, ErrorCode, OpenFlags, Row, Transaction, TransactionBehavior};
 use time::{Date, OffsetDateTime};
+use uuid::Uuid;
 
 use super::application::{date_of, instant_of};
-use super::files::{make_owner_only, owner_only_options};
+use super::files::{make_owner_only, owner_only_options, remove_if_present};
+use super::journal::{self, Verdict};
 use super::logging::{self, Cause, Event, Field};
 use super::migrations::{self, Migration, MigrationError};
 
@@ -31,18 +33,21 @@ impl Store {
         let file = data_dir.join(STORE_FILE_NAME);
         let existed = file.exists();
         if !existed {
-            // Created here and not by SQLite, which would use the default
-            // permissions. The journal takes the permissions of this file.
-            owner_only_options()
-                .create_new(true)
-                .open(&file)
-                .map_err(|_| StoreFailure::Unavailable)?;
+            // Of a store that was taken away. It goes before there is a new
+            // one: SQLite would undo it there, with movements of the other.
+            remove_if_present(&journal_of(&file)).map_err(|_| StoreFailure::Unavailable)?;
+            create(&file)?;
         }
         // Before SQLite opens it: the journal takes the permissions it finds.
         keep_for_the_owner(&file);
-        let mut connection = connect(&file).map_err(failure)?;
-        // A store that cannot be read is refused, as it is.
-        end_of_the_store(&connection).map_err(failure)?;
+        if existed {
+            settle_the_journal(&file)?;
+        }
+        let mut connection = open_file(&file).map_err(failure)?;
+        // Before anything is done with it: the settings of the connection can
+        // write in a file, and the copy replaces an earlier one that is good.
+        check_whole(&connection, &file)?;
+        configure(&connection).map_err(failure)?;
         let cut = cut_at_the_end(&mut connection, &file, |file, end| {
             file.set_len(end)?;
             file.sync_all()
@@ -52,11 +57,12 @@ impl Store {
             logging::log(Event::Warning, &[Field::Cause(failure.into())]);
         }
         migrations::apply(&mut connection, migrations, existed.then_some(&file))?;
-        if let Err(error) = keep_no_free_pages(&connection) {
+        if let Err(error) = rewrite_when_needed(&connection) {
             // The store is as it was and works; the next start tries again.
             let cause = failure(error).into();
             logging::log(Event::Warning, &[Field::Cause(cause)]);
         }
+        begin_a_run(&connection).map_err(failure)?;
         Ok(Store {
             connection: Arc::new(Mutex::new(connection)),
             file: file.into(),
@@ -77,6 +83,16 @@ impl Store {
         let result = work(&unit)?;
         unit.transaction.commit().map_err(failure)?;
         Ok(result)
+    }
+
+    /// Rewrites the store after a unit of work that asked for it.
+    pub fn rewrite(&self) -> Result<(), StoreFailure> {
+        rewrite_when_needed(&self.lock()).map_err(failure)
+    }
+
+    /// The data folder.
+    pub fn folder(&self) -> &Path {
+        self.file.parent().unwrap_or(&self.file)
     }
 
     /// Whether the store answers a trivial query that reads the file.
@@ -115,6 +131,14 @@ impl UnitOfWork<'_> {
         migrations::remove_copy_before_migration(self.store_file)
             .map_err(|_| StoreFailure::Unavailable)
     }
+
+    /// Asks for `Store::rewrite` once this unit of work is kept. The store
+    /// remembers it, so a process killed before that does it when it starts.
+    pub fn ask_to_rewrite(&self) -> Result<(), StoreFailure> {
+        self.transaction
+            .pragma_update(None, "user_version", TO_BE_REWRITTEN)
+            .map_err(failure)
+    }
 }
 
 /// Takes the store and its copy back from other accounts: a backup put back by
@@ -135,12 +159,114 @@ fn keep_for_the_owner(store_file: &Path) {
     }
 }
 
-fn connect(file: &Path) -> rusqlite::Result<Connection> {
-    let connection = Connection::open_with_flags(
+/// Makes a new, empty store. It takes its name only when it has its first
+/// page, so a store of no bytes is always one that lost them.
+fn create(file: &Path) -> Result<(), StoreFailure> {
+    let unavailable = |_: io::Error| StoreFailure::Unavailable;
+    let new = migrations::partial_copy_path(file);
+    migrations::remove_partial_copy(file).map_err(unavailable)?;
+    // Created here and not by SQLite, which would use the default
+    // permissions. The journal takes the permissions of this file.
+    owner_only_options()
+        .create_new(true)
+        .open(&new)
+        .map_err(unavailable)?;
+    let connection = open_file(&new).map_err(failure)?;
+    configure(&connection)
+        .and_then(|()| rewrite_when_needed(&connection))
+        .and_then(|()| begin_a_run(&connection))
+        .map_err(failure)?;
+    drop(connection);
+    fs::rename(&new, file).map_err(unavailable)
+}
+
+/// Marks the store with a number that no other copy of it has, before this
+/// process or anybody can change it: a journal that is left behind then tells
+/// which store it is of (`journal`). What a start writes before this, the
+/// migrations and the rewriting, gives the same from the same store, so there
+/// it does no harm that the number is still the one of the last run.
+fn begin_a_run(connection: &Connection) -> rusqlite::Result<()> {
+    let random = Uuid::new_v4().into_bytes();
+    // Never zero, which is a store that has none.
+    let run = i32::from_be_bytes([random[0], random[1], random[2], random[3]]) | 1;
+    connection.pragma_update(None, "application_id", run)
+}
+
+/// SQLite undoes a journal in the store as soon as it reads it, whatever store
+/// that is. So this comes first, and only after a process that was killed is
+/// there anything to do:
+///
+/// - it is of this store: both are tried on a copy, and when that is whole
+///   SQLite undoes it in the store;
+/// - it is certain that it is not, or that it was never used: the store opens
+///   as it is, and the journal is removed when the store is whole without it.
+///   It holds movements of another store and has no use here; kept, it would
+///   only be a copy of them that no deletion reaches;
+/// - nobody can tell: the start is refused.
+///
+/// Refused, the store and the journal stay as they are.
+fn settle_the_journal(file: &Path) -> Result<(), MigrationError> {
+    let journal = journal_of(file);
+    let unavailable = |_: io::Error| StoreFailure::Unavailable;
+    if fs::symlink_metadata(&journal).is_err_and(|error| error.kind() == io::ErrorKind::NotFound) {
+        return Ok(());
+    }
+    let belongs = match journal::verdict(&journal, file).map_err(unavailable)? {
+        Verdict::Belongs => true,
+        Verdict::NotNeeded => false,
+        Verdict::Unknown => return Err(MigrationError::JournalUncertain),
+    };
+    let copy = migrations::partial_copy_path(file);
+    let check_a_copy = || -> Result<(), MigrationError> {
+        migrations::remove_partial_copy(file).map_err(unavailable)?;
+        migrations::write_copy(file, &copy).map_err(unavailable)?;
+        if belongs {
+            migrations::write_copy(&journal, &journal_of(&copy)).map_err(unavailable)?;
+        }
+        check_whole(&open_file(&copy).map_err(failure)?, &copy)
+    };
+    let checked = check_a_copy();
+    // It holds what the store holds. The next start tries again.
+    let removed = migrations::remove_partial_copy(file).map_err(unavailable);
+    checked?;
+    removed?;
+    if !belongs {
+        fs::remove_file(&journal).map_err(unavailable)?;
+        logging::log(Event::Warning, &[Field::Cause(Cause::JournalNotNeeded)]);
+    }
+    Ok(())
+}
+
+/// Refuses a store that is not whole, without a change in it.
+fn check_whole(connection: &Connection, file: &Path) -> Result<(), MigrationError> {
+    let damaged_or = |error: rusqlite::Error| match error.sqlite_error_code() {
+        Some(ErrorCode::DatabaseCorrupt) => MigrationError::Damaged,
+        _ => failure(error).into(),
+    };
+    let first: String = connection
+        .query_row("PRAGMA quick_check(1)", [], |row| row.get(0))
+        .map_err(damaged_or)?;
+    // SQLite takes what is missing from the last page for zeros, and a file of
+    // no bytes for a new store.
+    let end = end_of_the_store(connection).map_err(damaged_or)?;
+    let length = fs::metadata(file)
+        .map_err(|_| StoreFailure::Unavailable)?
+        .len();
+    if first != "ok" || end == 0 || length < end {
+        return Err(MigrationError::Damaged);
+    }
+    Ok(())
+}
+
+fn open_file(file: &Path) -> rusqlite::Result<Connection> {
+    Connection::open_with_flags(
         file,
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )?;
-    set_foreign_keys(&connection, true)?;
+    )
+}
+
+fn configure(connection: &Connection) -> rusqlite::Result<()> {
+    set_foreign_keys(connection, true)?;
     // What is deleted is overwritten.
     connection.pragma_update_and_check(None, "secure_delete", true, |_| Ok(()))?;
     // No second file holds recent data, neither beside the store nor in the
@@ -149,8 +275,7 @@ fn connect(file: &Path) -> rusqlite::Result<Connection> {
     connection.pragma_update(None, "temp_store", "MEMORY")?;
     // The file is written only by a commit, so work that is undone or cut off
     // before it leaves nothing there. The changes wait in memory.
-    connection.pragma_update(None, "cache_spill", "OFF")?;
-    Ok(connection)
+    connection.pragma_update(None, "cache_spill", "OFF")
 }
 
 /// Every commit gives the pages it freed back to the file system. A commit
@@ -159,14 +284,21 @@ fn connect(file: &Path) -> rusqlite::Result<Connection> {
 /// free: what was written there would stay, in a store that does not show it.
 /// A store that is new, or made before this setting, is rewritten once, which
 /// also cleans it. Only then: setting it writes to the file.
-fn keep_no_free_pages(connection: &Connection) -> rusqlite::Result<()> {
+///
+/// Also rewritten is a store whose data was all deleted: by the deletion and,
+/// when that was cut off, by the next start.
+fn rewrite_when_needed(connection: &Connection) -> rusqlite::Result<()> {
     const FULL: i64 = 1;
-    let mode: i64 = connection.pragma_query_value(None, "auto_vacuum", |row| row.get(0))?;
-    if mode != FULL {
-        connection.execute_batch("PRAGMA auto_vacuum = FULL; VACUUM;")?;
+    let number = |name: &str| connection.pragma_query_value(None, name, |row| row.get::<_, i64>(0));
+    if number("auto_vacuum")? != FULL || number("user_version")? == TO_BE_REWRITTEN {
+        connection.execute_batch("PRAGMA auto_vacuum = FULL; VACUUM; PRAGMA user_version = 0;")?;
     }
     Ok(())
 }
+
+/// The `user_version` of a store that waits to be rewritten. The number is the
+/// one SQLite keeps for the application, and nothing else uses it.
+const TO_BE_REWRITTEN: i64 = 1;
 
 /// SQLite removes the journal of a commit and then cuts the file, so a process
 /// killed in between leaves what was deleted after the end of the store, where
@@ -280,9 +412,29 @@ pub fn failure(error: rusqlite::Error) -> StoreFailure {
     }
 }
 
+/// Whether two stores are the same apart from what each start writes: the run
+/// and the change counter, which SQLite keeps twice.
+#[cfg(test)]
+pub fn is_same_data(one: &[u8], other: &[u8]) -> bool {
+    let without = |store: &[u8]| {
+        let mut store = store.to_vec();
+        for place in [24, 68, 92] {
+            store[place..place + 4].fill(0);
+        }
+        store
+    };
+    without(one) == without(other)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn connect(file: &Path) -> rusqlite::Result<Connection> {
+        let connection = open_file(file)?;
+        configure(&connection)?;
+        Ok(connection)
+    }
 
     const ONE_TABLE: &[Migration] = &[Migration {
         version: 1,
@@ -397,7 +549,7 @@ mod tests {
         assert!(!is_marked(&cleaned));
         drop(store);
         drop(Store::open(folder.path(), ONE_TABLE).unwrap());
-        assert!(content() == cleaned, "only once");
+        assert!(is_same_data(&content(), &cleaned), "only once");
     }
 
     /// A folder with a store of many pages, `lost` markers of which were
@@ -436,7 +588,8 @@ mod tests {
         for length in [0, 1, 511, 4_095, 4_096, 4_097, after_the_end.len()] {
             append(&file, &after_the_end[..length]);
             let store = Store::open(folder.path(), ONE_TABLE).unwrap();
-            assert!(std::fs::read(&file).unwrap() == whole, "{length} bytes");
+            let cut = std::fs::read(&file).unwrap();
+            assert!(is_same_data(&cut, &whole), "{length} bytes");
             assert_eq!(names(&store), 2_000);
         }
         // It goes on being a store that can be written.
@@ -491,7 +644,8 @@ mod tests {
             append(&copy, &vec![b'x'; tail]);
 
             let store = Store::open(cut_off.path(), ONE_TABLE).unwrap();
-            assert!(std::fs::read(&copy).unwrap() == whole, "{tail}");
+            let undone = std::fs::read(&copy).unwrap();
+            assert!(is_same_data(&undone, &whole), "{tail}");
             assert_eq!(names(&store), 2_000);
         }
     }

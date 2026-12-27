@@ -5,7 +5,8 @@ use std::collections::BTreeMap;
 use thiserror::Error;
 use time::Date;
 
-use super::card_payments::{older_card_payments, OlderCardPayments};
+use super::accounts_behind::{what_may_be_missing, AccountBehind};
+use super::card_payments::OlderCardPayments;
 use super::summary::{share, CategoryTotal, Summary, SummaryFilter};
 use super::CategorizedTransactionReader;
 use crate::categorization::{CardPaymentCategories, CategoryKind};
@@ -38,6 +39,10 @@ pub struct Evolution {
     pub first_movement_date: Option<Date>,
     pub last_movement_date: Option<Date>,
     pub older_card_payments: Option<OlderCardPayments>,
+    pub accounts_behind: Vec<AccountBehind>,
+    /// Of the range, those without some purchases because a card begins later;
+    /// the oldest first.
+    pub months_before_card: Vec<Month>,
     /// Every month of the range, the oldest first.
     pub points: Vec<EvolutionPoint>,
 }
@@ -101,15 +106,17 @@ impl GetEvolution<'_> {
             })
             .collect();
         let categories = self.card_payment_categories;
+        let missing = what_may_be_missing(self.transactions, categories, &owner, &filter)?;
         Ok(Evolution {
             first_movement_date,
             last_movement_date,
-            older_card_payments: older_card_payments(
-                self.transactions,
-                categories,
-                &owner,
-                &filter,
-            )?,
+            older_card_payments: missing.older_card_payments,
+            accounts_behind: missing.accounts_behind,
+            months_before_card: summaries
+                .iter()
+                .map(|(month, _)| *month)
+                .filter(|month| missing.before_card.is_in_doubt(*month))
+                .collect(),
             points: points(&summaries, category_id),
         })
     }

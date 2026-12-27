@@ -20,9 +20,9 @@ import { TransactionsScreen } from './TransactionsScreen';
 
 /*
  * Drawing fifty rows whole, some twenty times, is almost all the time of the
- * longest walks, and says nothing about which movements are shown. They draw
+ * longest tests, and says nothing about which movements are shown. They draw
  * each row as its description and its choice of category; the whole row is in
- * every other test, walks included.
+ * every other test, with one page and with several.
  */
 const drawing = vi.hoisted(() => ({ plain: false }));
 vi.mock('./transactions/CategorySelect', async (original) => {
@@ -215,6 +215,7 @@ beforeEach(() => {
     movement(4, -4000, 'Ainda por ver'),
   ];
   summary = {
+    accounts_behind: [],
     income_cents: 150000,
     spending_cents: 170000,
     balance_cents: -20000,
@@ -432,6 +433,7 @@ test('more than one movement apart, and all of the same day', async () => {
 });
 
 test('pages of 50: the old rows stay until the new ones arrive, then the focus goes to the heading', async () => {
+  drawing.plain = true;
   movements = many(112);
   open();
   expect(await rowsOf(copy.list.heading)).toHaveLength(50);
@@ -464,6 +466,7 @@ test('pages of 50: the old rows stay until the new ones arrive, then the focus g
 });
 
 test('a page that does not arrive keeps the one shown, and can be asked for again', async () => {
+  drawing.plain = true;
   movements = many(60);
   open();
   await rowsOf(copy.list.heading);
@@ -771,6 +774,7 @@ test('SP-006/TC-1: what gets a category leaves the list; Tab goes on to the next
 });
 
 test('SP-006 Behavior 7: a last page that disappears gives its place to the one before', async () => {
+  drawing.plain = true;
   movements = uncategorized(51);
   open(FILTERED);
   await rowsOf(copy.list.heading);
@@ -886,6 +890,7 @@ test('S-003/AC-12: without a category there is no mark and no rule to ask for, w
 });
 
 test('SP-010/TC-5: what has no category starts with the most repeated; another order starts at the first page', async () => {
+  drawing.plain = true;
   movements = uncategorized(120);
   open(FILTERED);
   await rowsOf(copy.list.heading);
@@ -955,6 +960,7 @@ test('SP-016/TC-2: a list that changed elsewhere between two pages starts again,
 });
 
 test('SP-016 Behavior 5: a page read again after a correction stays where it is', async () => {
+  drawing.plain = true;
   movements = uncategorized(120);
   open(FILTERED);
   await rowsOf(copy.list.heading);
@@ -983,12 +989,14 @@ const threePlaces = (each: number) =>
       id: `${place}-${index + 1}`,
     })),
   );
+/** Found by its identifier: to work out the names of fifty lists at each look takes longer than the walk. */
 const correctFirst = async () => {
-  const description = document.querySelector('[data-movement]')!.closest('tr')!.querySelector('th')!.textContent!;
-  await userEvent.selectOptions(select(description), 'Supermercado');
+  const first = document.querySelector<HTMLSelectElement>('[data-movement]')!;
+  const id = first.dataset.movement!;
+  await userEvent.selectOptions(first, 'Supermercado');
   await screen.findByRole('dialog');
   await decline();
-  await waitFor(() => expect(screen.queryByRole('combobox', { name: `Categoria de ${description}` })).toBeNull());
+  await waitFor(() => expect(shownIds()).not.toContain(id));
   await waitFor(() => expect(screen.getByRole('table', { name: 'Movimentos' }).getAttribute('aria-busy')).toBeNull());
 };
 const leftIn = (period: string) =>
@@ -1105,6 +1113,7 @@ test('SP-018 Behavior 1: what a rule undone brings back behind her: "Seguinte" g
 });
 
 test.each(['late', 'failed'] as const)('SP-018/TC-5: "Seguinte" pressed when the list read again is %s: nothing skipped, nobody else blamed', async (reading) => {
+  drawing.plain = true;
   movements = uncategorized(120);
   open(FILTERED);
   await rowsOf(copy.list.heading);
@@ -1130,6 +1139,7 @@ test.each(['late', 'failed'] as const)('SP-018/TC-5: "Seguinte" pressed when the
 });
 
 test('SP-018/TC-5: a rule accepted while the page is still being read: nobody else is blamed', async () => {
+  drawing.plain = true;
   movements = uncategorized(120);
   open(FILTERED);
   await rowsOf(copy.list.heading);
@@ -1167,6 +1177,7 @@ test.each([
   ['failed', 'Seguinte'],
   ['failed', 'Anterior'],
 ] as const)('SP-018/TC-4: another order chosen, its reading %s: "%s" reads its first page', async (reading, turn) => {
+  drawing.plain = true;
   movements = uncategorized(180);
   open(FILTERED);
   await rowsOf(copy.list.heading);
@@ -1195,6 +1206,20 @@ test('a movement eliminated in another window: said, without asking to try again
   expect(screen.queryByText('MOVIMENTO 4')).toBeNull();
   expect(answers.summary).toHaveBeenCalledTimes(2);
   expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+test('a category eliminated in another window: it is the category that is gone, and it is not offered again', async () => {
+  open();
+  await rowsOf(copy.list.heading);
+  answers.categories.mockImplementation(() => json(200, CATEGORIES.filter(({ id }) => id !== 'Supermercado')));
+  answers.correct.mockImplementationOnce(() =>
+    json(404, { type: 'about:blank', title: '', status: 404, code: 'not_found' }),
+  );
+  await userEvent.selectOptions(select('MOVIMENTO 4'), 'Supermercado');
+  await said('Essa categoria já não existe: foi eliminada noutra janela. O movimento ficou como estava. Escolha outra categoria.');
+  expect(select('MOVIMENTO 4').selectedOptions[0]!.textContent).toBe('Ainda por ver');
+  expect([...select('MOVIMENTO 4').options].map(({ value }) => value)).not.toContain('Supermercado');
+  expect(screen.queryByText(copy.category.gone)).toBeNull();
 });
 
 test('after "Anular regra" the movement corrected goes back to what has no category', async () => {

@@ -59,8 +59,8 @@ test('S-005/AC-1: two accounts of each type, one of them by keyboard, each with 
   await button(page, columnsCopy.submit).click();
   await expectResult(page, '5 movimentos importados.');
   await goTo(page, copy.title);
-  await expect(accountRows(page).first().getByRole('cell')).toHaveText([copy.types.credit_card, '5', 'Sim']);
-  await expect(accountRows(page).nth(1).getByRole('cell')).toHaveText([copy.types.credit_card, '0', 'Não']);
+  await expect(accountRows(page).first().getByRole('cell')).toHaveText([copy.types.credit_card, '5', 'Sim', copy.delete]);
+  await expect(accountRows(page).nth(1).getByRole('cell')).toHaveText([copy.types.credit_card, '0', 'Não', copy.delete]);
   await inEveryLook(page, () => expect(accountRows(page)).toHaveCount(4));
 });
 

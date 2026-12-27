@@ -65,6 +65,8 @@ export async function expectResult(page: Page, text: string) {
 
 /** Presses Tab until the element has the focus, which must be in sight. */
 export async function tabTo(page: Page, target: Locator) {
+  // On a slow machine the screen can still be reading: Tab would go past where it will be.
+  await expect(target).toBeEnabled();
   for (let presses = 0; presses < 12; presses += 1) {
     await pressTab(page);
     if (await target.evaluate((element) => element === document.activeElement)) {

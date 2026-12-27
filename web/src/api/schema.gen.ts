@@ -22,6 +22,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/accounts/{accountId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Removes an account for good, with its remembered mapping, its imports and their transactions. Categories and rules stay */
+        delete: operations["deleteAccount"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/categories": {
         parameters: {
             query?: never;
@@ -32,7 +49,43 @@ export interface paths {
         /** The person's categories, by name */
         get: operations["listCategories"];
         put?: never;
+        /** Creates a category, without transactions or rules */
+        post: operations["createCategory"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/categories/{categoryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
         post?: never;
+        /** Deletes a category and moves its transactions, and its rules unless asked otherwise, to another one. Nothing is evaluated again */
+        delete: operations["deleteCategory"];
+        options?: never;
+        head?: never;
+        /** Changes the name, the kind or the mark of a category, whose transactions and rules stay with it */
+        patch: operations["changeCategory"];
+        trace?: never;
+    };
+    "/data/deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Removes everything of the person for good, and loads the starting categories and rules of this version again */
+        post: operations["deleteAllData"];
         delete?: never;
         options?: never;
         head?: never;
@@ -229,6 +282,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/settings/storage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Where the data is */
+        get: operations["getStorageLocation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/transactions": {
         parameters: {
             query?: never;
@@ -286,6 +356,26 @@ export interface components {
             transaction_count: number;
             type: components["schemas"]["AccountType"];
         };
+        /**
+         * @description An account whose movements end before those of the others, so that the
+         *     months from `in_doubt_from` on can look complete and not be.
+         */
+        AccountBehind: {
+            account_id: string;
+            account_name: string;
+            account_type: components["schemas"]["AccountType"];
+            /**
+             * @description The first month that may be incomplete: that of the last movement or
+             *     the one after. So may every later one, to the last month with data of
+             *     all the accounts.
+             */
+            in_doubt_from: components["schemas"]["Month"];
+            /**
+             * Format: date
+             * @description Of the account, whatever the period asked.
+             */
+            last_movement_date: string;
+        };
         AccountInput: {
             /**
              * @description Without the spaces around it; unique for the person, whatever the case
@@ -307,7 +397,10 @@ export interface components {
             /** @description Only with kind `spending`: bills, installments, loans. */
             fixed_commitment: boolean;
             id: string;
-            /** @description The uncategorized category: it can be renamed, never deleted. */
+            /**
+             * @description The uncategorized category: it can be renamed; its kind never changes
+             *     and it is never deleted.
+             */
             is_system: boolean;
             kind: components["schemas"]["CategoryKind"];
             name: string;
@@ -315,6 +408,52 @@ export interface components {
             rule_count: number;
             /** Format: int32 */
             transaction_count: number;
+        };
+        /**
+         * @description What to change in a category; what is absent stays as it is. Its
+         *     transactions and its rules stay with it.
+         */
+        CategoryChange: {
+            /** @description `true` only when the kind, after the change, is `spending`. */
+            fixed_commitment?: boolean;
+            /**
+             * @description Not of the uncategorized category: `409 category_protected`. One other
+             *     than `spending` takes `fixed_commitment` away.
+             */
+            kind?: components["schemas"]["ChosenCategoryKind"];
+            /** @description As in `CategoryInput`. */
+            name?: string;
+        };
+        /** @description What the deletion of a category did. */
+        CategoryDeletion: {
+            /**
+             * @description The rules that gave the category and were deleted, as they were, the
+             *     oldest first.
+             */
+            deleted_rules: components["schemas"]["Rule"][];
+            /**
+             * Format: int32
+             * @description The rules that gave the category and give the receiving one now.
+             */
+            moved_rules: number;
+            /**
+             * Format: int32
+             * @description All those of the category, now in the receiving one.
+             */
+            moved_transactions: number;
+        };
+        CategoryInput: {
+            /**
+             * @description `true` only with kind `spending`.
+             * @default false
+             */
+            fixed_commitment: boolean;
+            kind: components["schemas"]["ChosenCategoryKind"];
+            /**
+             * @description Without the spaces around it; unique for the person, whatever the case
+             *     and the accents.
+             */
+            name: string;
         };
         /** @enum {string} */
         CategoryKind: "income" | "spending" | "internal_transfer" | "uncategorized";
@@ -343,6 +482,11 @@ export interface components {
             transaction_count: number;
         };
         /**
+         * @description A kind the person can give: every one but the uncategorized.
+         * @enum {string}
+         */
+        ChosenCategoryKind: "income" | "spending" | "internal_transfer";
+        /**
          * @description How the columns of the file are read. A column is named as in `columns` of
          *     the preview.
          */
@@ -364,6 +508,8 @@ export interface components {
              */
             positive_is_spending?: boolean;
         };
+        /** @enum {boolean} */
+        Confirmation: true;
         /** @description The transaction as it is now, and the rule to offer. */
         Correction: {
             /** @description Absent when the category chosen is the uncategorized one. */
@@ -385,9 +531,14 @@ export interface components {
          * @enum {string}
          */
         CountedAs: "income" | "spending" | "counted" | "internal_transfer";
+        DataDeletion: {
+            confirmed: components["schemas"]["Confirmation"];
+        };
         /** @enum {string} */
         Direction: "in" | "out";
         Evolution: {
+            /** @description As in `Summary`, for the range. */
+            accounts_behind: components["schemas"]["AccountBehind"][];
             /** @description As it was asked. */
             category_id?: string;
             /**
@@ -402,6 +553,14 @@ export interface components {
              *     included; absent when there is none.
              */
             last_movement_date?: string;
+            /**
+             * @description The months of the range that may lack the purchases of a card because
+             *     its movements begin later: those before it and, when it begins on day 8
+             *     or later, the one where it begins. With several cards with movements,
+             *     only those with a payment of a card near them that has no other side.
+             *     The oldest first; empty when an account is asked.
+             */
+            months_before_card: components["schemas"]["Month"][];
             /** @description As in `Summary`, for the range. */
             older_card_payments?: components["schemas"]["OlderCardPayments"];
             /**
@@ -635,6 +794,17 @@ export interface components {
             row_number: number;
         };
         /**
+         * @description The transactions set by hand, in the category the rule had, with the text
+         *     and the direction it had. They stay in that category, and no rule changes
+         *     them.
+         */
+        LeftByHand: {
+            /** @description Their different descriptions, in the order of `RulePreview`. */
+            examples: components["schemas"]["RuleExample"][];
+            /** Format: int32 */
+            transaction_count: number;
+        };
+        /**
          * @description A mapped column that cannot be recognised in another file: it has no name in
          *     the header, or shares it with another column, or its name has digits or is
          *     too long, like data and not like a name.
@@ -702,7 +872,7 @@ export interface components {
          * @description The stable codes the interface translates. Later specs add theirs.
          * @enum {string}
          */
-        ProblemCode: "session_required" | "request_refused" | "not_found" | "validation_failed" | "name_taken" | "file_too_large" | "file_not_readable" | "file_type_not_accepted" | "layout_changed" | "mapping_required" | "mapping_invalid" | "no_readable_rows" | "money_in_unconfirmed" | "sign_required" | "found_in_other_account" | "rule_text_too_short" | "unexpected_error";
+        ProblemCode: "session_required" | "request_refused" | "not_found" | "validation_failed" | "name_taken" | "category_protected" | "file_too_large" | "file_not_readable" | "file_type_not_accepted" | "layout_changed" | "mapping_required" | "mapping_invalid" | "no_readable_rows" | "money_in_unconfirmed" | "sign_required" | "found_in_other_account" | "rule_text_too_short" | "unexpected_error";
         /**
          * @description Why a row is not imported.
          * @enum {string}
@@ -757,13 +927,18 @@ export interface components {
              * @description Transactions whose category changed.
              */
             changed_count: number;
+            /**
+             * @description The transactions set by hand in the category the rule had. Absent when
+             *     there are none.
+             */
+            left_by_hand?: components["schemas"]["LeftByHand"];
         };
         /**
          * @description The transactions a rule looks at: money in, money out or both.
          * @enum {string}
          */
         RuleDirection: "in" | "out" | "both";
-        /** @description A description a rule would take. */
+        /** @description A description, of those a rule would take or of those set by hand. */
         RuleExample: {
             /**
              * Format: int32
@@ -795,6 +970,12 @@ export interface components {
             changed_count: number;
             /** @description The oldest rule first; empty when nothing is held back. */
             held_back: components["schemas"]["HeldBack"][];
+            /**
+             * @description After a change: of the transactions set by hand in the category the
+             *     rule had, those that the rule would not put there any more. Absent
+             *     when there are none, and always when the rule is created.
+             */
+            left_by_hand?: components["schemas"]["LeftByHand"];
             rule: components["schemas"]["Rule"];
         };
         RulePage: {
@@ -824,6 +1005,12 @@ export interface components {
             held_back: components["schemas"]["HeldBack"][];
             /** Format: int32 */
             match_count: number;
+            /**
+             * Format: int32
+             * @description Always there with a `rule_id` and absent without it: the transactions
+             *     the rule decides now and, as it would be, would not decide any more.
+             */
+            released_count?: number;
         };
         RulePreviewInput: {
             /**
@@ -853,6 +1040,11 @@ export interface components {
              */
             text: string;
         };
+        /**
+         * @description What becomes of the rules of a category that is deleted.
+         * @enum {string}
+         */
+        RulesOfDeleted: "move" | "delete";
         StatementUpload: {
             account_id: string;
             /**
@@ -878,11 +1070,25 @@ export interface components {
              */
             other_account_confirmed?: boolean;
         };
+        StorageLocation: {
+            /**
+             * @description Whether other accounts of the computer can read or write in it now.
+             *     Always false on a system where the product does not check it.
+             */
+            folder_readable_by_others: boolean;
+            /** @description The full path of the folder where all the data is. */
+            location: string;
+        };
         /**
          * @description Internal transfers are in no total. What is uncategorized is in the totals,
          *     and is told apart too.
          */
         Summary: {
+            /**
+             * @description Those with a month in doubt up to the end of the period asked. Empty
+             *     when there are none and when an account is asked.
+             */
+            accounts_behind: components["schemas"]["AccountBehind"][];
             /**
              * Format: int64
              * @description Income minus spending.
@@ -1041,6 +1247,30 @@ export interface operations {
             422: components["responses"]["ProblemResponse"];
         };
     };
+    deleteAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                accountId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description How many transactions were removed */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RemovedCount"];
+                };
+            };
+            401: components["responses"]["ProblemResponse"];
+            404: components["responses"]["ProblemResponse"];
+        };
+    };
     listCategories: {
         parameters: {
             query?: never;
@@ -1060,6 +1290,121 @@ export interface operations {
                 };
             };
             401: components["responses"]["ProblemResponse"];
+        };
+    };
+    createCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryInput"];
+            };
+        };
+        responses: {
+            /** @description The category created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"];
+                };
+            };
+            401: components["responses"]["ProblemResponse"];
+            409: components["responses"]["ProblemResponse"];
+            422: components["responses"]["ProblemResponse"];
+        };
+    };
+    deleteCategory: {
+        parameters: {
+            query: {
+                /** @description Another category of the person, which receives the transactions. */
+                move_to: string;
+                /**
+                 * @description `move` when absent. With the uncategorized category as `move_to` the
+                 *     rules are deleted whatever is asked: no rule gives it.
+                 */
+                rules?: components["schemas"]["RulesOfDeleted"];
+            };
+            header?: never;
+            path: {
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description What the deletion did */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryDeletion"];
+                };
+            };
+            401: components["responses"]["ProblemResponse"];
+            404: components["responses"]["ProblemResponse"];
+            409: components["responses"]["ProblemResponse"];
+            422: components["responses"]["ProblemResponse"];
+        };
+    };
+    changeCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CategoryChange"];
+            };
+        };
+        responses: {
+            /** @description The category as it is now */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Category"];
+                };
+            };
+            401: components["responses"]["ProblemResponse"];
+            404: components["responses"]["ProblemResponse"];
+            409: components["responses"]["ProblemResponse"];
+            422: components["responses"]["ProblemResponse"];
+        };
+    };
+    deleteAllData: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DataDeletion"];
+            };
+        };
+        responses: {
+            /** @description The product is as on the first start */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["ProblemResponse"];
+            422: components["responses"]["ProblemResponse"];
         };
     };
     getHealth: {
@@ -1428,6 +1773,27 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            401: components["responses"]["ProblemResponse"];
+        };
+    };
+    getStorageLocation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The folder */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StorageLocation"];
+                };
             };
             401: components["responses"]["ProblemResponse"];
         };

@@ -39,7 +39,10 @@ async fn sp001_tc10_every_documented_path_is_served() {
         paths,
         [
             "/api/accounts",
+            "/api/accounts/{accountId}",
             "/api/categories",
+            "/api/categories/{categoryId}",
+            "/api/data/deletion",
             "/api/health",
             "/api/imports",
             "/api/imports/preview",
@@ -51,16 +54,24 @@ async fn sp001_tc10_every_documented_path_is_served() {
             "/api/rules/preview",
             "/api/rules/{ruleId}",
             "/api/session",
+            "/api/settings/storage",
             "/api/transactions",
             "/api/transactions/{transactionId}/category"
         ]
     );
     for path in paths {
-        if path.ends_with("{importId}") {
-            // An unknown import is like an unknown path: see `sp016_imports`.
+        if path.ends_with("{importId}") || path.ends_with("{accountId}") {
+            // An unknown one is like an unknown path: see `sp016_imports` and
+            // `sp014_deletion`.
             continue;
         }
-        if path.ends_with("{ruleId}") {
+        if path == "/api/data/deletion" {
+            let refused = app.post(&path, &serde_json::json!({})).await;
+            let status = StatusCode::UNPROCESSABLE_ENTITY;
+            assert_problem(&refused, status, "validation_failed");
+            continue;
+        }
+        if path.ends_with("{ruleId}") || path.ends_with("{categoryId}") {
             let refused = app.patch(&path, &serde_json::json!([])).await;
             let status = StatusCode::UNPROCESSABLE_ENTITY;
             assert_problem(&refused, status, "validation_failed");
@@ -117,7 +128,7 @@ async fn sp001_tc10_no_documentation_is_served() {
 #[test]
 fn sp004_no_parameter_of_an_address_is_free_text() {
     let parameters = contract::address_parameters();
-    assert_eq!(parameters.len(), 28);
+    assert_eq!(parameters.len(), 33);
     for (operation, name, schema) in parameters {
         let is_bounded = match schema["type"].as_str() {
             Some("string") => ["enum", "pattern", "format"]

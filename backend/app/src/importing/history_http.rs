@@ -50,7 +50,7 @@ pub struct ImportPage {
 #[derive(Debug, Serialize)]
 #[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
 pub struct RemovedCount {
-    removed_transactions: u32,
+    pub removed_transactions: u32,
 }
 
 #[cfg_attr(feature = "test-support", utoipa::path(

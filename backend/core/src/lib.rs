@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 pub mod categorization;
+pub mod datacontrol;
 pub mod events;
 pub mod importing;
 pub mod ports;

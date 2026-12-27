@@ -136,6 +136,7 @@ async fn s001_ac6_the_figures_equal_the_file_to_the_cent() {
             "fixed_commitments_share_of_income_basis_points": 280,
             "internal_transfers":
                 { "transaction_count": 1, "in_cents": 0, "out_cents": 30_001 },
+            "accounts_behind": [],
             "uncategorized": { "transaction_count": 2, "in_cents": 77, "out_cents": 999 },
             "top_spending_groups": [
                 group("COMPRA CONTINENTE", 4_510),

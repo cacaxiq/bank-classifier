@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 1
 estimate: M
 change: C-018
-version: 1
+version: 3
 external:
 date: 2026-12-27
 ---
@@ -120,3 +120,7 @@ Example: checking account until 31 August. Card until 30 May: June, July and Aug
 <!-- append-only: version, date, what changed, why, change record -->
 
 - **Version 1 — 2026-12-27.** New. Why: suggestions 6 and 7 of the review and findings 9, 10 and 11 of QA in cycle 08 (board 65, 66, 67). It is the first of cycle 09 because the owner meets it at the next import, by bringing one file and not the other. Change record: to be opened by the orchestrator.
+
+- **Version 2 — 2026-12-27.** TC-9: the example "2 of 28" cannot appear, because one or two rows are told only when they are over half of the file (SP-019 Behavior 1); the example is "2 of 3". Found while building T-083.
+
+- **Version 3 — 2026-12-27.** After QA of cycle 09; where this differs from the behavior above, this wins: an account is not behind when its latest import was made on the same day as, or after, the latest import of the accounts ahead of it and the gap between their last movements is at most 35 days; with more than one card, a month before a card begins is incomplete only when a card bill without its other side in any card was paid in it or up to 50 days after its end (`Evolution.months_before_card`); bills whose other side can still come, and empty cards, do not count. A card counts as replaced, and is not behind, when another card's movements begin from 35 days before to 35 days after its last movement and go on beyond it, unless a bill that no card matches, and whose other side can no longer come (15 days, SP-019), was paid after it. Why: a warning that can be false makes a person stop trusting the drawing. Decided by the team under the owner's autonomy grant.

@@ -29,6 +29,18 @@ fn mode(path: &Path) -> u32 {
     fs::metadata(path).unwrap().permissions().mode() & 0o777
 }
 
+/// Whether the store is as it was, apart from what each start writes in it:
+/// the run, and the change counter, which SQLite keeps twice (SP-014).
+pub fn is_same_data(store: &Path, before: &[u8]) -> bool {
+    let without = |mut store: Vec<u8>| {
+        for place in [24, 68, 92] {
+            store[place..place + 4].fill(0);
+        }
+        store
+    };
+    without(fs::read(store).unwrap()) == without(before.to_vec())
+}
+
 /// A folder with the store of a product that was used and stopped.
 pub fn used_folder(account: &str) -> tempfile::TempDir {
     let folder = data_folder();

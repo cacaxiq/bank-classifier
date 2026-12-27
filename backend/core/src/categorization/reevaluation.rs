@@ -46,6 +46,42 @@ impl Example {
     }
 }
 
+/// The transactions set by hand that stay where a rule had put them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LeftByHand {
+    pub transaction_count: u32,
+    /// Some of their different descriptions.
+    pub examples: Vec<Example>,
+}
+
+impl LeftByHand {
+    /// `matched` are the transactions that the rule matched as it was; `now`
+    /// is the rule after its change, or nothing when it was deleted. Those
+    /// that it would still put in the same category are not told.
+    pub fn of(matched: &[AssignedTransaction], before: &Rule, now: Option<&Rule>) -> Option<Self> {
+        let still_there = now.filter(|now| now.category_id == before.category_id);
+        let still_there = RuleMatcher::new(still_there.into_iter().cloned().collect());
+        let mut transaction_count = 0;
+        let mut descriptions = HashMap::new();
+        for transaction in matched {
+            let text = &transaction.text;
+            let is_left = transaction.source == AssignmentSource::Manual
+                && transaction.category_id == before.category_id
+                && still_there
+                    .deciding(&text.normalized_description, text.direction)
+                    .is_none();
+            if is_left {
+                transaction_count += 1;
+                *descriptions.entry(text.description.as_str()).or_insert(0) += 1;
+            }
+        }
+        (transaction_count > 0).then(|| LeftByHand {
+            transaction_count,
+            examples: Example::of(descriptions),
+        })
+    }
+}
+
 impl<'a> Breakdown<'a> {
     /// `matched` are the transactions the rule matches, `older` the rules
     /// older than it. What was set by hand is not counted.
@@ -255,6 +291,48 @@ mod tests {
             count,
         };
         assert_eq!(breakdown.examples, [example("LOJA", 1)]);
+    }
+
+    // SP-008/TC-2
+    #[test]
+    fn what_is_left_by_hand_is_what_the_rule_would_not_put_there_any_more() {
+        let before = rule(4, "loja");
+        let there = before.category_id.as_str();
+        let matched = [
+            transaction("LOJA MAR", there, AssignmentSource::Manual),
+            transaction("LOJA MAR", there, AssignmentSource::Manual),
+            transaction("LOJA AZUL", there, AssignmentSource::Manual),
+            transaction("LOJA LONGE", "chosen", AssignmentSource::Manual),
+            transaction("LOJA", there, by_rule(4)),
+            // Moved there when another category was deleted.
+            transaction("LOJA VELHA", there, AssignmentSource::Default),
+        ];
+        let changed = |text: &str, direction, category: &str| Rule {
+            category_id: category.into(),
+            direction,
+            ..rule(4, text)
+        };
+        let (both, only_in) = (RuleDirection::Both, RuleDirection::In);
+        let (azul, mar) = (("LOJA AZUL", 1), ("LOJA MAR", 2));
+        for (now, expected) in [
+            (None, vec![mar, azul]),
+            (Some(changed("loja", both, "other")), vec![mar, azul]),
+            (Some(changed("loja mar", both, there)), vec![azul]),
+            (Some(changed("loja", only_in, there)), vec![mar, azul]),
+            (Some(changed("loj", both, there)), vec![]),
+            (Some(before.clone()), vec![]),
+        ] {
+            let left = LeftByHand::of(&matched, &before, now.as_ref());
+            let count = left.as_ref().map_or(0, |left| left.transaction_count);
+            assert_eq!(count, expected.iter().map(|(_, count)| count).sum::<u32>());
+            assert_eq!(left.is_none(), expected.is_empty());
+            let examples = left.map_or(vec![], |left| left.examples);
+            let examples: Vec<_> = examples
+                .iter()
+                .map(|example| (example.description.as_str(), example.count))
+                .collect();
+            assert_eq!(examples, expected);
+        }
     }
 
     #[test]

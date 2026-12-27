@@ -2,12 +2,12 @@ use std::collections::HashMap;
 
 use bank_classifier_core::categorization::{
     AssignedTransaction, AssignmentRepository, AssignmentSource, Category, CategoryAssignment,
-    CategoryKind, CategoryRepository, CategorySummary, Rule, RuleDirection, RuleOrigin, RulePage,
-    RuleRepository, RuleSummary, TransactionText,
+    CategoryKind, CategoryRepository, CategorySummary, KeptSources, Rule, RuleDirection,
+    RuleOrigin, RulePage, RuleRepository, RuleSummary, TransactionText,
 };
 use bank_classifier_core::ports::StoreFailure;
 use bank_classifier_core::shared::{normalize, OwnerId, Page};
-use rusqlite::{params, Row};
+use rusqlite::{params, OptionalExtension, Row};
 
 use crate::platform::application::instant_text;
 use crate::platform::store::{failure, stored_instant, UnitOfWork};
@@ -84,6 +84,57 @@ impl CategoryRepository for UnitOfWork<'_> {
             .map_err(failure)
     }
 
+    fn update(&self, category: &Category) -> Result<(), StoreFailure> {
+        self.connection()
+            .execute(
+                "UPDATE categories
+                 SET name = ?1, normalized_name = ?2, kind = ?3, fixed_commitment = ?4
+                 WHERE id = ?5 AND owner_id = ?6",
+                params![
+                    category.name,
+                    normalize(&category.name),
+                    kind_text(category.kind),
+                    category.fixed_commitment,
+                    category.id,
+                    category.owner.as_str(),
+                ],
+            )
+            .map(|_| ())
+            .map_err(failure)
+    }
+
+    fn delete(&self, owner: &OwnerId, id: &str) -> Result<(), StoreFailure> {
+        self.connection()
+            .execute(
+                "DELETE FROM categories WHERE id = ?1 AND owner_id = ?2",
+                [id, owner.as_str()],
+            )
+            .map(|_| ())
+            .map_err(failure)
+    }
+
+    fn find(&self, owner: &OwnerId, id: &str) -> Result<Option<CategorySummary>, StoreFailure> {
+        self.connection()
+            .query_row(
+                &format!("{SELECT_CATEGORIES} AND id = ?2"),
+                [owner.as_str(), id],
+                category_summary,
+            )
+            .optional()
+            .map_err(failure)
+    }
+
+    fn id_of_name(&self, owner: &OwnerId, name: &str) -> Result<Option<String>, StoreFailure> {
+        self.connection()
+            .query_row(
+                "SELECT id FROM categories WHERE owner_id = ?1 AND normalized_name = ?2",
+                [owner.as_str(), &normalize(name)],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(failure)
+    }
+
     fn uncategorized_id(&self, owner: &OwnerId) -> Result<String, StoreFailure> {
         self.connection()
             .query_row(
@@ -96,28 +147,10 @@ impl CategoryRepository for UnitOfWork<'_> {
 
     fn list(&self, owner: &OwnerId) -> Result<Vec<CategorySummary>, StoreFailure> {
         self.connection()
-            .prepare(
-                "SELECT id, name, kind, fixed_commitment,
-                     (SELECT count(*) FROM category_assignments
-                      WHERE category_id = categories.id),
-                     (SELECT count(*) FROM rules
-                      WHERE owner_id = ?1 AND category_id = categories.id)
-                 FROM categories
-                 WHERE owner_id = ?1
-                 ORDER BY normalized_name",
-            )
+            .prepare(&format!("{SELECT_CATEGORIES} ORDER BY normalized_name"))
             .and_then(|mut statement| {
                 statement
-                    .query_map([owner.as_str()], |row| {
-                        Ok(CategorySummary {
-                            id: row.get(0)?,
-                            name: row.get(1)?,
-                            kind: kind_of(row.get_ref(2)?.as_str()?),
-                            fixed_commitment: row.get(3)?,
-                            transaction_count: row.get(4)?,
-                            rule_count: row.get(5)?,
-                        })
-                    })?
+                    .query_map([owner.as_str()], category_summary)?
                     .collect()
             })
             .map_err(failure)
@@ -133,6 +166,24 @@ impl CategoryRepository for UnitOfWork<'_> {
             })
             .map_err(failure)
     }
+}
+
+/// What `category_summary` reads, of one owner.
+const SELECT_CATEGORIES: &str = "SELECT id, name, kind, fixed_commitment,
+         (SELECT count(*) FROM category_assignments WHERE category_id = categories.id),
+         (SELECT count(*) FROM rules WHERE owner_id = ?1 AND category_id = categories.id)
+     FROM categories
+     WHERE owner_id = ?1";
+
+fn category_summary(row: &Row<'_>) -> rusqlite::Result<CategorySummary> {
+    Ok(CategorySummary {
+        id: row.get(0)?,
+        name: row.get(1)?,
+        kind: kind_of(row.get_ref(2)?.as_str()?),
+        fixed_commitment: row.get(3)?,
+        transaction_count: row.get(4)?,
+        rule_count: row.get(5)?,
+    })
 }
 
 impl RuleRepository for UnitOfWork<'_> {
@@ -203,6 +254,21 @@ impl RuleRepository for UnitOfWork<'_> {
                     .collect()
             })
             .map_err(failure)
+    }
+
+    fn move_all(
+        &self,
+        owner: &OwnerId,
+        from_category: &str,
+        to_category: &str,
+    ) -> Result<u32, StoreFailure> {
+        self.connection()
+            .execute(
+                "UPDATE rules SET category_id = ?3 WHERE category_id = ?2 AND owner_id = ?1",
+                [owner.as_str(), from_category, to_category],
+            )
+            .map_err(failure)
+            .and_then(|count| u32::try_from(count).map_err(|_| StoreFailure::Failed))
     }
 
     fn page(
@@ -338,6 +404,32 @@ impl AssignmentRepository for UnitOfWork<'_> {
             .prepare("SELECT transaction_id FROM category_assignments WHERE rule_id = ?1")
             .and_then(|mut statement| statement.query_map([rule_id], |row| row.get(0))?.collect())
             .map_err(failure)
+    }
+
+    fn move_all(
+        &self,
+        from_category: &str,
+        to_category: &str,
+        kept: KeptSources,
+    ) -> Result<u32, StoreFailure> {
+        self.connection()
+            .execute(
+                "UPDATE category_assignments
+                 SET category_id = ?2,
+                     source = CASE WHEN ?3 OR (?4 AND source = ?5) THEN source ELSE ?6 END,
+                     rule_id = CASE WHEN ?3 THEN rule_id END
+                 WHERE category_id = ?1",
+                params![
+                    from_category,
+                    to_category,
+                    kept == KeptSources::All,
+                    kept == KeptSources::ByHand,
+                    MANUAL,
+                    DEFAULT
+                ],
+            )
+            .map_err(failure)
+            .and_then(|count| u32::try_from(count).map_err(|_| StoreFailure::Failed))
     }
 }
 

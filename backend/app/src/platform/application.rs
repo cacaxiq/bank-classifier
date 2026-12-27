@@ -99,6 +99,12 @@ impl Application {
         .await
     }
 
+    /// Rewrites the store after a use case that asked for it.
+    pub async fn rewrite_store(&self) -> Result<(), StoreFailure> {
+        let store = self.store.clone();
+        blocking(move || store.rewrite()).await
+    }
+
     /// Whether the store answers.
     pub async fn check_store(&self) -> Result<(), StoreFailure> {
         let store = self.store.clone();

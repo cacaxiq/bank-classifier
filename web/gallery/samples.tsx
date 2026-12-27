@@ -6,7 +6,9 @@ import { navigation } from '../src/components/navigation';
 import { Shell } from '../src/components/Shell';
 import { Table } from '../src/components/Table';
 import { AccountsScreen } from '../src/screens/AccountsScreen';
+import { firstRunAfter } from '../src/screens/deleted';
 import { FirstRunScreen } from '../src/screens/FirstRunScreen';
+import { SettingsScreen } from '../src/screens/SettingsScreen';
 import { answerWith, type FakeData } from './fake-api';
 
 /** The navigation as it will be once every screen exists. */
@@ -48,6 +50,18 @@ export function AccountsSample({ accounts, mode }: { accounts: readonly Account[
     </Shell>
   );
 }
+
+/** "Definições", over the folder given. */
+export function SettingsSample({ storage, mode }: Pick<FakeData, 'storage' | 'mode'>) {
+  answerWith({ storage, mode });
+  return (
+    <Shell navigation={wholeNavigation}>
+      <SettingsScreen />
+    </Shell>
+  );
+}
+/** What the visit to the start brings after everything was deleted. */
+export const AFTER_DELETION = { pathname: '/', state: firstRunAfter('everything') };
 
 type Kind = Parameters<typeof Category>[0]['kind'];
 type Sample = readonly [

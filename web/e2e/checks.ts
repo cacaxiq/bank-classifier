@@ -5,6 +5,8 @@ import { expect } from './test';
 export async function expectAccessible(page: Page) {
   // Halfway through its entrance a dialog is still faint, and slow machines are seen there.
   await page.emulateMedia({ reducedMotion: 'reduce' });
+  // While something is read again the old rows are faded, for a moment.
+  await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0);
   const { violations } = await new AxeBuilder({ page })
     // The same rules on the whole page, which has no frames: run at once in it, and
     // without listing every element that passed. That took most of the time.

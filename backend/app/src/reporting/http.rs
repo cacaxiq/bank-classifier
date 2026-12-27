@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::categorization::http::CategoryKind;
 use crate::categorization::starting_data;
+use crate::importing::http::AccountType;
 use crate::importing::imports_http::Direction;
 use crate::platform::application::{date_text, Application};
 use crate::platform::http::{default_limit, page, read_query, ApiError, Id};
@@ -266,6 +267,23 @@ pub struct OlderCardPayments {
     total_cents: i64,
 }
 
+/// An account whose movements end before those of the others, so that the
+/// months from `in_doubt_from` on can look complete and not be.
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+pub struct AccountBehind {
+    account_id: String,
+    account_name: String,
+    account_type: AccountType,
+    /// Of the account, whatever the period asked.
+    #[cfg_attr(feature = "test-support", schema(format = Date))]
+    last_movement_date: String,
+    /// The first month that may be incomplete: that of the last movement or
+    /// the one after. So may every later one, to the last month with data of
+    /// all the accounts.
+    in_doubt_from: Month,
+}
+
 /// The transactions of one place: those whose descriptions differ only in case,
 /// accents, spaces and numbers.
 #[derive(Debug, Serialize)]
@@ -324,6 +342,9 @@ pub struct Summary {
     #[cfg_attr(feature = "test-support", schema(nullable = false))]
     #[serde(skip_serializing_if = "Option::is_none")]
     older_card_payments: Option<OlderCardPayments>,
+    /// Those with a month in doubt up to the end of the period asked. Empty
+    /// when there are none and when an account is asked.
+    accounts_behind: Vec<AccountBehind>,
     uncategorized: MovementTotals,
     /// The groups with the highest total of money out, internal transfers
     /// apart, the largest first, then by name. The list behind one has its
@@ -360,6 +381,15 @@ pub struct Evolution {
     #[cfg_attr(feature = "test-support", schema(nullable = false))]
     #[serde(skip_serializing_if = "Option::is_none")]
     older_card_payments: Option<OlderCardPayments>,
+    /// As in `Summary`, for the range.
+    accounts_behind: Vec<AccountBehind>,
+    /// The months of the range that may lack the purchases of a card because
+    /// its movements begin later: those before it and, when it begins on day 8
+    /// or later, the one where it begins. With several cards with movements,
+    /// only those with a payment of a card near them that has no other side.
+    /// The oldest first; empty when an account is asked.
+    #[cfg_attr(feature = "test-support", schema(max_items = 60))]
+    months_before_card: Vec<Month>,
     /// Every month of the range, the oldest first, those without transactions
     /// at zero. Empty when there is no data and no range was asked.
     #[cfg_attr(feature = "test-support", schema(max_items = 60))]
@@ -658,6 +688,19 @@ impl From<reporting::OlderCardPayments> for OlderCardPayments {
     }
 }
 
+fn behind(accounts: Vec<reporting::AccountBehind>) -> Vec<AccountBehind> {
+    accounts
+        .into_iter()
+        .map(|account| AccountBehind {
+            account_id: account.account_id,
+            account_name: account.account_name,
+            account_type: account.account_type.into(),
+            last_movement_date: date_text(account.last_movement_date),
+            in_doubt_from: Month(account.in_doubt_from),
+        })
+        .collect()
+}
+
 impl Summary {
     fn of(summary: reporting::Summary, from: Option<Month>, to: Option<Month>) -> Self {
         let lines = |side: Vec<reporting::CategoryTotal>| {
@@ -679,6 +722,7 @@ impl Summary {
                 .fixed_commitments_share_of_income_basis_points,
             internal_transfers: summary.internal_transfers.into(),
             older_card_payments: summary.older_card_payments.map(OlderCardPayments::from),
+            accounts_behind: behind(summary.accounts_behind),
             uncategorized: summary.uncategorized.into(),
             top_spending_groups: summary
                 .top_spending_groups
@@ -707,6 +751,12 @@ impl Evolution {
             first_movement_date: evolution.first_movement_date.map(date_text),
             last_movement_date: evolution.last_movement_date.map(date_text),
             older_card_payments: evolution.older_card_payments.map(OlderCardPayments::from),
+            accounts_behind: behind(evolution.accounts_behind),
+            months_before_card: evolution
+                .months_before_card
+                .into_iter()
+                .map(Month)
+                .collect(),
             points: evolution
                 .points
                 .into_iter()

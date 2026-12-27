@@ -1,18 +1,27 @@
 //! `/accounts`: the account entries of the person.
 
+use std::time::Instant;
+
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::rejection::PathRejection;
+use axum::extract::{Path, State};
 use axum::http::StatusCode;
-use axum::routing::get;
+use axum::routing::{delete, get};
 use axum::{Json, Router};
-use bank_classifier_core::importing::{self, CreateAccount, CreateAccountError, ListAccounts};
+use bank_classifier_core::importing::{
+    self, CreateAccount, CreateAccountError, DeleteAccount, ListAccounts,
+};
 use serde::{Deserialize, Serialize};
 
+use super::history_http::RemovedCount;
 use crate::platform::application::{date_text, Application};
 use crate::platform::http::{read_json, ApiError};
+use crate::platform::logging::{identifier, record, Event, Field};
 
 pub fn routes() -> Router<Application> {
-    Router::new().route("/api/accounts", get(list_accounts).post(create_account))
+    Router::new()
+        .route("/api/accounts", get(list_accounts).post(create_account))
+        .route("/api/accounts/{account_id}", delete(delete_account))
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]
@@ -111,6 +120,47 @@ pub async fn create_account(
         })
         .await?;
     Ok((StatusCode::CREATED, Json(account.into())))
+}
+
+#[cfg_attr(feature = "test-support", utoipa::path(
+    delete,
+    path = "/accounts/{accountId}",
+    operation_id = "deleteAccount",
+    tag = "importing",
+    summary = "Removes an account for good, with its remembered mapping, its imports and their transactions. Categories and rules stay",
+    params(("accountId" = String, Path, format = "uuid")),
+    responses(
+        (status = 200, description = "How many transactions were removed", body = RemovedCount),
+        (status = 401, response = crate::platform::contract::ProblemResponse),
+        (status = 404, response = crate::platform::contract::ProblemResponse)
+    )
+))]
+pub async fn delete_account(
+    State(application): State<Application>,
+    account_id: Result<Path<String>, PathRejection>,
+) -> Result<Json<RemovedCount>, ApiError> {
+    let started = Instant::now();
+    let Path(account_id) = account_id.map_err(|_| ApiError::not_found())?;
+    // Written in the log only after an account with it was found.
+    let logged_id = identifier(&account_id, Field::Account);
+    let removed_transactions = application
+        .run(move |application, unit| {
+            DeleteAccount {
+                accounts: unit,
+                current_owner: &application.current_owner,
+            }
+            .run(&account_id)
+        })
+        .await?
+        .ok_or_else(ApiError::not_found)?;
+    record(
+        Event::AccountDeleted,
+        started,
+        [logged_id, Some(Field::Removed(removed_transactions))],
+    );
+    Ok(Json(RemovedCount {
+        removed_transactions,
+    }))
 }
 
 impl From<CreateAccountError> for ApiError {

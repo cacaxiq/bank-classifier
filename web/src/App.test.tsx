@@ -104,3 +104,90 @@ test('a page opened after the program stopped has the focus on the heading and s
   expect(screen.getByText(messages.notResponding.openAgain)).toBeDefined();
   expect(screen.getByText(messages.notResponding.importing)).toBeDefined();
 });
+
+test('a choice kept in the address is there at once: the next letter typed in the list does not choose it again', async () => {
+  const account = { id: 'cartao', name: 'Cartão', type: 'credit_card', has_mapping: false, transaction_count: 0 };
+  fetchMock.mockImplementation(async (address) => {
+    const path = String(address).split('?')[0];
+    if (path === '/api/session') return new Response(null, { status: 204 });
+    const answers: Record<string, unknown> = {
+      '/api/accounts': [account],
+      '/api/reports/months': { months: [] },
+    };
+    return new Response(JSON.stringify(answers[path!]));
+  });
+  window.history.replaceState(null, '', '/relatorio?account_id=outra');
+  render(<App />);
+  const select = await screen.findByRole<HTMLSelectElement>('combobox', { name: messages.transactions.account.label });
+  // As the browser does it, and looked at right after: nothing waits for the screen to be drawn.
+  const environment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  environment.IS_REACT_ACT_ENVIRONMENT = false;
+  try {
+    select.value = 'cartao';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(select.value).toBe('cartao');
+  } finally {
+    environment.IS_REACT_ACT_ENVIRONMENT = true;
+  }
+  expect(window.location.search).toBe('?account_id=cartao');
+});
+
+/** A program with one account, until everything is deleted in another window. */
+function aProgram() {
+  let accounts = [{ id: 'c', name: 'Conta', type: 'checking', has_mapping: false, transaction_count: 60 }];
+  const row = { id: 'm', account_id: 'c', account_name: 'Conta', import_id: 'i', movement_date: '2026-03-05', amount_cents: -100, direction: 'out', category_id: 'k', category_name: 'Compras', category_kind: 'spending', source: 'rule' };
+  const notFound = () => new Response(JSON.stringify({ code: 'not_found' }), { status: 404 });
+  fetchMock.mockImplementation(async (address, options) => {
+    const { pathname } = new URL(String(address), 'http://127.0.0.1');
+    if (pathname === '/api/session') return new Response(null, { status: 204 });
+    if (options?.method === 'DELETE') return notFound();
+    const some = accounts.length > 0;
+    const answers: Record<string, unknown> = {
+      '/api/accounts': accounts,
+      '/api/categories': [{ id: 'k', name: 'Compras', kind: 'spending', fixed_commitment: false, is_system: false, transaction_count: 0, rule_count: 0 }],
+      '/api/transactions': some
+        ? { items: Array.from({ length: 50 }, (_, index) => ({ ...row, id: `m${index}`, description: `LOJA ${index}` })), total_count: 60, sum_cents: 0 }
+        : { items: [], total_count: 0, sum_cents: 0 },
+      '/api/imports': { items: some ? [{ id: 'i', account_id: 'c', account_name: 'Conta', file_name: 'a.csv', imported_at: '2026-03-05T10:00:00Z', added_count: 1, skipped_count: 0, rejected_count: 0, transaction_count: 1 }] : [], total_count: some ? 1 : 0 },
+      '/api/reports/months': { months: [] },
+    };
+    return pathname in answers ? new Response(JSON.stringify(answers[pathname])) : notFound();
+  });
+  return () => (accounts = []);
+}
+
+test.each([
+  ['turns a page', '/movimentos', messages.pages.next, undefined],
+  ['deletes an import', '/historico', /^Eliminar a importação/, messages.history.deletion.submit],
+])('everything was deleted in another window: she %s, and is at the first run', async (_what, path, first, second) => {
+  HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
+    this.removeAttribute('open');
+  };
+  const emptied = aProgram();
+  // The accounts are known here before they go.
+  window.history.replaceState(null, '', '/contas');
+  render(<App />);
+  await screen.findByRole('rowheader', { name: 'Conta' });
+  await userEvent.click(screen.getByRole('link', { name: path === '/historico' ? 'Histórico' : 'Movimentos' }));
+  const button = await screen.findByRole('button', { name: first });
+  emptied();
+  await userEvent.click(button);
+  if (second) await userEvent.click(await screen.findByRole('button', { name: second }));
+  await heading(messages.firstRun.title);
+  expect(window.location.pathname).toBe('/');
+  expect(screen.queryByText(/LOJA|a\.csv/)).toBeNull();
+});
+
+test('the start itself, with movements of before in sight, becomes the first run', async () => {
+  const emptied = aProgram();
+  window.history.replaceState(null, '', '/');
+  render(<App />);
+  const next = await screen.findByRole('button', { name: messages.pages.next });
+  emptied();
+  await userEvent.click(next);
+  await heading(messages.firstRun.title);
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('main')));
+});

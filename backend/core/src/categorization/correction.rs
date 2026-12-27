@@ -9,7 +9,7 @@ use super::assignment::{
     TransactionLookup,
 };
 use super::matching::RuleMatcher;
-use super::reevaluation::{Breakdown, Example, Reevaluation};
+use super::reevaluation::{Breakdown, Example, LeftByHand, Reevaluation};
 use super::rule::{Rule, RuleDirection, RuleOrigin, RuleSummary};
 use super::rule_text::{rule_text_of, RuleText, RuleTextInvalid};
 use super::use_cases::{CategoryRepository, RuleRepository};
@@ -27,6 +27,8 @@ pub struct RulePreview {
     pub held_back: Vec<HeldBack>,
     /// Some of the different descriptions the rule would take.
     pub examples: Vec<Example>,
+    /// Of a change only: what the rule decides now and would let go.
+    pub released_count: Option<u32>,
 }
 
 /// The matching transactions that one older rule decides.
@@ -71,21 +73,44 @@ impl PreviewRule<'_> {
         let owner = self.current_owner.current_owner();
         // The oldest first.
         let mut older = self.rules.list(&owner)?;
+        let mut decided = None;
         if let Some(rule_id) = rule_id {
             let position = older.iter().position(|rule| rule.id == rule_id);
             older.truncate(position.ok_or(RuleRefused::RuleUnknown)?);
+            decided = Some(decided_by(
+                self.transactions,
+                self.assignments,
+                &owner,
+                rule_id,
+            )?);
         }
         if let Some(category_id) = category_id {
             let uncategorized = self.categories.uncategorized_id(&owner)?;
             category_of_rule(&self.categories.names(&owner)?, &uncategorized, category_id)?;
         }
-        Ok(self.among(older, text, direction)?)
+        let older = RuleMatcher::new(older);
+        let still_decides = |transaction: &AssignedTransaction| {
+            let description = &transaction.text.normalized_description;
+            let transaction_direction = transaction.text.direction;
+            direction.fits(transaction_direction)
+                && description.contains(text.normalized())
+                && older.deciding(description, transaction_direction).is_none()
+        };
+        let released_count = decided.map(|decided| {
+            let released = decided.iter().filter(|one| !still_decides(one));
+            // No more than the transactions of the owner.
+            u32::try_from(released.count()).unwrap_or(u32::MAX)
+        });
+        Ok(RulePreview {
+            released_count,
+            ..self.among(&older, text, direction)?
+        })
     }
 
     /// `older` are the rules that can hold it back.
     fn among(
         &self,
-        older: Vec<Rule>,
+        older: &RuleMatcher,
         text: &RuleText,
         direction: RuleDirection,
     ) -> Result<RulePreview, StoreFailure> {
@@ -97,14 +122,14 @@ impl PreviewRule<'_> {
             text.normalized(),
             direction,
         )?;
-        let older = RuleMatcher::new(older);
         let uncategorized = self.categories.uncategorized_id(&owner)?;
-        let breakdown = Breakdown::of(&matched, &older, &uncategorized);
+        let breakdown = Breakdown::of(&matched, older, &uncategorized);
         Ok(RulePreview {
             match_count: breakdown.match_count(),
             applies_count: breakdown.applies_count,
             held_back: held_back(&breakdown, &self.categories.names(&owner)?)?,
             examples: breakdown.examples,
+            released_count: None,
         })
     }
 }
@@ -198,7 +223,11 @@ impl CorrectCategory<'_> {
                 assignments: self.assignments,
                 current_owner: self.current_owner,
             }
-            .among(self.rules.list(&owner)?, &text, direction)?,
+            .among(
+                &RuleMatcher::new(self.rules.list(&owner)?),
+                &text,
+                direction,
+            )?,
             // The person is asked for another text.
             Err(_) => RulePreview::default(),
         };
@@ -237,6 +266,8 @@ pub struct RuleOutcome {
     pub changed_count: u32,
     /// The oldest rule first.
     pub held_back: Vec<HeldBack>,
+    /// Of a change only, and nothing when there are none.
+    pub left_by_hand: Option<LeftByHand>,
 }
 
 impl CreateRule<'_> {
@@ -272,6 +303,7 @@ impl CreateRule<'_> {
             },
             changed_count: after.changed_count,
             held_back: held_back(&breakdown, &names)?,
+            left_by_hand: None,
         })
     }
 }
@@ -282,6 +314,17 @@ fn next_sequence(rules: &[Rule]) -> u32 {
     highest.unwrap_or(0) + 1
 }
 
+/// The transactions whose category comes from a rule.
+pub(super) fn decided_by(
+    transactions: &dyn TransactionLookup,
+    assignments: &dyn AssignmentRepository,
+    owner: &OwnerId,
+    rule_id: &str,
+) -> Result<Vec<AssignedTransaction>, StoreFailure> {
+    let ids = assignments.decided_by(rule_id)?;
+    assignments.current(transactions.find(owner, &ids)?)
+}
+
 /// The transactions a rule matches, with what they have now.
 pub(super) fn matched(
     transactions: &dyn TransactionLookup,
@@ -290,6 +333,10 @@ pub(super) fn matched(
     rule: &Rule,
 ) -> Result<Vec<AssignedTransaction>, StoreFailure> {
     let text = normalize(&rule.text);
+    // As in `RuleMatcher`: it matches nothing, and is in every description.
+    if text.is_empty() {
+        return Ok(Vec::new());
+    }
     matching(transactions, assignments, owner, &text, rule.direction)
 }
 

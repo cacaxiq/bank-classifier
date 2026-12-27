@@ -12,6 +12,13 @@ use crate::shared::{OwnerId, Page};
 pub trait CategoryRepository {
     fn has_any(&self, owner: &OwnerId) -> Result<bool, StoreFailure>;
     fn insert(&self, category: &Category) -> Result<(), StoreFailure>;
+    /// Writes the name, the kind and the mark.
+    fn update(&self, category: &Category) -> Result<(), StoreFailure>;
+    /// For a category without transactions and without rules.
+    fn delete(&self, owner: &OwnerId, id: &str) -> Result<(), StoreFailure>;
+    fn find(&self, owner: &OwnerId, id: &str) -> Result<Option<CategorySummary>, StoreFailure>;
+    /// The category with this name, compared normalized.
+    fn id_of_name(&self, owner: &OwnerId, name: &str) -> Result<Option<String>, StoreFailure>;
     /// The one category of what nothing categorizes; every owner has it.
     fn uncategorized_id(&self, owner: &OwnerId) -> Result<String, StoreFailure>;
     /// By name.
@@ -29,6 +36,14 @@ pub trait RuleRepository {
     fn update(&self, rule: &Rule) -> Result<(), StoreFailure>;
     /// For a rule that decides no transaction.
     fn delete(&self, owner: &OwnerId, id: &str) -> Result<(), StoreFailure>;
+    /// Every rule that gives one category gives another from now on, at the
+    /// age it has; how many.
+    fn move_all(
+        &self,
+        owner: &OwnerId,
+        from_category: &str,
+        to_category: &str,
+    ) -> Result<u32, StoreFailure>;
     /// The oldest first; with a category, only the rules that give it.
     fn page(
         &self,

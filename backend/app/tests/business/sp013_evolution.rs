@@ -86,7 +86,10 @@ async fn s007_ac9_ac12_the_last_twelve_months_of_all_accounts_or_of_one() {
     assert_eq!(members(&card, "spending_cents"), vec![json!(500); 12]);
     assert_eq!(members(&card, "income_cents"), vec![json!(0); 12]);
     let empty = format!("{EVOLUTION}?account_id={}", ledger.accounts[1]);
-    assert_eq!(get(&running, &empty).await, json!({ "points": [] }));
+    assert_eq!(
+        get(&running, &empty).await,
+        json!({ "accounts_behind": [], "months_before_card": [], "points": [] })
+    );
 
     // A range that she chooses.
     let chosen = format!("{EVOLUTION}?from=2025-01&to=2026-02");

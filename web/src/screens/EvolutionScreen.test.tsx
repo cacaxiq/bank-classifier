@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, expect, test } from 'vitest';
 import { answerWith } from '../../gallery/fake-api';
-import { CARD, CHECKING, firstDayOf, idOf, REPORT_CATEGORIES, reportsOver, rowsOf, type Row } from '../../gallery/report-data';
+import { CARD, CHECKING, daysOf, idOf, REPORT_CATEGORIES, reportsOver, rowsOf, stoppedAt, type Row } from '../../gallery/report-data';
 import { messages } from '../messages';
 import { EvolutionScreen } from './EvolutionScreen';
 
@@ -22,10 +22,12 @@ function Address() {
   const { pathname, search } = useLocation();
   return <p data-testid="address">{pathname + search}</p>;
 }
-function open(address: string, rows: Row[]) {
+function open(address: string, rows: Row[], behind?: Parameters<typeof reportsOver>[1], accounts = ACCOUNTS) {
   answerWith({
-    accounts: ACCOUNTS.map((one) => ({ ...one, first_movement_date: firstDayOf(rows, one.id) })),
-    categories: REPORT_CATEGORIES, reports: reportsOver(rows) });
+    accounts: accounts.map((one) => ({ ...one, ...daysOf(rows, one.id) })),
+    categories: REPORT_CATEGORIES,
+    reports: reportsOver(rows, behind),
+  });
   render(
     <MemoryRouter initialEntries={[address]}>
       <EvolutionScreen />
@@ -176,10 +178,10 @@ test('SP-013/TC-2: the months before the card, and the one that is not over, are
   expect(drawn('in')).toEqual([false, false, false, false, false, true]);
   expect(drawn('out')).toEqual([true, true, false, false, false, true]);
   expect(drawn('difference')).toEqual([true, true, false, false, false, true]);
-  expect(screen.getByText('Mês incompleto')).toBeDefined();
+  expect(screen.getByText('Pode estar incompleto')).toBeDefined();
   expect(screen.getByText('Cartão desde 05/12/2025')).toBeDefined();
-  // Only the end in doubt is named.
-  expect(screen.getByText('Os movimentos vão até 14/03/2026: o último mês pode não estar completo.')).toBeDefined();
+  // Said beside the month and in the drawing, and by no sentence above it.
+  expect(screen.queryByText(/^Os movimentos/)).toBeNull();
   expect(screen.getByText(/^2 pagamentos do cartão \(/)).toBeDefined();
 });
 
@@ -198,17 +200,141 @@ test('QA 1: the card is marked where it begins also when nothing is known of old
   expect(drawn('out')).toEqual([false, false, false, false, false, true]);
 });
 
+const plain = (text: string | null | undefined) => text?.replaceAll('\u00a0', ' ');
+const STOPPED = rowsOf(12, { cardUntil: 2 });
+const CARD_BEHIND = stoppedAt('credit_card', '2026-01-24', '2026-01');
+const sentences = () => [...document.querySelectorAll('.behind > p')].map(({ textContent }) => plain(textContent));
+
+test('SP-020/TC-1, TC-3, TC-5: a card that stopped is told once, with its import, and its months are not drawn as whole', async () => {
+  open('/evolucao', STOPPED, [CARD_BEHIND]);
+  const rows = await lines(copy.months);
+  expect(rows.slice(0, 4).map(([month]) => month)).toEqual([
+    'março de 2026 até 28/03 · sem compras do cartão',
+    'fevereiro de 2026 sem compras do cartão',
+    'janeiro de 2026 cartão até 24/01',
+    'dezembro de 2025',
+  ]);
+  expect(drawn('out').slice(-4)).toEqual([false, true, true, true]);
+  expect(drawn('difference').slice(-4)).toEqual([false, true, true, true]);
+  expect(drawn('in').slice(-4)).toEqual([false, false, false, true]);
+  expect(sentences()).toEqual(['O cartão «Cartão» só tem movimentos até 24/01/2026: podem faltar as compras daí em diante.']);
+  const button = screen.getByRole('link', { name: 'Importar ficheiro para «Cartão»' });
+  expect(button.getAttribute('href')).toBe(`/importar?account_id=${CARD}`);
+  await userEvent.click(screen.getByText('E se não faltar nada?'));
+  expect(
+    screen.getByText(
+      'Importe outra vez o ficheiro mais recente deste cartão: mesmo que não traga movimentos novos, o aviso desaparece. Se o cartão está parado há mais de cinco semanas, desaparece sozinho cerca de três meses depois do último movimento, desde que a conta à ordem não tenha mais pagamentos dele.',
+    ),
+  ).toBeDefined();
+  // One account alone: its own ends, as always.
+  await userEvent.selectOptions(await field('Conta'), 'Cartão');
+  await waitFor(() => expect(sentences()).toEqual([]));
+  expect((await lines(copy.months))[0]![0]).toBe('janeiro de 2026 até 24/01');
+});
+
+test('SP-020 Behavior 4: with a category followed, only its panel has the sentence; for income, only of checking accounts', async () => {
+  const behind = [CARD_BEHIND, stoppedAt('checking', '2026-02-14', '2026-02')];
+  const panels = async (category: string) => {
+    open(`/evolucao?category_id=${idOf(category)}`, STOPPED, behind);
+    await table(copy.months);
+    const all = [...document.querySelectorAll('.panel')].map((panel) =>
+      [...panel.querySelectorAll('.behind bdi:first-child')].map(({ textContent }) => textContent),
+    );
+    const last = (await lines(`${category} por mês`))[0]![0];
+    cleanup();
+    return { all, last };
+  };
+  expect(await panels('Supermercado')).toEqual({
+    all: [['Cartão', 'Conta à ordem'], []],
+    last: 'março de 2026 até 28/03 · sem movimentos de uma conta à ordem · sem compras do cartão',
+  });
+  expect(await panels('Salário')).toEqual({
+    all: [['Conta à ordem'], []],
+    last: 'março de 2026 até 28/03 · sem movimentos de uma conta à ordem',
+  });
+});
+
+test('with a category, an account that stopped and older bills: at most two sentences before its chart', async () => {
+  open(`/evolucao?category_id=${idOf('Supermercado')}`, rowsOf(8, { cardFrom: 5, cardUntil: 2 }), [CARD_BEHIND]);
+  await table(copy.months);
+  const [followed, all] = [...document.querySelectorAll<HTMLElement>('.panel')];
+  expect(followed!.querySelectorAll('.notes > p, .notes > div > p')).toHaveLength(2);
+  expect(within(followed!).queryByText(/pagamentos do cartão \(/)).toBeNull();
+  expect(within(all!).getByText(/pagamentos do cartão \(/)).toBeDefined();
+});
+
+test('SP-020/TC-4: a checking account that stopped; the only one is not said to go away by itself', async () => {
+  const behind = [stoppedAt('checking', '2026-02-14', '2026-02')];
+  open('/evolucao', rowsOf(4), behind);
+  await table(copy.months);
+  expect(sentences()).toEqual([
+    'A conta «Conta à ordem» só tem movimentos até 14/02/2026: podem faltar as receitas e as despesas daí em diante.',
+  ]);
+  expect(drawn('in')).toEqual([false, false, true, true]);
+  const detail = () => document.querySelector('.behind details')!.textContent;
+  const only =
+    'E se não faltar nada?Importe outra vez o ficheiro mais recente desta conta: mesmo que não traga movimentos novos, o aviso desaparece, a não ser que a conta esteja parada há mais de cinco semanas.';
+  expect(detail()).toBe(only);
+  cleanup();
+  const other = { ...ACCOUNTS[1]!, id: 'outra', name: 'Outra conta' };
+  // One without movements is no other account yet.
+  open('/evolucao', rowsOf(4), behind, [...ACCOUNTS, { ...other, id: 'vazia' }]);
+  await table(copy.months);
+  expect(detail()).toBe(only);
+  cleanup();
+  // The other one stopped long ago: it has movements all the same.
+  const rows = rowsOf(4);
+  open('/evolucao', [...rows, { ...rows[0]!, month: '2025-01', account: 'outra' }], behind, [...ACCOUNTS, other]);
+  await table(copy.months);
+  expect(detail()).toBe(
+    'E se não faltar nada?Importe outra vez o ficheiro mais recente desta conta: mesmo que não traga movimentos novos, o aviso desaparece. Se a conta está parada há mais de cinco semanas, desaparece sozinho cerca de três meses depois do último movimento.',
+  );
+});
+
+test('QA 3: a card from July in the place of one until June: no mark, no note, no line, no sentence', async () => {
+  const rows = rowsOf(12).map((row) =>
+    row.account === CARD && row.month >= '2025-07' ? { ...row, account: 'novo' } : row,
+  );
+  open('/evolucao', rows, [], [...ACCOUNTS, { ...ACCOUNTS[0]!, id: 'novo', name: 'Cartão novo' }]);
+  const names = (await lines(copy.months)).map(([month]) => month);
+  expect(names.filter((name) => /cart(ão|ões)/.test(name!))).toEqual([]);
+  expect(names[0]).toBe('março de 2026 até 28/03');
+  expect(drawn('out').filter(Boolean)).toHaveLength(1);
+  expect(document.querySelector('.months__since')).toBeNull();
+  expect(sentences()).toEqual([]);
+});
+
+test('SP-020/TC-7: a card that begins after the range leaves its months in doubt, without a line', async () => {
+  open('/evolucao?from=2025-10&to=2025-11', rowsOf(6, { cardFrom: 3 }));
+  expect((await lines(copy.months)).map(([month]) => month)).toEqual([
+    'novembro de 2025 sem compras do cartão',
+    'outubro de 2025 sem compras do cartão',
+  ]);
+  expect(drawn('out')).toEqual([true, true]);
+  expect(screen.queryByText(/^Cartão desde/)).toBeNull();
+});
+
+test('SP-020/TC-8: after a gap of years, "De" and "Até" are the first and the last month of the table', async () => {
+  const rows = rowsOf(4).filter(({ account }) => account === CHECKING);
+  open('/evolucao', [...rows, { ...rows[0]!, month: '1990-01' }]);
+  const months = (await lines(copy.months)).map(([month]) => month);
+  const chosen = async (name: string) => (await field(name)).selectedOptions[0]!.textContent;
+  expect(months.at(-1)).toBe(await chosen(copy.from));
+  expect(months[0]).toBe(`${await chosen(copy.to)} até 28/03`);
+  expect(months.at(-1)).toBe('abril de 2025');
+});
+
 test('whole months: nothing is said nor drawn as missing; a range inside the data is whole too', async () => {
   const whole = rowsOf(3).flatMap((row) => (row.day === 1 ? [row, { ...row, day: 31 }] : [row]));
   open('/evolucao', whole);
   await table(copy.months);
-  expect(screen.queryByText(/completo/)).toBeNull();
+  expect(screen.queryByText(/incompleto/)).toBeNull();
   expect(screen.queryByText(/pagamentos? do cartão/)).toBeNull();
   expect(drawn('out')).toEqual([false, false, false]);
   cleanup();
   open('/evolucao?from=2025-06&to=2025-08', rowsOf(12));
   expect((await lines(copy.months)).map(([month]) => month)).toEqual(['agosto de 2025', 'julho de 2025', 'junho de 2025']);
-  expect(screen.queryByText(/completo/)).toBeNull();
+  expect(screen.queryByText(/incompleto/)).toBeNull();
 });
 
 test('QA 2: beside a category followed, how much has no category yet, and the way to it', async () => {

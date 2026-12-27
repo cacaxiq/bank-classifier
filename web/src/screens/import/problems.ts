@@ -25,6 +25,8 @@ export function importProblem(failure: unknown): string {
       return messages.import.columns.sign.missing;
     case 'layout_changed':
       return messages.import.columns.layoutChanged;
+    case 'not_found':
+      return problems.account_gone;
     case 'mapping_invalid':
       return problems.mapping_invalid;
     default:

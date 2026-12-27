@@ -505,32 +505,65 @@ test('a number that cannot be read is asked for again; a rule gone by then is sa
   expect(answers.remove).not.toHaveBeenCalled();
 });
 
-test('a change says how many movements leave the rule, whenever the numbers tell', async () => {
-  rules = rules.map((one) => (one.id === 'r2' ? { ...one, decided_count: 5 } : one));
-  const applies: Record<string, number> = { ORDENADO: 5, 'ORDENADO X': 2, OUTRO: 3, NADA: 0 };
-  answers.preview.mockImplementation((body) => {
-    const count = applies[(body as Rule).text]!;
-    return json(200, { match_count: count, applies_count: count, held_back: [], examples: [] });
-  });
+test('SP-008/TC-1: every change says how many movements leave the rule, as the application counts them', async () => {
+  const released: Record<string, number> = { ORDENADO: 0, OUTRO: 1036, 'ORDENADO X': 1 };
+  answers.preview.mockImplementation((body) =>
+    json(200, { match_count: 3, applies_count: 3, released_count: released[(body as Rule).text]!, held_back: [], examples: [] }),
+  );
   await open();
   await userEvent.click(button('Alterar a regra «ORDENADO»'));
   const preview = () => dialog().getByRole('status').textContent;
-  await waitFor(() => expect(preview()).toContain('5 ficam na categoria «Salário».'));
-  expect(preview()).not.toMatch(/deixam? de ser/);
-  const write = (text: string) => fireEvent.change(field(), { target: { value: text } });
-  write('ORDENADO X');
-  await waitFor(() => expect(preview()).toContain('2 ficam na categoria «Salário».'));
-  expect(preview()).toContain('3 movimentos deixam de ser decididos por esta regra.');
-  write('NADA');
-  await waitFor(() => expect(preview()).toContain('0 ficam na categoria «Salário».'));
-  expect(preview()).toContain('5 movimentos deixam de ser decididos por esta regra.');
-  // Another text, that others can match: the numbers do not tell.
-  write('OUTRO');
   await waitFor(() => expect(preview()).toContain('3 ficam na categoria «Salário».'));
-  expect(preview()).not.toMatch(/deixam? de ser/);
-  // Narrower, but to money in and out, which it was not before.
-  await userEvent.click(dialog().getByRole('radio', { name: 'Ambas' }));
-  write('ORDENADO X');
-  await waitFor(() => expect(preview()).toContain('2 ficam na categoria «Salário».'));
-  expect(preview()).not.toMatch(/deixam? de ser/);
+  expect(preview()).not.toMatch(/deixam? esta regra/);
+  // Also when it takes others at the same time.
+  fireEvent.change(field(), { target: { value: 'OUTRO' } });
+  await waitFor(() => expect(preview()).toContain('1\u00a0036 movimentos deixam esta regra.'));
+  fireEvent.change(field(), { target: { value: 'ORDENADO X' } });
+  await waitFor(() => expect(preview()).toContain('1 movimento deixa esta regra.'));
+});
+
+const left = (transaction_count: number, ...examples: [string, number][]) => ({
+  transaction_count,
+  examples: examples.map(([description, count]) => ({ description, count })),
+});
+const leftSaid = () => [...document.querySelectorAll('.notice p, .notice li')].slice(1).map(({ textContent }) => textContent);
+
+test('SP-008/TC-2: after another category, what she chose by hand stays in the one the rule had, with the way there', async () => {
+  await open();
+  answers.change.mockImplementationOnce(() =>
+    json(200, { ...outcome({ ...rules[1]!, category_id: 'Saúde', category_name: 'Saúde' }, 4), left_by_hand: left(1, ['TRF ORDENADO <b>X</b>', 1]) }),
+  );
+  await userEvent.click(button('Alterar a regra «ORDENADO»'));
+  await userEvent.selectOptions(dialog().getByRole('combobox'), 'Saúde');
+  await userEvent.click(dialog().getByRole('button', { name: 'Guardar regra' }));
+  await waitFor(() =>
+    expect(leftSaid()).toEqual([
+      '1 movimento que escolheu à mão continua em «Salário». Ver os movimentos de «Salário»',
+      'TRF ORDENADO <b>X</b>',
+    ]),
+  );
+  expect(screen.getByRole('link', { name: 'Ver os movimentos de «Salário»' }).getAttribute('href')).toBe(
+    '/movimentos?category_id=Sal%C3%A1rio',
+  );
+});
+
+test('SP-008/TC-2: after a deletion, how many stay and which, up to five', async () => {
+  await open();
+  answers.remove.mockImplementationOnce(() =>
+    json(200, { changed_count: 2, left_by_hand: left(14, ['A', 4], ['B', 2], ['C', 1], ['D', 1], ['E', 1]) }),
+  );
+  await userEvent.click(button('Eliminar a regra «CONTINENTE»'));
+  await counted();
+  await userEvent.click(button('Eliminar regra'));
+  await waitFor(() =>
+    expect(leftSaid()).toEqual([
+      '14 movimentos que escolheu à mão continuam em «Supermercado». Ver os movimentos de «Supermercado»',
+      'A4 movimentos',
+      'B2 movimentos',
+      'C',
+      'D',
+      'E',
+      'E mais 5.',
+    ]),
+  );
 });

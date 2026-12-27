@@ -219,6 +219,8 @@ test('SP-006/TC-1: more than one page, down to an empty list @a11y', async ({ im
   });
   await importAndShow(page, 'muitos.csv', [...kiosks, ['01', 'COMPRA 0000 LOJA INVENTADA', '-59.90']]);
   await page.getByRole('link', { name: 'Categorizar estes movimentos' }).click();
+  // The list of everything has two pages as well: until this one is there, "Seguinte" is of that.
+  await expect(page.getByText(`Só a categoria «${UNCATEGORIZED}»`)).toBeVisible();
   await expect(page.getByText('Página 1 de 2')).toBeVisible();
   await button(page, messages.pages.next).click();
   await expect(rows(page)).toHaveCount(1);

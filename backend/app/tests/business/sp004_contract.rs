@@ -43,6 +43,7 @@ async fn sp004_without_a_movement_the_list_is_empty_and_the_figures_are_zero() {
             "fixed_commitments_cents": 0,
             "other_spending_cents": 0,
             "internal_transfers": nothing,
+            "accounts_behind": [],
             "uncategorized": nothing,
             "top_spending_groups": []
         })

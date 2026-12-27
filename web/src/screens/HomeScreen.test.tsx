@@ -1,10 +1,11 @@
 import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router';
+import { MemoryRouter, useLocation } from 'react-router';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { Account } from '../api/client';
 import { Shell } from '../components/Shell';
 import { messages } from '../messages';
+import { firstRunAfter } from './deleted';
 import { HomeScreen } from './HomeScreen';
 
 const copy = messages.accounts.form;
@@ -72,6 +73,7 @@ test('S-001/AC-1: without an account, invites her to create one of type "Conta �
     'Conta à ordem',
     '0',
     'Não',
+    'Eliminar conta',
   ]);
   expect(document.activeElement).toBe(screen.getByRole('main'));
 });
@@ -158,7 +160,7 @@ test('a list that cannot be read says so, and can be asked for again', async () 
   await userEvent.click(screen.getByRole('button', { name: messages.errors.retry }));
   await waitFor(() => expect(screen.getByRole('table')).toBeDefined());
   expect(screen.getByText('Cartão de crédito')).toBeDefined();
-  expect(screen.getAllByRole('cell').map(({ textContent }) => textContent)).toEqual(['Cartão de crédito', '0', 'Não']);
+  expect(screen.getAllByRole('cell').map(({ textContent }) => textContent)).toEqual(['Cartão de crédito', '0', 'Não', 'Eliminar conta']);
 });
 
 test('S-005/AC-1: the first account can be a credit card', async () => {
@@ -200,4 +202,18 @@ test('SP-015/TC-9: without movements it says so and offers the import once; with
   // What the movements answer does not matter here: the block is not there.
   await screen.findByRole('heading', { level: 1, name: messages.transactions.title });
   expect(screen.queryByText('Ainda não há movimentos.')).toBeNull();
+});
+
+test('what was deleted is said, and is not left in the visit to be said again', async () => {
+  cleanup();
+  const Visit = () => <p data-testid="visit">{JSON.stringify(useLocation().state)}</p>;
+  render(
+    <MemoryRouter initialEntries={[{ pathname: '/', state: firstRunAfter('everything') }]}>
+      <HomeScreen />
+      <Visit />
+    </MemoryRouter>,
+  );
+  await screen.findByText(messages.settings.deletion.done);
+  await waitFor(() => expect(screen.getByTestId('visit').textContent).toBe('null'));
+  expect(screen.getByText(messages.settings.deletion.done)).toBeDefined();
 });

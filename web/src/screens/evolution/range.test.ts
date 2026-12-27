@@ -36,6 +36,18 @@ test('one wrong date does not make a list of thousands of months', () => {
   expect(monthsToChoose(['2026-03', '2021-03'])).toHaveLength(61);
 });
 
+test('SP-020/TC-8: the two months in use can always be chosen, also inside a gap that is left out', () => {
+  const data = ['2026-03', '2026-02', '2026-01', '1990-01'];
+  expect(monthsToChoose(data, { from: '2025-04', to: '2026-03' })).toEqual([
+    '2026-03',
+    '2026-02',
+    '2026-01',
+    '2025-04',
+    '1990-01',
+  ]);
+  expect(monthsToChoose(data, { from: '2026-01', to: '2026-02' })).toEqual(data);
+});
+
 test('an end that goes past the other takes it along', () => {
   const range = { from: '2025-04', to: '2026-03' };
   expect(withEnd(range, 'from', '2025-06')).toEqual({ from: '2025-06', to: '2026-03' });

@@ -1,16 +1,22 @@
 import type { Account } from '../../api/client';
-import { ButtonLink } from '../../components/Button';
+import { Button, ButtonLink } from '../../components/Button';
 import { Icon } from '../../components/Icon';
 import { EmptyState, Panel } from '../../components/Panel';
 import { Table } from '../../components/Table';
-import { formatCount } from '../../format';
+import { fillText, formatCount } from '../../format';
 import { messages } from '../../messages';
 import { importInto } from '../transactions/address';
 
 const copy = messages.accounts;
 
 /** Each account, with what the application knows of it. */
-export function AccountsPanel({ accounts }: { accounts: readonly Account[] | undefined }) {
+export function AccountsPanel({
+  accounts,
+  onDelete,
+}: {
+  accounts: readonly Account[] | undefined;
+  onDelete: (account: Account) => void;
+}) {
   return (
     <Panel>
       <div className="accounts">
@@ -47,6 +53,23 @@ export function AccountsPanel({ accounts }: { accounts: readonly Account[] | und
               hint: copy.mappingHint,
               align: 'label',
               cell: ({ has_mapping }) => (has_mapping ? copy.yes : copy.no),
+            },
+            {
+              key: 'actions',
+              header: copy.actions,
+              headerHidden: true,
+              align: 'actions',
+              cell: (account) => (
+                <div className="row-actions">
+                  <Button
+                    variant="quiet"
+                    aria-label={fillText(copy.deleteOf, { name: account.name })}
+                    onClick={() => onDelete(account)}
+                  >
+                    {copy.delete}
+                  </Button>
+                </div>
+              ),
             },
           ]}
         />

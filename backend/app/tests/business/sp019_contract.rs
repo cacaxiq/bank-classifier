@@ -18,7 +18,10 @@ async fn sp019_without_a_movement_the_reports_are_empty() {
     let running = Running::start();
     for (route, expected) in [
         (MONTHS, json!({ "months": [] })),
-        (EVOLUTION, json!({ "points": [] })),
+        (
+            EVOLUTION,
+            json!({ "accounts_behind": [], "months_before_card": [], "points": [] }),
+        ),
     ] {
         let answer = running.get(route).await;
         answer.assert_status_ok();

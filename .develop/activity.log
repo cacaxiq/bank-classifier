@@ -275,3 +275,35 @@
 2026-12-27T13:06:36Z|team|dev-backend|SP-008|T-081, T-022, T-078 assigned
 2026-12-27T13:06:36Z|team|dev-database|SP-014|T-064, T-082, T-035 assigned
 2026-12-27T13:06:37Z|team|dev-frontend|SP-020|T-083, T-036, T-023, T-079 assigned
+2026-12-27T13:11:29Z|infra|dev-frontend|SP-017|Second run: 3 failures left on the new Mac, 3 on Intel, 7 on Windows
+2026-12-27T13:36:26Z|dev-frontend|infra|SP-017|Third run started: a false 'stopped answering' in Safari corrected
+2026-12-27T14:16:14Z|dev-frontend|team|SP-014|Incomplete months and safe deletion on screen
+2026-12-27T14:16:14Z|dev-backend|team|SP-008|Categories: 160 random changes, no cent lost
+2026-12-27T14:18:13Z|dev-database|team|SP-014|Delete everything: all or nothing in every forced stop
+2026-12-27T14:24:50Z|dev-frontend|team|SP-008|Categories: create, rename, join, delete, always seeing what moves
+2026-12-27T14:53:50Z|dev-frontend|reviewer|SP-020|A real focus fault found and fixed; cycle 09 complete
+2026-12-27T15:01:32Z|team|reviewer|SP-014|Cycle 09 ready to check
+2026-12-27T15:13:53Z|reviewer|dev-database|SP-014|Finding 68 (high): A backup put back can be mixed with what an old journal holds
+2026-12-27T15:13:54Z|reviewer|dev-database|SP-014|Finding 69 (medium): A journal without a store refuses every start
+2026-12-27T15:13:54Z|reviewer|dev-database|SP-014|Review rejected: a restored backup must open exactly as it was
+2026-12-27T15:16:17Z|security|dev-database|SP-014|Security rejected for the same fault, found on its own
+2026-12-27T15:16:18Z|security|dev-database|SP-014|Finding 70 (low): Permissions are changed through a link left in the folder
+2026-12-27T15:17:33Z|infra|user|SP-017|The program passed on Windows and both Macs: ready to download
+2026-12-27T15:27:36Z|qa|team|SP-020|QA rejected: a warning can be false; joining categories loses rules
+2026-12-27T15:27:37Z|qa|dev-backend|SP-020|Finding 71 (medium): An account can be told as missing when nothing is
+2026-12-27T15:27:37Z|qa|dev-backend|SP-020|Finding 72 (medium): A replaced card leaves earlier months marked for ever
+2026-12-27T15:27:38Z|qa|dev-backend|SP-008|Finding 73 (medium): Joining two categories deletes the rules of one
+2026-12-27T15:27:38Z|qa|dev-frontend|SP-008|Finding 74 (medium): Deleting the card-payment category does not say that the card counts twice
+2026-12-27T15:42:22Z|user|team|sp-017-tc-12|sp-017-tc-12 approved by project owner
+2026-12-27T15:42:24Z|user|team|SP-017|The program ran on my computer without problems
+2026-12-27T15:45:17Z|user|team|autonomy|autonomy approved by project owner
+2026-12-27T15:50:41Z|team|||Finding 71 resolved
+2026-12-27T15:50:43Z|team|||Finding 72 resolved
+2026-12-27T15:50:45Z|team|||Finding 73 resolved
+2026-12-27T15:50:48Z|dev-backend|dev-frontend|SP-020|Truer warnings and rules kept: 400 random calendars agree
+2026-12-27T15:59:47Z|team|||Finding 74 resolved
+2026-12-27T15:59:49Z|dev-frontend|team|SP-008|Joining categories keeps the rules; warnings say what may be missing
+2026-12-27T16:02:38Z|team|||Finding 68 resolved
+2026-12-27T16:02:38Z|team|||Finding 69 resolved
+2026-12-27T16:02:39Z|team|||Finding 70 resolved
+2026-12-27T16:02:40Z|dev-database|reviewer|SP-014|6000 forced stops and restored backups: no mixed data

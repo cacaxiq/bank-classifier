@@ -1,6 +1,6 @@
 import { Fragment, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import type { Category, Evolution, Summary } from '../../api/client';
+import type { Account, Category, Evolution, Summary } from '../../api/client';
 import { ButtonLink } from '../../components/Button';
 import { MissingPurchases } from '../../components/MissingPurchases';
 import { MonthColumns } from '../../components/MonthColumns';
@@ -9,6 +9,7 @@ import { Panel } from '../../components/Panel';
 import { Table } from '../../components/Table';
 import { fillText, formatCounted, formatDate, formatMoney, formatMonth } from '../../format';
 import { messages } from '../../messages';
+import { AccountsBehind } from '../AccountsBehind';
 import { movementsOf, reportOf, type Limits } from '../transactions/address';
 import { cameFromEvolution } from './address';
 import { cardsBeginning, cutEnds, partialMonths } from './partial';
@@ -46,7 +47,7 @@ export function EvolutionPanels({
   uncategorized,
   accountId,
   withData,
-  cardsFrom,
+  accounts,
 }: {
   /** Of one month at least. */
   evolution: Evolution;
@@ -55,23 +56,25 @@ export function EvolutionPanels({
   accountId: string | undefined;
   /** Every month with data, the newest first. */
   withData: readonly string[];
-  /** The first day of each card whose purchases count here. */
-  cardsFrom: readonly (string | undefined)[];
+  accounts: readonly Account[];
 }) {
   const { points } = evolution;
   const range = rangeText(points);
   const newestFirst = [...points].reverse();
-  const ends = cutEnds(evolution, withData);
-  const cards = cardsBeginning(points, cardsFrom);
-  const partialOf = partialMonths(evolution, ends, cardsFrom);
-  const isPartial = (month: string) => partialOf(month).days !== undefined || partialOf(month).card;
+  // One account alone has only its own ends.
+  const cards = accountId === undefined ? accounts.filter(({ type }) => type === 'credit_card') : [];
+  const beginnings = cardsBeginning(evolution, cards);
+  const partialOf = partialMonths(evolution, cutEnds(evolution, withData), cards);
+  /** Without the purchases of a card, what was spent can be higher; what came in is whole. */
+  const spendingIsPartial = (month: string) => partialOf(month).everything || partialOf(month).purchases;
   // Before a card its purchases are not here: the lower months were not cheaper.
   const since =
-    cards.length === 0
+    beginnings.length === 0
       ? undefined
       : {
-          months: cards.map((day) => day.slice(0, 7)),
-          label: cards.length === 1 ? fillText(copy.cardSince, { date: formatDate(cards[0]!) }) : copy.cardsSince,
+          months: beginnings.map((day) => day.slice(0, 7)),
+          label:
+            beginnings.length === 1 ? fillText(copy.cardSince, { date: formatDate(beginnings[0]!) }) : copy.cardsSince,
         };
   const followsIncome = category?.kind === 'income';
   const followed: Limits = { from: points[0]!.month, to: points.at(-1)!.month, accountId, categoryId: category?.id };
@@ -82,21 +85,23 @@ export function EvolutionPanels({
       {note && <span className="evolution__note"> {note}</span>}
     </>
   );
-  /** Without the purchases of a card, what came in is still whole. */
   const ofCategory = (month: string) => {
-    const { days, card, note } = partialOf(month);
-    return followsIncome ? { note: days, partial: days !== undefined } : { note, partial: days !== undefined || card };
+    const { everything, note, noteOfIncome } = partialOf(month);
+    return followsIncome
+      ? { note: noteOfIncome, partial: everything }
+      : { note, partial: spendingIsPartial(month) };
   };
-  const { first, last } = ends;
-  const cut = (first ?? last) !== undefined && (
-    <p>
-      {fillText(copy.incomplete[first && last ? 'both' : first ? 'first' : 'last'], {
-        from: first ? formatDate(first) : '',
-        to: last ? formatDate(last) : '',
-      })}
-    </p>
+  // Said once, in the panel that comes first.
+  const behind = evolution.accounts_behind.filter(
+    ({ account_type }) => !followsIncome || account_type === 'checking',
+  );
+  const stopped = behind.length > 0 && (
+    <AccountsBehind behind={behind} sentences={copy.behind} accounts={accounts} />
   );
   const card = evolution.older_card_payments && <MissingPurchases payments={evolution.older_card_payments} />;
+  // With an account that stopped, the older bills wait for the panel of all
+  // the months: the chart of the category is not pushed further down.
+  const cardWithCategory = category !== undefined && !followsIncome && behind.length === 0;
   const notes = (...all: ReactNode[]) =>
     all.some(Boolean) && (
       <div className="notes evolution__missing">
@@ -132,7 +137,7 @@ export function EvolutionPanels({
               </ButtonLink>
             </div>
           )}
-          {notes(cut, !followsIncome && card)}
+          {notes(stopped, cardWithCategory && card)}
           {chart(
             <MonthColumns
               label={fillText(copy.categoryImage, { category: category.name, range })}
@@ -191,7 +196,7 @@ export function EvolutionPanels({
         </Panel>
       )}
       <Panel heading={copy.months}>
-        {notes(!category && cut, (!category || followsIncome) && card)}
+        {notes(!category && stopped, !cardWithCategory && card)}
         {chart(
           <MonthColumns
             label={fillText(copy.monthsImage, { range })}
@@ -207,10 +212,10 @@ export function EvolutionPanels({
               name: formatMonth(month),
               note: partialOf(month).note,
               values: [
-                { ...valueOf(income_cents), partial: partialOf(month).days !== undefined },
-                { ...valueOf(spending_cents), partial: isPartial(month) },
+                { ...valueOf(income_cents), partial: partialOf(month).everything },
+                { ...valueOf(spending_cents), partial: spendingIsPartial(month) },
               ],
-              difference: { ...valueOf(balance_cents), partial: isPartial(month) },
+              difference: { ...valueOf(balance_cents), partial: spendingIsPartial(month) },
             }))}
           />,
         )}

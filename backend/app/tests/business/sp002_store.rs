@@ -19,6 +19,7 @@ use tempfile::TempDir;
 use crate::process::{
     child_command, command, data_folder, is_child, logged, output_within, RunningProcess,
 };
+use crate::sp015_store::is_same_data;
 
 const STORE: &str = "bank-classifier.sqlite";
 const COPY: &str = "bank-classifier.sqlite.before-migration";
@@ -148,7 +149,9 @@ fn sp002_tc7_a_start_on_a_taken_port_does_not_touch_the_store() {
 /// never does it, and SQLite ignores the setting inside a transaction.
 pub fn allow_writing_before_the_commit(unit: &UnitOfWork<'_>) {
     unit.connection()
-        .execute_batch("COMMIT; PRAGMA cache_spill = ON; BEGIN;")
+        // Every commit of the product changes the first page, which tells which
+        // store a journal is of (SP-014).
+        .execute_batch("COMMIT; PRAGMA cache_spill = ON; BEGIN; PRAGMA user_version = 0;")
         .unwrap();
 }
 
@@ -222,7 +225,7 @@ fn sp002_work_cut_off_by_the_end_of_the_process_is_undone_at_the_next_start() {
             .stop("INT")
             .status
             .success());
-        assert_eq!(fs::read(&store).unwrap(), before);
+        assert!(is_same_data(&store, &before));
         assert!(!folder.path().join(JOURNAL).exists());
     }
 }

@@ -1,7 +1,8 @@
 use bank_classifier_core::categorization::CategoryKind;
+use bank_classifier_core::importing::AccountType;
 use bank_classifier_core::ports::StoreFailure;
 use bank_classifier_core::reporting::{
-    AssignmentSource, Card, CardPayment, CategorizedTransaction, CategorizedTransactionReader,
+    Account, AssignmentSource, CardPayment, CategorizedTransaction, CategorizedTransactionReader,
     CategoryAmount, CountedAs, ListedTransaction, SummaryFilter, TransactionFilter,
     TransactionPage,
 };
@@ -172,15 +173,17 @@ impl CategorizedTransactionReader for UnitOfWork<'_> {
             .map_err(failure)
     }
 
-    fn cards(&self, owner: &OwnerId) -> Result<Vec<Card>, StoreFailure> {
+    fn accounts(&self, owner: &OwnerId) -> Result<Vec<Account>, StoreFailure> {
         // The read model has no account without movements, so the accounts come
         // from their table.
         self.connection()
             .prepare(
-                "SELECT accounts.id, name, min(movement_date), max(movement_date)
+                "SELECT accounts.id, name, min(movement_date), max(movement_date), type,
+                     (SELECT substr(max(imported_at), 1, 10) FROM imports
+                      WHERE imports.account_id = accounts.id)
                  FROM accounts LEFT JOIN transactions
                      ON transactions.owner_id = accounts.owner_id AND account_id = accounts.id
-                 WHERE accounts.owner_id = ?1 AND type = 'credit_card'
+                 WHERE accounts.owner_id = ?1
                  GROUP BY accounts.id",
             )
             .and_then(|mut statement| {
@@ -191,10 +194,19 @@ impl CategorizedTransactionReader for UnitOfWork<'_> {
                             Some(_) => Some((stored_date(row, 2)?, stored_date(row, 3)?)),
                             None => None,
                         };
-                        Ok(Card {
+                        Ok(Account {
                             account_id: row.get(0)?,
                             account_name: row.get(1)?,
+                            // The schema allows only the two types.
+                            account_type: match row.get_ref(4)?.as_str()? {
+                                "credit_card" => AccountType::CreditCard,
+                                _ => AccountType::Checking,
+                            },
                             movement_dates,
+                            last_imported_on: match row.get::<_, Option<String>>(5)? {
+                                Some(_) => Some(stored_date(row, 5)?),
+                                None => None,
+                            },
                         })
                     })?
                     .collect()

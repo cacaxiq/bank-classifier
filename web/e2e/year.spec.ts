@@ -173,9 +173,9 @@ test('S-007/AC-1, AC-2, AC-8, AC-9, AC-10, AC-12, SP-013/TC-2: a year of two acc
   await goTo(page, evolution.title);
   await expectEvolution(page, all, MONTHS);
   const bills = billsWithoutPurchases(all);
-  await expect(main(page).getByText('mês pode não estar completo')).toHaveText(
-    'Os movimentos vão até 14/03/2026: o último mês pode não estar completo.',
-  );
+  // The month that is not over is told beside its name.
+  await expect(table(page, evolution.months).getByRole('rowheader', { name: formatMonth(LAST) })).toContainText('até 14/03');
+  await expect(main(page).getByText(evolution.partial.mark)).toBeVisible();
   await expect(
     main(page).getByText(
       `${bills.count} pagamentos do cartão (${formatMoney(bills.cents)}) são de antes de ${formatDate(bills.first)}`,

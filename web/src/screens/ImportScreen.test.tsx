@@ -301,7 +301,7 @@ test.each([
   [422, 'mapping_invalid', problems.mapping_invalid],
   [413, 'file_too_large', problems.file_too_large],
   [422, 'file_not_readable', problems.file_not_readable],
-  [404, 'not_found', messages.errors.unexpected],
+  [404, 'not_found', problems.account_gone],
   [500, 'unexpected_error', messages.errors.unexpected],
 ])('an import refused with %i %s says why and keeps what she chose', async (status, code, text) => {
   await openColumns();
@@ -829,15 +829,17 @@ test('SP-019 Behavior 4: once confirmed, "Mapear de novo" does not ask the same 
   expect(otherBox().checked).toBe(true);
 });
 
-const CHANCE =
-  'Se for coincidência, como a mesma comissão no mesmo dia, continue.' +
+const CHANCE = 'Se for coincidência, como a mesma comissão no mesmo dia, continue.';
+const WRONG =
   'Se forem os mesmos movimentos, ficariam contados duas vezes: elimine no Histórico a importação que estiver na conta errada, ou troque a conta em «1. Ficheiro», em cima. Abrir o Histórico';
 test.each([
   [1, 14, 1, 1, '1 linha deste ficheiro já está na conta', '1 das 14 linhas entrou com o ficheiro «março <b>1</b>.csv», importado em 02/04/2026.'],
   [1, 1, 1, 1, '1 linha deste ficheiro já está na conta', 'Entrou com o ficheiro «março <b>1</b>.csv», importado em 02/04/2026.'],
+  [2, 28, 2, 1, '2 linhas deste ficheiro já estão na conta', '2 das 28 linhas entraram com o ficheiro «março <b>1</b>.csv», importado em 02/04/2026.'],
+  [3, 28, 3, 1, '3 linhas deste ficheiro já estão na conta', '3 das 28 linhas entraram com o ficheiro «março <b>1</b>.csv», importado em 02/04/2026.'],
   [6, 14, 6, 1, '6 linhas deste ficheiro já estão na conta', '6 das 14 linhas entraram com o ficheiro «março <b>1</b>.csv», importado em 02/04/2026.'],
   [6, 14, 4, 2, '6 linhas deste ficheiro já estão na conta', '6 das 14 linhas entraram com 2 importações. A que trouxe mais, 4, foi a do ficheiro «março <b>1</b>.csv», importado em 02/04/2026.'],
-])('SP-019/TC-2: %i of %i rows in another account, %i of one of %i imports: told that it can be chance, and nothing to confirm', async (row_count, file_row_count, import_row_count, import_count, title, rows) => {
+])('SP-019/TC-2, SP-020/TC-9: %i of %i rows in another account, %i of one of %i imports: told, by chance only up to two, and nothing to confirm', async (row_count, file_row_count, import_row_count, import_count, title, rows) => {
   for (const [, base] of BASES) {
     answers.preview.mockImplementation(() =>
       json(200, {
@@ -849,7 +851,7 @@ test.each([
     await screen.findByRole('button', { name: copy.submit });
     const said = screen.getByText((_text, element) => element?.className === 'message__title' && element.textContent!.startsWith(title));
     expect(said.closest('.message')!.className).toContain('info');
-    expect(said.closest('.message')!.textContent).toBe(`Informação:${title} «À <i>ordem</i>».${rows}${CHANCE}`);
+    expect(said.closest('.message')!.textContent).toBe(`Informação:${title} «À <i>ordem</i>».${rows}${row_count <= 2 ? CHANCE : ''}${WRONG}`);
     expect(screen.queryByRole('checkbox', { name: otherAccount.confirm })).toBeNull();
     expect(inStep().length).toBeGreaterThan(2);
     expect(button(copy.submit).disabled).toBe(false);
@@ -1117,4 +1119,22 @@ test('a file of a checking account in a card account, never imported before: she
   answers.accounts.mockImplementation(() => json(200, [account('Conta')]));
   await openColumns();
   expect(signBox().getAttribute('aria-describedby')).toBeNull();
+});
+
+test('QA 9: the account was deleted in another window: said beside it, and in the step of the columns', async () => {
+  answers.accounts.mockImplementation(() => json(200, [account('Conta'), account('Outra')]));
+  open('/importar?account_id=Conta');
+  const accountField = await screen.findByRole<HTMLSelectElement>('combobox', { name: fileCopy.account });
+  answers.preview.mockImplementationOnce(() => problem(404, 'not_found'));
+  await userEvent.upload(screen.getByLabelText(fileCopy.field), FILE);
+  await userEvent.click(screen.getByRole('button', { name: fileCopy.submit }));
+  expect((await screen.findByRole('alert')).textContent).toBe('Esta conta já não existe. Escolha outra.');
+  expect(document.activeElement).toBe(accountField);
+  await userEvent.selectOptions(accountField, 'Outra');
+  await userEvent.click(screen.getByRole('button', { name: fileCopy.submit }));
+  answers.store.mockImplementationOnce(() => problem(404, 'not_found'));
+  await userEvent.click(await screen.findByRole('button', { name: copy.submit }));
+  expect((await screen.findByRole('alert')).textContent).toContain(
+    'Esta conta já não existe: foi eliminada noutra janela. Escolha outra em «1. Ficheiro», em cima.',
+  );
 });

@@ -142,7 +142,12 @@ export function ReportScreen() {
               )}
             </Panel>
           ) : (
-            <MonthReport summary={shown?.summary} month={shown?.month} accountId={shown?.accountId} />
+            <MonthReport
+              summary={shown?.summary}
+              month={shown?.month}
+              accountId={shown?.accountId}
+              accounts={shown?.accounts ?? []}
+            />
           )}
         </div>
       )}

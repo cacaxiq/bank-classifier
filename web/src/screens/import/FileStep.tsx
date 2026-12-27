@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { previewStatement, type Account, type ImportPreview, type Statement } from '../../api/client';
+import { ApiFailure, previewStatement, type Account, type ImportPreview, type Statement } from '../../api/client';
 import { Button } from '../../components/Button';
 import { FileField, SelectField } from '../../components/Field';
 import { Message } from '../../components/Message';
@@ -108,6 +108,8 @@ export function FileStep({
         const problem = fileProblem(failure);
         if (problem) {
           refuse({ file: problem });
+        } else if (failure instanceof ApiFailure && failure.code === 'not_found') {
+          refuse({ account: copy.accountGone });
         } else {
           setErrors({ step: messages.errors.unexpected });
         }

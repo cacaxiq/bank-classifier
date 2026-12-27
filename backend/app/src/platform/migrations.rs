@@ -44,6 +44,11 @@ pub const MIGRATIONS: &[Migration] = &[Migration {
 pub enum MigrationError {
     /// The store itself failed, outside any migration.
     Store(StoreFailure),
+    /// The store is damaged, and was not opened.
+    Damaged,
+    /// There is a journal, and it cannot be told whether it is of this store.
+    /// Neither was changed.
+    JournalUncertain,
     /// The store records a migration this program does not know.
     NewerStore,
     /// The copy before the migrations could not be made whole.
@@ -82,7 +87,7 @@ pub fn apply(
     if let Some(store_file) = existing {
         // Left by a process killed while copying. What cannot be removed here
         // refuses the update, if there is one to make.
-        let _ = remove_if_present(&partial_copy_path(store_file));
+        let _ = remove_partial_copy(store_file);
     }
     if pending.is_empty() {
         return Ok(());
@@ -164,15 +169,22 @@ pub fn copy_before_migration_path(store_file: &Path) -> PathBuf {
     beside(store_file, ".before-migration")
 }
 
-/// Where the copy is written until it is whole.
-fn partial_copy_path(store_file: &Path) -> PathBuf {
+/// Where the copy is written until it is whole. Also where a new store is made
+/// and where one with a journal is tried, before a copy is needed.
+pub fn partial_copy_path(store_file: &Path) -> PathBuf {
     beside(store_file, ".before-migration.partial")
+}
+
+/// With the journal it had, when it was a store being tried.
+pub fn remove_partial_copy(store_file: &Path) -> io::Result<()> {
+    remove_if_present(&beside(store_file, ".before-migration.partial-journal"))?;
+    remove_if_present(&partial_copy_path(store_file))
 }
 
 /// Removes the copy, and first the one a killed process left half made: when
 /// the whole one cannot be removed, it stays.
 pub fn remove_copy_before_migration(store_file: &Path) -> io::Result<()> {
-    remove_if_present(&partial_copy_path(store_file))?;
+    remove_partial_copy(store_file)?;
     remove_if_present(&copy_before_migration_path(store_file))
 }
 
@@ -186,17 +198,17 @@ fn beside(store_file: &Path, suffix: &str) -> PathBuf {
 /// whole and takes its name.
 fn copy_before_migration(store_file: &Path) -> io::Result<()> {
     let partial = partial_copy_path(store_file);
-    remove_if_present(&partial)?;
+    remove_partial_copy(store_file)?;
     let copied = write_copy(store_file, &partial)
         .and_then(|()| fs::rename(&partial, copy_before_migration_path(store_file)));
     if copied.is_err() {
         // The refusal is reported either way.
-        let _ = remove_if_present(&partial);
+        let _ = remove_partial_copy(store_file);
     }
     copied
 }
 
-fn write_copy(store_file: &Path, copy: &Path) -> io::Result<()> {
+pub fn write_copy(store_file: &Path, copy: &Path) -> io::Result<()> {
     let mut target = owner_only_options().create_new(true).open(copy)?;
     io::copy(&mut File::open(store_file)?, &mut target)?;
     // On the disk before the migration touches the store.
@@ -206,7 +218,7 @@ fn write_copy(store_file: &Path, copy: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::platform::store::{Store, STORE_FILE_NAME};
+    use crate::platform::store::{is_same_data, Store, STORE_FILE_NAME};
     use rusqlite::types::Value;
     use std::collections::BTreeMap;
     use tempfile::TempDir;
@@ -435,7 +447,9 @@ mod tests {
     fn no_migration_of_the_product_leaves_the_one_transaction() {
         let folder = tempfile::tempdir().unwrap();
         let store_file = folder.path().join(STORE_FILE_NAME);
-        fs::write(&store_file, "").unwrap();
+        // Empty, and a store: a file of no bytes is one that lost its content.
+        drop(Store::open(folder.path(), &[]).unwrap());
+        let empty = fs::read(&store_file).unwrap();
         let last = MIGRATIONS.len() as u32 + 1;
         let mut migrations: Vec<_> = MIGRATIONS
             .iter()
@@ -454,7 +468,7 @@ mod tests {
             failure: StoreFailure::Failed,
         };
         assert_eq!(refused, Some(failed));
-        assert_eq!(fs::read(&store_file).unwrap(), b"");
+        assert!(fs::read(&store_file).unwrap() == empty);
     }
 
     // SP-002/TC-2
@@ -593,7 +607,7 @@ mod tests {
             folder.number("SELECT count(*) FROM transactions WHERE description LIKE '% (2)'"),
             MANY
         );
-        assert!(fs::read(folder.copy()).unwrap() == original);
+        assert!(is_same_data(&fs::read(folder.copy()).unwrap(), &original));
     }
 
     // SP-015/TC-3: pages freed by a deletion are not in the journal, so undoing
@@ -673,7 +687,7 @@ mod tests {
 
         fs::remove_dir(folder.partial_copy()).unwrap();
         assert_eq!(folder.start(&[FIRST, GOOD]), Ok(()));
-        assert!(fs::read(folder.copy()).unwrap() == before);
+        assert!(is_same_data(&fs::read(folder.copy()).unwrap(), &before));
     }
 
     #[test]
