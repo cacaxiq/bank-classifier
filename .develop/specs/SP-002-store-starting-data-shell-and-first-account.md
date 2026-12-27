@@ -2,7 +2,7 @@
 id: SP-002
 title: Store, starting data, application shell and first account
 type: feature
-status: pending          # pending | in progress | accepted
+status: in progress
 order: 2
 wave: 2
 depends_on: [SP-001]

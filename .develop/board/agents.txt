@@ -1,6 +1,9 @@
 po|done|
-infra|done|
-reviewer|done|
-security|done|
 architect|done|
-qa|done|
+deploy|done|
+reviewer|idle|
+security|idle|
+qa|idle|
+infra|idle|
+dev-backend|working|T-038 port and stop
+dev-ux|working|T-007 design system

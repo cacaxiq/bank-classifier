@@ -1,9 +1,9 @@
 # State
 
-- **Current phase:** foundation
-- **Cycle:** 1
-- **Spec:** SP-001
-- **Foundation closed:** no
+- **Current phase:** implementation
+- **Cycle:** 2
+- **Spec:** SP-002
+- **Foundation closed:** yes
 - **Updated at:** 2026-12-26
 
 ## Standing permissions and autonomy

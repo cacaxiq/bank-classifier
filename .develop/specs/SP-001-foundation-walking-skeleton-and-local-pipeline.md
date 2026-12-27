@@ -2,7 +2,7 @@
 id: SP-001
 title: Foundation — walking skeleton, protected local API and local pipeline
 type: foundation
-status: in progress
+status: accepted
 order: 1
 wave: 1
 depends_on: []

@@ -51,3 +51,6 @@
 2026-12-27T01:17:26Z|team|||Finding 9 resolved
 2026-12-27T01:18:58Z|qa|team|SP-001|QA approved: 9 of 10 criteria met, publication pending
 2026-12-27T01:19:11Z|user|team|foundation|foundation approved by project owner
+2026-12-27T01:21:15Z|deploy|user|SP-001|Published: running on this computer from commit 2db1950
+2026-12-27T01:21:43Z|team|dev-backend|SP-002|T-038, T-005, T-006 assigned
+2026-12-27T01:21:44Z|team|dev-ux|SP-002|T-007 assigned
