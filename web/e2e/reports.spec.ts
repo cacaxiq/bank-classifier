@@ -238,6 +238,31 @@ test('S-007/AC-9 to AC-12, SP-013/TC-2: the months compared, a category followed
     ['dezembro de 2025 sem compras do cartão', '0,00 €', '-50,00 €', '-100%'],
     ['novembro de 2025 desde 03/11 · sem compras do cartão', '50,00 €', '—', '—'],
   ]);
+  // A window made narrower: the page is never wider than it, not even while the
+  // charts are still drawn at the width they had. Seen as the window changes, without a wait.
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect.poll(async () => (await chart.boundingBox())!.width).toBeGreaterThan(500);
+  const narrower = page.evaluate(
+    () =>
+      new Promise<{ page: number; window: number; drawn: number }>((resolve) =>
+        window.addEventListener(
+          'resize',
+          () =>
+            resolve({
+              page: document.documentElement.scrollWidth,
+              window: window.innerWidth,
+              drawn: Number(document.querySelector('.months__scale')!.getAttribute('width')),
+            }),
+          { once: true },
+        ),
+      ),
+  );
+  await page.evaluate(() => undefined);
+  await page.setViewportSize({ width: 320, height: 800 });
+  const seen = await narrower;
+  // It was seen in time: the chart has not been measured again.
+  expect(seen.drawn).toBeGreaterThan(500);
+  expect(seen.page).toBeLessThanOrEqual(seen.window);
   await inEveryLook(page, () => expect(followed).toBeVisible());
   await page.setViewportSize({ width: 1280, height: 800 });
   await followed.getByRole('link').first().click();

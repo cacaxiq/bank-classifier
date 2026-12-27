@@ -38,3 +38,5 @@ The product runs only in the Linux container of the team. The owner has a comput
 - On macOS, each version has to be allowed again in the settings.
 - The runs, their logs and the test results are public. Nothing personal can be in them: the workflow has only the repository.
 - The hosted run is also the independent re-run that ADR 0009 said was missing, for the tests. The ledger and the audit stay local.
+
+**Note (2026-12-27):** WebKit is tested on the two Macs only; see SP-017, last version.

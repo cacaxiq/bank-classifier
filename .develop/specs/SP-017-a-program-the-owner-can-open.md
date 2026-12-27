@@ -11,7 +11,7 @@ owners: [infra, dev-backend, dev-frontend]
 priority: 1
 estimate: L
 change: C-011
-version: 2
+version: 3
 external:
 date: 2026-12-27
 ---
@@ -169,3 +169,5 @@ The names in Portuguese change with the version of the system and could not be r
   - On the runners, the page is opened by the real `open` and `explorer.exe`, with a space and accents in the path.
   - **Only the owner can do**, before the first push of the workflow: on GitHub, Settings → Actions → General, approval of workflows from forks for **all external contributors**, and read-only workflow permissions.
   - Tasks updated: T-068, T-069.
+
+- **Version 3 — 2026-12-27.** Behavior 12 and TC-11: the end-to-end suite runs in Chromium and Firefox on the three machines, and in WebKit on the two Macs. WebKit is the engine of Safari, which nobody has on Windows; there it is a test build whose Tab behaves differently. The six journeys that failed only there were read one by one, and none showed a fault of its own. Decided by the team under the owner's autonomy grant.

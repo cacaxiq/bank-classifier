@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 import { messages } from '../src/messages';
 import { inEveryLook } from './checks';
 import { newDataDir, readToken, removeDataDir, startApplication } from './harness.mjs';
@@ -112,8 +112,13 @@ test('SP-003/TC-5: home screen and step 2 of an import open, the program stops',
   await expect(page.getByRole('row', { name: /Conta à ordem CGD/ }).getByRole('cell').nth(1)).toHaveText('0');
 });
 
-test('leaving a page whose requests are on their way is not a program that stopped', async ({ page, program }) => {
+test('leaving a page whose requests are on their way is not a program that stopped', async ({
+  page,
+  program,
+  browserName,
+}) => {
   const { address } = await program.start();
+  const { origin } = new URL(address);
   // Safari complains of a request made while the page goes away.
   const complaints: string[] = [];
   page.on('pageerror', (error) => complaints.push(error.message));
@@ -121,15 +126,35 @@ test('leaving a page whose requests are on their way is not a program that stopp
   await nameField(page).fill('Conta à ordem CGD');
   await nameField(page).press('Enter');
   await expect(heading(page, accounts.title)).toBeVisible();
-  let asked = 0;
-  await page.route('**/api/categories', async () => void (asked += 1));
+
+  // On their way: a request of the product, one of this test and the next page.
+  // The one that leaves is still there until the next one comes.
+  const held = new Map<string, Route>();
+  const hold = (route: Route) => void held.set(new URL(route.request().url()).pathname, route);
+  await page.route('**/api/categories', hold);
   await page.getByRole('navigation').getByRole('link', { name: messages.navigation.entries.transactions }).click();
-  await expect.poll(() => asked).toBe(1);
-  await page.unroute('**/api/categories');
-  await page.goto(`${new URL(address).origin}/contas`);
+  await expect.poll(() => held.has('/api/categories')).toBe(true);
+  await page.route(`${origin}/test/*`, hold);
+  await page.evaluate(() => void fetch('/test/held').catch(() => fetch('/test/heard')).catch(() => {}));
+  await expect.poll(() => held.has('/test/held')).toBe(true);
+  await page.route(`${origin}/contas`, hold);
+  const questions: string[] = [];
+  page.on('request', (request) => {
+    if (new URL(request.url()).pathname === '/api/session') questions.push(request.url());
+  });
+  const arrived = page.goto(`${origin}/contas`);
+  await expect.poll(() => held.has('/contas')).toBe(true);
+  if (browserName === 'chromium') {
+    // Firefox and Safari give the requests up by themselves. Here they fail one
+    // after the other: once the page answers to the second, it has to the first.
+    await held.get('/api/categories')!.abort();
+    await held.get('/test/held')!.abort();
+    await expect.poll(() => held.has('/test/heard')).toBe(true);
+  }
+  await held.get('/contas')!.continue();
+  await arrived;
   await expect(heading(page, accounts.title)).toBeVisible();
-  await page.goBack();
-  await expect(heading(page, messages.transactions.title)).toBeVisible();
-  await expect(heading(page, notResponding.title)).toHaveCount(0);
+  // The one of the new page, when it opens. The one that left asked nothing.
+  expect(questions).toHaveLength(1);
   expect(complaints).toEqual([]);
 });

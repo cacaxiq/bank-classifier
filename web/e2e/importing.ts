@@ -49,7 +49,9 @@ export const test = testOnFreshData.extend<Fixtures>({
 export const step = (page: Page, name: string) => page.getByRole('heading', { level: 2, name });
 export const fileField = (page: Page) => page.getByLabel(fileCopy.field);
 export const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
-export const select = (page: Page, name: string) => page.getByRole('combobox', { name });
+// Exact: "Categoria" is also how the name of each movement's list begins, and
+// for a moment two screens can be in the page.
+export const select = (page: Page, name: string) => page.getByRole('combobox', { name, exact: true });
 export const reading = (page: Page) => page.getByRole('table', { name: copy.reading }).getByRole('row');
 
 export async function read(page: Page, file: Parameters<Locator['setInputFiles']>[0]) {

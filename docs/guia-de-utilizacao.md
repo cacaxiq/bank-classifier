@@ -62,6 +62,15 @@ Cada extrato vai para a **sua** conta: uma para a conta à ordem e uma para cada
 
 **Pôs um ficheiro na conta errada?** Vá a «Histórico», prima **Eliminar** na linha desse ficheiro e confirme. Só depois o importe na conta certa.
 
+### Ver para onde vai o dinheiro
+
+1. Em «Movimentos», prima **Categorizar estes movimentos**. Cerca de metade fica por categorizar da primeira vez: é normal. Comece por «Mais repetidos primeiro».
+2. Escolha a categoria na linha do movimento. O programa pergunta se quer uma regra para os parecidos e mostra quais mudam. Enganou-se? Prima **Anular regra**, ou vá mais tarde a «Regras».
+3. Abra «**Relatório**» para ver um mês: o que entrou, o que saiu e onde gastou mais. Prima qualquer valor para ver os movimentos que o formam.
+4. Abra «**Evolução**» para comparar os meses. As barras às riscas são meses incompletos: não as leia como poupança.
+
+Exporte a conta à ordem e o cartão **até ao mesmo dia**. Se o cartão acabar antes, os últimos meses parecem mais baratos do que foram.
+
 Para ler bem os números:
 
 - Nos meses anteriores ao primeiro extrato do cartão, as despesas aparecem mais baixas do que foram: faltam as compras do cartão.

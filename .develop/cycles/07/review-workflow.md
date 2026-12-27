@@ -45,4 +45,50 @@ Scope: T-068 and T-069 of SP-017 (version 2), uncommitted in this clone, against
 
 **Only the user can do:** the two settings of GitHub Actions before the first push, if not done yet; then follow the guide with no other help (TC-12).
 
-VERDICT: REJECTED
+First look: sent back for one sentence of the guide (closed in the second look below).
+
+# Second look
+
+Reviewed: commit `2a763dd` on `fix-program`, and the guide as it is now, against the product of cycle 08. Experiments ran in a copy, `/tmp/tmp.tgmokyWpxL`, on Linux, with Chromium only. The lines above are as they were; the verdict that counts is the last one.
+
+No blocking finding. Finding 1 is closed, and suggestions 2 to 6 were taken in.
+
+## The kill tests
+
+**They cannot pass without having reached their moment.** The loop ends well only when the process was ended by the limit of file size, the journal is there and the store is partly written; what follows is checked on that same store. After 40 tries without it the test fails.
+
+- A try that comes too late is not simply thrown away: the next start has to show no movement of the import, or the store exactly as it was. So a wrong undoing still fails.
+- On Linux both reached it at the first try, in two runs. With the journal off, or kept in memory, the four tests of a cut fail, at the first try too.
+- Changed on purpose, and right: a `500` before the end is accepted, because on macOS the product can answer that it failed. An import or a deletion that succeeded is still refused.
+- The number of tries is said only when all of them fail. To print it always would show a machine that needs many.
+
+## The two fixes and the other tests
+
+- **`client.ts`: right.** Its unit test fails without the mark of leaving, and without the return by `pageshow`. The price is small: for 5 seconds after an attempt to leave that did not happen, a program that really stopped is told only as a failed request.
+- **`components.css`: right by reading**, but see suggestion 7.
+- The limits of 180 and 20 seconds make a real fault slower to show, not hidden. The limits of each test that were taken out were all lower or equal, so nothing else changed. `reports.spec.ts` has one check more. In `year.spec.ts` the way to a link starts at the first control of the page and still goes by Tab.
+- `workflow-test.mjs`: 77 passed. It refuses one engine less on the Macs and on Windows.
+
+## Suggestions
+
+7. **`web/e2e/checks.ts:19` (dev-frontend): `expectToFit` is weaker, and nothing here protects the fix of the chart.** It now waits up to 20 seconds for the page to fit, so a page too wide for a moment passes; one that stays too wide still fails. The fix is about that moment ("the page never gets wider than it"). With `max-width` taken out, both tests of the reports pass in Chromium, with the new check and with the old one, so only the other engines could show it, and with the new check they no longer would. Measure at once in the test of the chart, or keep the reason written beside the rule, as it is, and accept it.
+8. **`web/e2e/stopped-program.spec.ts:115` (dev-frontend):** the new test passes in Chromium without the fix, as expected of a fault of Safari and Firefox. Nobody has written that it was seen to fail in one of them. The unit test is what proves the fix here.
+9. **SP-017 (architect):** WebKit is no longer run on Windows. The reason is good and is in the notes of T-068, but Behavior 12 and TC-11 still say three engines on each machine. The words have to change before the spec is accepted.
+10. **`README.md:7` (infra):** it says that the monthly report and its evolution are still to come. They exist since cycle 08.
+11. **`docs/guia-de-utilizacao.md`, point 4 (infra):** it stops at "Importar", and never says where to see where the money went. One line is enough: «Relatório» shows a month, «Evolução» compares the months, both in the menu, under «Análise».
+
+## The guide, read again
+
+- The version is now looked for by its words, and the lines above it on a Mac are said to be normal. The second window, `por-testar`, purchases shown as «Entrada», what is lost without a copy: all there and true.
+- Every screen, button and text of the product that it names is in the product of today. No step sends her to a terminal, and none asks her to turn a protection off.
+- On a Mac, after a copy is put back, the page may not open by itself: the guide says so and gives a way that works with the program as it is. It is a way around: the program still does not take its folder back from other accounts, and the guide does not say that they could read it. That stays with the architect.
+
+## Not verified, skipped, only the user
+
+**Not verified:** Firefox and WebKit, macOS and Windows, so the late tries of the kill tests and the two faults of the browsers were not seen; the runs on GitHub; the names of the buttons of the systems in Portuguese.
+
+**Skipped or deviated:** the full suites were not rerun. Whether the fingerprints of the workflow are safe is for the security look that T-068 asks for.
+
+**Only the user can do:** follow the guide with no other help (TC-12).
+
+VERDICT: APPROVED

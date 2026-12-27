@@ -106,4 +106,60 @@ It asks for nothing unsafe: no command, never turn off the protection, stop when
 
 2 new findings, both low: C20 and C21. C19 closed. Nothing reaches `security.block_on: high`. The workflow may be pushed; the first file goes to the owner only after the team has read the summary of a green run.
 
+First look: approved. The verdict in force is the last line of this file.
+
+## Third round
+
+2026-12-27, on commit `2a763dd` of `fix-program`. Only what was asked: the engines of each machine, the new fingerprints and `web/src/api/client.ts`. The changed Rust tests were not reviewed. Attempts were made on Linux, on a copy of the workflow. The run on the test branch had not ended; it offers no file, because `deliver` runs only on `main`.
+
+### Script injection: none
+
+The new output `names` is one of two texts written in the step itself, chosen by `matrix.system`, which is also written in the file. No commit, branch, title or name of a person reaches it. It goes to the next steps by `env`, never by `${{ }}` inside a script. The one variable without quotes, `${engines//,/ }`, is meant to be split and holds only those texts. The suites that run before cannot change it: the `env` of a step wins over what they may leave for later steps.
+
+### An engine that is skipped
+
+| Case | Result |
+|---|---|
+| The output is empty, or has an empty or unknown name | the end-to-end suite refuses to start and the job fails |
+| An engine is not installed | the step fails, the suite does not run, the job fails, no file |
+| `matrix.system` is something else | all three engines |
+| WebKit on Windows | left out on purpose; the summary names the engines that ran, from the same output that the suite uses |
+
+No engine can be left out by accident with this file and still lead to a file. **One is left out by decision**: the delivered Windows program is not tested in WebKit. That is acceptable: Safari does not exist there, and the same interface is tested in WebKit on both Macs. In one engine a test may skip itself (`planted-worker.spec.ts`, no service workers); it says "NOT VERIFIED" in the log.
+
+What the workflow test cannot see is a change inside `web/`: a test that skips itself or an engine taken out of `playwright.config.ts`. That is for the code review, as with any test. Observation, not a finding.
+
+### C20: stays closed
+
+`node scripts/workflow-test.mjs`: 77 passed, 0 failed. All that the first look got accepted is now refused, and so are 10 new attempts: one engine less on the Macs, an output that names other engines than those installed, no output, the variable of the suite taken out, `--grep`, a summary that says three engines, another `id`, a Mac called `windows`, another `fail-fast`, and a key hidden after U+2028. The fingerprint covers the script, the condition and the values of each step, and the job. The cases of C21 are in the same test and pass.
+
+A fingerprint shows that something changed, not that the change is good: whoever renews one has to read the step. The four renewed here were read.
+
+### `client.ts`: hides nothing that matters
+
+- For at most 5 seconds after the page begins to leave, a failed request does not ask whether the program stopped. The failure itself is not hidden: the request still fails, and the screen gets the general error.
+- If she stays, the next request that fails after that asks, and the "stopped" or "open it again" screen appears. Coming back to the page ends the wait at once.
+- It protects nothing: the program refuses a request without the right token whatever the page thinks. In those seconds no data is shown that would not be shown before.
+- The cost is small: if the program really stops in those seconds and she stays, she reads a general error first and the reason at the next action.
+
+This was read, with its unit tests; it was not tried in a browser here.
+
+### Not verified
+
+- The run on GitHub, and so the engines on the real machines. The run of `main` at 12:55 UTC failed: there is no file to give to the owner yet.
+- Safari itself: WebKit of Playwright stands for it.
+
+### Skipped or deviated
+
+- The verdict line of the first look was replaced by a sentence, so that the file has only one. Nothing else above was changed.
+- The end-to-end suite and the scans were not run again. The copy is in `/tmp/sec07.1uD3gK/wf3`.
+
+### Only the user can do
+
+- Nothing new.
+
+### Verdict of the third round
+
+No new finding. C19, C20 and C21 closed. As before, a file goes to the owner only from a green run of `main`, after the team has read its summary.
+
 VERDICT: APPROVED
