@@ -363,3 +363,4 @@
 2026-12-27T21:22:08Z|reviewer|team|SP-022|Last difference approved
 2026-12-27T21:24:38Z|team|user|SP-022|The last cycle is committed; the final version is being built and tested
 2026-12-27T21:46:14Z|deploy|user|SP-009|Published: groups by place, Excel and other files
+2026-12-27T21:55:36Z|deploy|team|SP-022|Final version: Windows green; on the Apple Mac three tests corrected, the product unchanged

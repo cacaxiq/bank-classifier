@@ -78,41 +78,33 @@ test('an import refused for what another window did: the box to confirm is in si
   importing: page,
   application,
 }) => {
-  const file = bankExport(
-    Array.from({ length: 6 }, (_, index) => [String(index + 10), `COMPRA ${index} LOJA`, '-12.30'] as const),
-  );
+  const ask = askingDirectly(page.request, application);
   const box = page.getByRole('checkbox', { name: messages.import.otherAccount.confirm });
   const submit = button(page, columnsCopy.submit);
   // Wherever the window ends: at some of these heights the box comes under the bar.
-  const open = async () => {
+  for (const height of [500, 560, 620, 680, 720, 760, 800, 840, 900]) {
+    // Movements that no account has yet, so that nothing is said when she reads them.
+    const file = bankExport(
+      Array.from({ length: 6 }, (_, index) => [String(index + 10), `COMPRA ${index} LOJA`, `-${height}.${10 + index}`] as const),
+    );
+    await page.setViewportSize({ width: 1280, height });
+    await page.reload();
     await goTo(page, messages.navigation.entries.import);
     await select(page, fileCopy.account).selectOption('Conta à ordem CGD');
     await read(page, inMemory('ordem.csv', file));
     await expect(submit).toBeEnabled();
-  };
-  await open();
-  await fillAccount(askingDirectly(page.request, application), {
-    name: 'Outra conta',
-    type: 'checking',
-    file,
-    headerRow: 13,
-    columns: ['Data lançamento', 'Descrição', 'Montante'],
-    rows: 6,
-  });
-  // The screen was read before that: each answer says so again.
-  let hides = true;
-  await page.route('**/api/imports/preview', async (route) => {
-    const response = await route.fetch();
-    const preview = (await response.json()) as Record<string, unknown>;
-    if (hides) delete preview.found_in_other_account;
-    await route.fulfill({ response, json: preview });
-  });
-  for (const height of [500, 560, 620, 680, 720, 760, 800, 840, 900]) {
-    hides = true;
-    await page.setViewportSize({ width: 1280, height });
-    await page.reload();
-    await open();
-    hides = false;
+    await expect(box).toHaveCount(0);
+    // The other window. Done for real, and not by changing the answer to the
+    // first one: WebKit does not show an upload to the test, which would ask
+    // again without the file.
+    await fillAccount(ask, {
+      name: `Outra conta ${height}`,
+      type: 'checking',
+      file,
+      headerRow: 13,
+      columns: ['Data lançamento', 'Descrição', 'Montante'],
+      rows: 6,
+    });
     await page.evaluate(() => window.scrollTo(0, 0));
     await submit.evaluate((element: HTMLElement) => element.focus({ preventScroll: true }));
     await page.keyboard.press('Enter');
@@ -188,7 +180,8 @@ for (const width of [1280, 320]) {
         // From here the place is hers.
         await page.mouse.move(width / 2, 300);
         await page.mouse.wheel(0, -100);
-        await expect.poll(() => placeOf(page)).toBe(Math.max(0, place - 100));
+        // From a place kept to less than two pixels, as above.
+        await expect.poll(async () => Math.abs((await placeOf(page)) - Math.max(0, place - 100))).toBeLessThanOrEqual(2);
       });
     }
     expect(kept).toBeGreaterThan(5);

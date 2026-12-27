@@ -59,7 +59,8 @@ for (const [what, address, expected] of [
 ] as const) {
   test(`SP-022/TC-3: a process that is looked at: ${what}`, async () => {
     const seen = await helper.lookAt({ listen: address });
-    expect(seen.elsewhere).toEqual(expected);
+    // Every address of the computer: `lsof`, on the Macs, writes it as a star.
+    expect(seen.elsewhere.map((one) => (one === '*' ? '0.0.0.0' : one))).toEqual(expected);
     expect(seen.looks).toBeGreaterThan(0);
   });
 }
