@@ -8,6 +8,7 @@ import { Panel } from '../../components/Panel';
 import { Table } from '../../components/Table';
 import { fillText, formatCount, formatCounted } from '../../format';
 import { messages } from '../../messages';
+import { focusInSight } from '../../components/focus';
 
 const copy = messages.rules.list;
 
@@ -107,7 +108,7 @@ export function RulesPanel({
           <Button
             onClick={() => {
               // This button is about to go away.
-              field.current?.focus();
+              focusInSight(field.current);
               setSearch('');
               setCategoryId('');
               setOnlyOwn(false);

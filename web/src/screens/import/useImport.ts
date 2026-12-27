@@ -12,6 +12,7 @@ import {
   type Statement,
 } from '../../api/client';
 import { importProblem } from './problems';
+import { focusInSight } from '../../components/focus';
 
 /** The refusals that ask for a confirmation. */
 const MISSING: Partial<Record<ProblemCode, keyof Confirmed>> = {
@@ -86,7 +87,7 @@ export function useImport({
           confirm(missing, false);
           busy(false);
         });
-        (missing === 'moneyIn' ? moneyInBox : otherAccountBox).current?.focus();
+        focusInSight((missing === 'moneyIn' ? moneyInBox : otherAccountBox).current);
         return;
       }
       setRefused(importProblem(failure));

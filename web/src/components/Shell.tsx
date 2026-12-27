@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { Link, NavLink, useLocation } from 'react-router';
+import { Link, NavLink, useLocation, useNavigationType } from 'react-router';
 import { onImportFailed } from '../api/client';
 import { messages } from '../messages';
 import { Brand } from './Brand';
@@ -45,14 +45,19 @@ export function Shell({
     setOpen(false);
   }
 
-  // A new screen starts at its beginning, also for the keyboard.
+  // A new screen starts at its beginning, also for the keyboard. Going back, the
+  // browser gives her the place where she was.
+  const wentBack = useNavigationType() === 'POP';
   const previousPath = useRef(pathname);
   useEffect(() => {
     if (previousPath.current !== pathname) {
       previousPath.current = pathname;
-      focusMain();
+      main.current?.focus({ preventScroll: true });
+      if (!wentBack) {
+        document.documentElement.scrollTop = 0;
+      }
     }
-  }, [pathname, focusMain]);
+  }, [pathname, wentBack]);
 
   useEffect(watchPresses, []);
 

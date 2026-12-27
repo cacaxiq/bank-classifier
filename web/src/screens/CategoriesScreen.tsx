@@ -4,7 +4,7 @@ import { changeCategory, listCategories, type Category } from '../api/client';
 import { Button } from '../components/Button';
 import { Failure } from '../components/Failure';
 import { FilledText } from '../components/FilledText';
-import { focusIsLost, restOnHeading } from '../components/focus';
+import { focusInSight, focusIsLost, restOnHeading } from '../components/focus';
 import { Message } from '../components/Message';
 import { Page } from '../components/Page';
 import { useFocusMain } from '../components/Shell';
@@ -64,7 +64,7 @@ export function CategoriesScreen() {
     }
     leaving.current = false;
     if ('id' in at) {
-      buttonOf(at.id, at.task)?.focus();
+      focusInSight(buttonOf(at.id, at.task));
     } else {
       restOnHeading(headings.current[at.kind] ?? null, () =>
         at.next.map((id) => buttonOf(id, 'rename')).find((button) => button),

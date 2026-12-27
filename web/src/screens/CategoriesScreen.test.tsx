@@ -191,7 +191,9 @@ test('S-004/AC-2: a new category: its name is checked, a taken one is refused, a
   expect(document.activeElement).toBe(field());
   const refused = async (written: string, reason: string) => {
     await userEvent.clear(field());
-    if (written) await userEvent.type(field(), written);
+    // At once: a long name key by key is slow when the machine is busy.
+    await userEvent.click(field());
+    await userEvent.paste(written);
     await press('Criar categoria');
     expect((await screen.findByRole('alert')).textContent).toBe(reason);
     expect(document.activeElement).toBe(field());

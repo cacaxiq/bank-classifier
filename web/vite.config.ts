@@ -12,6 +12,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     include: ['src/**/*.test.{ts,tsx}', 'e2e/**/*.test.mjs', 'eslint.config.test.mjs'],
+    setupFiles: ['./test-setup.mjs'],
     restoreMocks: true,
     // The tests of the tokens read the style sheets.
     css: true,

@@ -5,7 +5,7 @@ import { ButtonLink } from '../../components/Button';
 import { Category } from '../../components/Category';
 import { Failure } from '../../components/Failure';
 import { SelectField } from '../../components/Field';
-import { focusIsLost, restOnHeading } from '../../components/focus';
+import { focusInSight, focusIsLost, restOnHeading } from '../../components/focus';
 import { Pages } from '../../components/Pages';
 import { EmptyState, Panel } from '../../components/Panel';
 import { Table } from '../../components/Table';
@@ -276,7 +276,7 @@ export function TransactionsPanel({
         <Failure
           onRetry={() => {
             // The button pressed is about to go away.
-            heading.current?.focus();
+            focusInSight(heading.current);
             onRetry();
           }}
         />

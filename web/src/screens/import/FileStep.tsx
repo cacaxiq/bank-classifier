@@ -6,6 +6,7 @@ import { Message } from '../../components/Message';
 import { Panel } from '../../components/Panel';
 import { messages } from '../../messages';
 import { fileProblem } from './problems';
+import { focusInSight } from '../../components/focus';
 
 const copy = messages.import.file;
 
@@ -63,7 +64,7 @@ export function FileStep({
 
   function refuse(found: Errors) {
     setErrors(found);
-    (found.account ? accountField : fileField).current?.focus();
+    focusInSight((found.account ? accountField : fileField).current);
   }
 
   async function submit(event: FormEvent) {

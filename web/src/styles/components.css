@@ -1122,9 +1122,21 @@
     padding-inline: var(--space-6);
   }
 }
+/* A grid at every width, of which only the columns change. When it became one at
+   a certain width, Safari lost the place: a window made wider or narrower went
+   back to the top of the page. */
+.shell--nav {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+.shell--nav > .shell__bar,
+.shell--nav > .shell__main {
+  width: 100%;
+}
 @media (min-width: 64rem) {
   .shell--nav {
-    display: grid;
+    align-content: normal;
     grid-template-columns: var(--width-sidebar) minmax(0, 1fr);
   }
   .shell--nav > .shell__bar {

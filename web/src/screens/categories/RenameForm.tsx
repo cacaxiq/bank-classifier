@@ -3,6 +3,7 @@ import { changeCategory, type Category } from '../../api/client';
 import { TextField } from '../../components/Field';
 import { messages } from '../../messages';
 import { isGone, nameProblem, refusedName } from './name';
+import { focusInSight } from '../../components/focus';
 
 const copy = messages.categories;
 
@@ -34,13 +35,13 @@ export function RenameForm({
 
   // To write another name, or to go to its end and correct it.
   useEffect(() => {
-    field.current?.focus();
+    focusInSight(field.current);
     field.current?.select();
   }, []);
 
   function refuse(problem: string) {
     setError(problem);
-    field.current?.focus();
+    focusInSight(field.current);
   }
   async function submit(event: FormEvent) {
     event.preventDefault();

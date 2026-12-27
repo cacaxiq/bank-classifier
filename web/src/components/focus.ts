@@ -1,4 +1,23 @@
 /**
+ * Moves the focus to something that may be out of sight, and shows it. Safari
+ * scrolls to what takes the focus only some time later, and not at all when the
+ * page changes meanwhile, as it does after a dialog closes: so it is not left to
+ * the browser. What is already in sight does not move.
+ */
+export function focusInSight(element: HTMLElement | null | undefined) {
+  if (!element) {
+    return;
+  }
+  element.focus({ preventScroll: true });
+  const { top, bottom } = element.getBoundingClientRect();
+  // Under a message that follows her down the page it is not in sight either.
+  const covered = parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0;
+  if (top < covered || bottom > window.innerHeight) {
+    element.scrollIntoView?.({ block: 'center' });
+  }
+}
+
+/**
  * After something of a list has gone: the focus rests on the heading of the
  * list, the window does not move, and the first Tab goes on to `next`, which
  * is looked for only then. Leaving the heading forgets it.
@@ -13,7 +32,7 @@ export function restOnHeading(heading: HTMLElement | null, next: () => HTMLEleme
       const target = next();
       if (target) {
         event.preventDefault();
-        target.focus();
+        focusInSight(target);
       }
     }
   }

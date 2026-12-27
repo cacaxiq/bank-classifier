@@ -53,6 +53,11 @@ afterEach(() => {
 });
 
 const field = () => screen.findByRole<HTMLInputElement>('textbox', { name: copy.name });
+/** A long text key by key takes longer than a test has, when the machine is busy. */
+async function writeAtOnce(input: HTMLInputElement, text: string) {
+  await userEvent.click(input);
+  if (text) await userEvent.paste(text);
+}
 const describedBy = (element: HTMLElement) =>
   (element.getAttribute('aria-describedby') ?? '')
     .split(' ')
@@ -84,7 +89,7 @@ test.each([
   ['81 characters', 'a'.repeat(81), copy.nameTooLong],
 ])('a name with %s is refused beside the field, without a request', async (_what, name, error) => {
   const input = await field();
-  if (name) await userEvent.type(input, name);
+  await writeAtOnce(input, name);
   await userEvent.click(screen.getByRole('button', { name: copy.submit }));
   expect(screen.getByRole('alert').textContent).toBe(error);
   expect(describedBy(input)).toContain(error);
@@ -95,8 +100,14 @@ test.each([
 });
 
 test('80 characters are accepted, counted as the person sees them', async () => {
-  await userEvent.type(await field(), `${'😀'.repeat(80)}{Enter}`);
+  // 120 units of text, and 80 characters: an emoji is two units and one of them.
+  const name = `${'😀'.repeat(40)}${'ã'.repeat(40)}`;
+  const input = await field();
+  await writeAtOnce(input, name);
+  expect(input.value).toBe(name);
+  await userEvent.keyboard('{Enter}');
   await screen.findByRole('heading', { level: 1, name: messages.accounts.title });
+  expect(answers.create).toHaveBeenCalledExactlyOnceWith({ name, type: 'checking' });
 });
 
 test.each([
