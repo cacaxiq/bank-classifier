@@ -15,7 +15,7 @@ Spec: [[SP-005-excel-files-header-row-and-more-formats]] · Story: [[S-002-excel
 
 ## What to do
 
-SP-005 Behavior 4a, 4b and 4c, test-first, in `core/importing/table.rs` and `row.rs`; `readable_row_count` in the preview; the code `header_missing`. Extend the contract file. These functions are the base of the spreadsheet rows, the header choice and the separator detection of T-016.
+SP-005 Behavior 4a, 4b, 4c and 5b, test-first, in `core/importing/table.rs` and `row.rs`; `readable_row_count` in the preview; the code `header_missing`. Extend the contract file. These functions are the base of the spreadsheet rows, the header choice and the separator detection of T-016.
 
 ## Contracts and boundaries
 
@@ -23,7 +23,7 @@ SP-005 Behavior 4a, 4b and 4c, test-first, in `core/importing/table.rs` and `row
 
 ## Acceptance criteria covered
 
-SP-005/TC-3 to TC-6, TC-8 (API side).
+SP-005/TC-3 to TC-6, TC-8, TC-10 (API side).
 
 ## Required tests
 

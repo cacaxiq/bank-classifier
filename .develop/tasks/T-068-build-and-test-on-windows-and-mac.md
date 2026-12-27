@@ -15,7 +15,7 @@ Spec: [[SP-017-a-program-the-owner-can-open]]
 
 ## What to do
 
-- `.github/workflows/program.yml`, as SP-017 Behavior 12.
+- `.github/workflows/program.yml`, as SP-017 Behavior 12 **and version 2**, whose conditions come from the security check of cycle 07.
 - `scripts/check-program.mjs`: the checks of the delivered file on the runner (TC-8 to TC-10) and what needs a Windows console (TC-3, TC-4).
 - The test of the workflow file (TC-7), called by `verify` (beside `secret-scan-test`), shown to fail for each point.
 - What the suites need to run on the two systems. A failure of the product goes back to dev-backend or dev-frontend; a test is not weakened.

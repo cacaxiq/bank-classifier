@@ -4,8 +4,8 @@ infra|idle|
 reviewer|idle|
 security|idle|
 qa|idle|
-dev-backend|idle|
-dev-frontend|idle|
 dev-database|idle|
-deploy|done|
-architect|working|Cycle 08: monthly report
+deploy|idle|
+architect|done|
+dev-backend|working|T-073 contract, reports
+dev-frontend|working|T-031 charts, report screens

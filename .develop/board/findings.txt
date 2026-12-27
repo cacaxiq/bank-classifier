@@ -22,7 +22,7 @@
 22|open|qa|architect|medium|SP-003|Without a header the first row is lost; a Débito column alone reads as money in
 23|closed|reviewer|dev-frontend|low|SP-004|The import screen sends the warning state instead of the person's confirmation
 24|closed|reviewer|dev-backend|low|SP-004|No test guards the order of rows that tie
-25|open|reviewer|architect|low|SP-007|The same file read by another date column adds rows twice
+25|closed|reviewer|architect|low|SP-007|The same file read by another date column adds rows twice
 26|closed|qa|dev-frontend|medium|SP-004|Saldo will be taken for the bank balance; card spending outside the totals is not explained
 27|closed|security|dev-backend|low|SP-015|Two crafted files with 12-digit amounts overflow the totals
 28|closed|reviewer|architect|medium|SP-006|A proposed rule text can be too broad and the dialog shows only a count

@@ -3,15 +3,15 @@ id: SP-008
 title: Manage categories
 type: feature
 status: pending          # pending | in progress | accepted
-order: 13
-wave: 8
-depends_on: [SP-006, SP-010]
+order: 16
+wave: 10
+depends_on: [SP-006, SP-010, SP-019]
 story: S-004
 owners: [dev-backend, dev-frontend]
 priority: 2
 estimate: M
 change:
-version: 7
+version: 8
 external:
 date: 2026-12-26
 ---
@@ -20,15 +20,13 @@ date: 2026-12-26
 
 ## Goal
 
-Marta sees every category with its kind, its fixed-commitment mark and how many transactions it holds, and can create, rename, mark, change the kind of and delete categories — with "Por categorizar", the only system category, protected.
+Marta sees every category with its kind, its fixed-commitment mark and how many transactions it holds, and can create, rename, mark, change the kind of and delete categories — with "Por categorizar", the only system category, protected. And a rule that she changes or deletes tells her what it leaves behind.
 
 ## Scope
 
-Included: `POST /categories`, `PATCH /categories/{id}`, `DELETE /categories/{id}`; the screen "Categorias".
+Included: `POST /categories`, `PATCH /categories/{id}`, `DELETE /categories/{id}`; the screen "Categorias"; what a rule lets go and leaves behind, in "Regras".
 
-Not included: the rules screen and `GET /rules`, which exist since SP-010; sub-categories, icons, colours, merging other than through deletion; import or export of categories.
-
-Open requirement points 2, 3 and 4 are **resolved** (PO, 2026-12-27 — see "Revisions" and [[plan]]): the working assumptions are confirmed, and changing a kind now has its own criterion and confirmation. This spec is no longer blocked.
+Not included: the rest of the rules screen and `GET /rules`, which exist since SP-010; sub-categories, icons, colours, merging other than through deletion; import or export of categories.
 
 ## Behavior
 
@@ -62,6 +60,14 @@ Read [[architecture]] sections 1.3 (Category), 3.2 (`CategoryInput`, `CategoryCh
 - Both dialogs fetch the category again when they open, so the counts they state are the current ones.
 - For "Por categorizar" the delete action and the kind are not offered; its row says "Esta categoria não pode ser eliminada nem mudar de tipo, porque recebe os movimentos que nenhuma regra reconhece." Renaming is offered.
 
+**5. What a rule lets go, and what it leaves behind** ("Regras" and "Anular regra").
+- `RulePreview.released_count`, always there with `rule_id` and absent without it: the movements that the rule decides now and that, as it would be, it would not decide any more. The dialog shows it for every change ("N movimentos deixam esta regra"), in place of the number it works out by itself today for some.
+- `RuleOutcome` of a change and `RuleDeletion` gain `left_by_hand`, absent when there are none: `transaction_count` and up to 5 `examples` (as in the preview) of the movements **set by hand, in the category that the rule had, with the text and the direction it had**. After a change, only those that the rule as it is now would not put in that category: when it has another category, or when its text or direction no longer takes them. A rule that only takes more says nothing.
+- The message of what was done adds: "N movimentos que escolheu à mão continuam em «C»." with the examples and the link "Ver os movimentos de «C»" (`category_id`). It covers the movement that the wrong rule began with, and the others corrected before the rule. Undoing at once ("Anular regra") keeps its own sentence about the movement corrected, with "Devolver o movimento", and does not repeat it when it is the only one left.
+- The store does not keep which movement a rule began with, and needs no migration for this.
+
+**6. Card payments.** Renaming "Pagamento do cartão de crédito" does not silence the note about payments without purchases (SP-019 Behavior 7). Changing its kind does what the confirmation says: its movements are counted, and the note goes.
+
 ## Acceptance criteria
 
 - **S-004/AC-1** — Given the product as delivered, When Marta opens the categories screen, Then she sees every category with its kind — "Receita", "Despesa" or "Transferência interna" — whether it is marked as "compromisso fixo", and how many transactions it holds; the starting categories of [[prd]] section 9 are all there. "Por categorizar" is none of the three kinds: its kind is shown as "Por categorizar (conta como receita ou despesa conforme o sinal)" and the fixed-commitment mark is not offered for it. *(Clarified 2026-12-27.)*
@@ -72,27 +78,34 @@ Read [[architecture]] sections 1.3 (Category), 3.2 (`CategoryInput`, `CategoryCh
 - **S-004/AC-6** — Given the category "Por categorizar", When Marta tries to delete it or change its kind, Then the product does not allow it and says why; renaming it is still allowed.
 - **S-004/AC-11** — Given any category other than "Por categorizar", starting or her own, When Marta changes its kind (for example "Outras receitas" from "Receita" to "Transferência interna"), Then a confirmation states how many transactions will count differently in totals and reports; after confirming, the category's transactions and rules stay where they are and every total and report counts them by the new kind; when the category leaves the kind "Despesa" its "compromisso fixo" mark is removed, and the confirmation says so; nothing changes if she cancels. *(Added 2026-12-27.)*
 
-S-004/AC-4 and AC-11 are checked here on the summary's `fixed_commitments_cents` and `other_spending_cents`, and on its income, spending and internal-transfer figures (SP-004); the monthly report screen (SP-012) shows the same figures.
+- **SP-008/TC-1** — Given a rule that decides movements, When a change of its text, direction or both is previewed, Then `released_count` is the number that leave it, and saving it lets go exactly those; also when it takes others at the same time.
+- **SP-008/TC-2** — Given a movement put by hand in a wrong category and the rule made from it, When that rule is given another category, or deleted, in "Regras", Then the message says that 1 movement chosen by hand stays in the category, names it and links there; given a change that only takes more movements, Then nothing is said.
+- **SP-008/TC-3** — Given card payments without purchases, When their category gets another name, Then the note still has the same number and sum.
+
+S-004/AC-4 and AC-11 are checked here on the summary's `fixed_commitments_cents` and `other_spending_cents`, and on its income, spending and internal-transfer figures (SP-004); the monthly report (SP-012) shows the same figures.
 
 ## Contracts and data
 
-- Adds `createCategory`, `changeCategory`, `deleteCategory`, schemas `CategoryInput`, `CategoryChange`, `CategoryDeletion`; error codes `name_taken`, `category_protected`.
+- Adds `createCategory`, `changeCategory`, `deleteCategory`, schemas `CategoryInput`, `CategoryChange`, `CategoryDeletion`; error codes `name_taken`, `category_protected`; `RulePreview.released_count`; `left_by_hand` in `RuleOutcome` and `RuleDeletion`. Written by T-022, first thing.
 - Writes `categories`, `category_assignments`, `rules`.
 
 ## Tasks
 
-- [[T-022-category-create-change-and-delete]] — dev-backend
-- [[T-023-categories-screen]] — dev-frontend
+1. [[T-022-category-create-change-and-delete]] — dev-backend, which starts with the contract
+2. At the same time: [[T-078-what-a-rule-lets-go-and-leaves-behind]] — dev-backend · [[T-023-categories-screen]] — dev-frontend
+3. [[T-079-what-a-rule-leaves-behind-in-regras]] — dev-frontend
 
 ## Tests
 
 - Unit: category invariants (unique normalized name, fixed commitment only on spending and cleared on leaving it, system category protected).
 - Business: AC-1 to AC-6 and AC-11 through the API; AC-4 asserted on the summary before and after; AC-5 with a category holding manual and rule-assigned transactions and two rules: all move to the chosen category even when a remaining rule matches them, manual stays `manual` (and becomes `default` when the receiver is "Por categorizar"), the others become `default`, and a rule created afterwards that matches takes only the latter; `GET /api/rules?category_id=` lists the two rules oldest first before the deletion. AC-11 with a starting and an own category: the summary before and after, transactions, sources and rules unchanged, the mark cleared on leaving spending.
-- UI: a category created is offered in the list of movements and in the form of "Regras", and a renamed one shows there; create, rename, mark, delete with move (counts and rules in the dialog; cancel changes nothing), change of kind (count, sentence about the mark present only when it applies; cancel changes nothing), and the protected category — three engines.
+- Business: TC-1 as a property over generated rules; TC-2; TC-3.
+- UI: TC-2; a category created is offered in the list of movements and in the form of "Regras", and a renamed one shows there; create, rename, mark, delete with move (counts and rules in the dialog; cancel changes nothing), change of kind (count, sentence about the mark present only when it applies; cancel changes nothing), and the protected category — three engines.
 - Accessibility: axe on the screen and both dialogs; keyboard only; errors linked to fields.
 
 ## Depends on
 
+- SP-019: the category of card payments found without its name (TC-3).
 - SP-010: `GET /rules`, for the rules that a deletion removes, and the screen "Regras", where new and renamed categories must show.
 - SP-006: rules exist and assignments have a source, which deletion must respect; the category select of the list must show new and renamed categories.
 
@@ -114,3 +127,5 @@ S-004/AC-4 and AC-11 are checked here on the summary's `fixed_commitments_cents`
 - **Version 6 — 2026-12-27.** What changed: order 13; the second point above. Change record: to be opened by the orchestrator. The spec had not started.
 
 - **Version 7 — 2026-12-27.** To take in when this spec is prepared: the category of card payments is found by its starting name, so renaming it must not silence the figure of older card bills (SP-011). Decided by the team under the owner's autonomy grant.
+
+- **Version 8 — 2026-12-27.** Prepared for cycle 08. What changed: order 16, wave 10. The points noted by versions 6 and 7 are now Behavior 5 and 6, TC-1 to TC-3: what a changed rule lets go is counted by the application (`released_count`); a rule changed or deleted says which movements chosen by hand stay where it had put them (`left_by_hand`); a new name does not silence the note about card payments, whose calculation is in SP-019. A change of a rule that only widens its text says nothing, because those movements are where the rule still puts them. The contract is written by T-022, after T-073, so that this spec can pass to the next cycle without leaving operations that do nothing. No story criterion changed. Tasks: T-078, T-079 new; T-022, T-023 updated. Change record: to be opened by the orchestrator. The spec had not started.

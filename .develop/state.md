@@ -2,7 +2,7 @@
 
 - **Current phase:** implementation
 - **Cycle:** 8
-- **Spec:** cycle 08 being planned (monthly report). SP-017 waits for the owner's yes to GitHub Actions (T-068, T-069)
+- **Spec:** SP-019, SP-012 and SP-013, in the same cycle. SP-008 goes to cycle 09, to keep one check a readable size. **Waiting for the owner:** a yes to GitHub Actions (SP-017: T-068, T-069)
 - **Foundation closed:** yes
 - **Updated at:** 2026-12-26
 
@@ -34,6 +34,8 @@
 | Closing the program is closing its window; the browser opens by itself | nothing to learn | an installer with an icon and a stop button |
 | "Next page" goes to the first movement not yet seen | nothing is skipped and nothing repeated | always go back to the first page |
 | At most 12 screenshots and 2 MB of evidence per cycle | cycle 06 alone added 9 MB to the repository | keep all |
+| Reports come before managing categories, grouping and other banks | it is what the owner asked for first, and nothing in them needs the others | the original order |
+| Charts are plain drawings beside their table, without a library | they stay readable without colour and add no dependency | a chart library |
 | No catch-all rule for transfers | it would be the oldest rule and block every transfer rule the person creates | categorize 66% of the account instead of 49%, with that cost |
 
 ## Queued requests

@@ -5,7 +5,7 @@ spec: SP-009
 story: S-006
 owner: dev-backend
 status: pending         # pending | in-progress | in-review | in-qa | done | blocked
-depends_on: []
+depends_on: [T-030]
 date: 2026-12-26
 ---
 
@@ -15,13 +15,13 @@ Spec: [[SP-009-group-transactions-by-merchant]] · Story: [[S-006-group-transact
 
 ## What to do
 
-- Group key as a pure function; `rule_text` of each group with the function of SP-006; `ListGroups`; the `group_id` filter of `ListTransactions`; `top_spending_groups` in the summary — SP-009 Behavior 1 to 4. Internal transfers excluded.
-- The group key never leaves the server; the contract test gains the rule "no free-text query parameter".
-- Extend the contract file.
+- `ListGroups` with the group key of T-030 (SP-012): SP-009 Behavior 2, internal transfers excluded; `rule_text` of each group with the function of SP-006; average and single category.
+- The key, `group_id` in `ListTransactions` and `top_spending_groups` exist since T-030.
+- The group key never leaves the server. Extend the contract file and generate the types.
 
 ## Contracts and boundaries
 
-- Creates: `GET /api/reports/groups`, `Group`, `GroupPage`; parameter `group_id` on `listTransactions`.
+- Creates: `GET /api/reports/groups`, `GroupPage`; more fields in `Group`.
 
 ## Acceptance criteria covered
 
@@ -29,8 +29,8 @@ S-006/AC-1 to AC-6 (API side); SP-009/TC-1.
 
 ## Required tests
 
-- Unit: key, totals, average rounding, single or mixed category.
-- Business: AC-1 to AC-6; a group's list sums to its total; no group counts the movements of a deleted import; TC-1.
+- Unit: average rounding, single or mixed category.
+- Business: AC-1 to AC-6; a group's list sums to its total; the ten largest groups are those of the summary; no group counts the movements of a deleted import; TC-1.
 
 ## Delivery notes
 <!-- filled in by the dev: what was done, files, how to run the tests, open items -->

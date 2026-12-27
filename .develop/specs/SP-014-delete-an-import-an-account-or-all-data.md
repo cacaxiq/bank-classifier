@@ -3,15 +3,15 @@ id: SP-014
 title: Delete an account or all data
 type: feature
 status: pending          # pending | in progress | accepted
-order: 17
-wave: 10
+order: 18
+wave: 11
 depends_on: [SP-008, SP-011, SP-016]
 story: S-008
 owners: [dev-database, dev-backend, dev-frontend]
 priority: 3
 estimate: M
 change:
-version: 7
+version: 8
 external:
 date: 2026-12-26
 ---
@@ -98,3 +98,5 @@ Read [[architecture]] sections 1.2 (data control), 4.2, 7.4 (SR-3, SR-10, F8) an
 - **Version 6 — 2026-12-27.** What changed: deleting an import, with S-008/AC-1, AC-2, AC-3, TC-2 and the sentence of the import screen, moves to SP-016, much earlier; this spec carries S-008/AC-4 to AC-8. Added: a damaged store is found at the start (Behavior 6, TC-3; QA finding 5 of cycle 05); a spec that adds a migration before this one takes T-064 with it. Order 15, wave 10; no longer depends on SP-007 and SP-012; depends on SP-008 for AC-6. The file keeps its name. Tasks: T-064 new; T-035, T-036 updated. Change record: to be opened by the orchestrator. The spec had not started.
 
 - **Version 7 — 2026-12-27.** What changed: order 17; deleting an account also removes the copy made before a migration (security C14, whose rule SP-018 builds for an import). Task updated: T-035. Change record: to be opened by the orchestrator. The spec had not started.
+
+- **Version 8 — 2026-12-27.** What changed: only the place in the sequence (order 18, wave 11): the corrections after the card and the reports come first ([[plan]]). Dependencies and content are the same.

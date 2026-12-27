@@ -3,15 +3,15 @@ id: SP-009
 title: Group transactions by merchant or description
 type: feature
 status: pending          # pending | in progress | accepted
-order: 14
-wave: 8
-depends_on: [SP-006]
+order: 17
+wave: 11
+depends_on: [SP-006, SP-012]
 story: S-006
 owners: [dev-backend, dev-frontend]
 priority: 2
 estimate: M
 change:
-version: 6
+version: 7
 external:
 date: 2026-12-26
 ---
@@ -24,7 +24,7 @@ Payments to the same place appear as one line — how many times, how much in to
 
 ## Scope
 
-Included: the group calculation; `GET /reports/groups`; the `group_id` filter of `GET /transactions`; `top_spending_groups` in the summary; the screens "Grupos" and group detail; categorizing an uncategorized group through the rule proposal of SP-006.
+Included: `GET /reports/groups`; the screens "Grupos" and group detail; categorizing an uncategorized group through the rule proposal of SP-006.
 
 Not included: merging or renaming groups by hand; recognising two differently written descriptions as one merchant; detecting recurring payments.
 
@@ -32,22 +32,20 @@ Not included: merging or renaming groups by hand; recognising two differently wr
 
 Read [[architecture]] sections 3.1 (nothing derived from a description in an address), 3.2 (`Group`, `GroupPage`), 5.2 and the note of [[S-006-group-transactions-by-merchant]].
 
-**1. Group key** (pure function in `core`, calculated on read, never stored and never sent to the interface): the normalized description with every sequence of digits removed and spaces collapsed. "COMPRA 1234 PINGO DOCE GAIA", "COMPRA 9876 PINGO DOCE GAIA" and "Compra 5521 Pingo Doce Gaia" have the key `compra pingo doce gaia`. When nothing with a letter is left (a description that is only a reference number) the key is the normalized description itself, so such rows are not all put in one group.
+**1. Group key, `group_id` in `GET /transactions` and `top_spending_groups`** — built by [[SP-012-monthly-report]] (Behavior 2). Reused as they are.
 
 **2. `GET /api/reports/groups`** — parameters `direction` (required: `out` or `in`), optional `from`, `to`, `account_id`, `limit`, `offset`. Over the transactions that fit, **excluding every transaction in a category of kind internal transfer**, one group per key:
 - `group_id`: the id of the group's most recent transaction (ties by id) — opaque to the interface;
 - `name`: the original description of that transaction with sequences of digits removed and spaces collapsed (case and accents kept; the whole description when nothing with a letter is left);
-- `rule_text`: the rule text (SP-006 Behavior 1a) of that same transaction's description;
+- `rule_text` (new in `Group`): the rule text (SP-006 Behavior 1a) of that same transaction's description;
 - `transaction_count`; `total_cents` (money out: minus the sum of the amounts; money in: the sum); `average_cents` = total divided by count, rounded half away from zero;
 - `category_id` and `category_name` when all its transactions are in one category; absent otherwise (the interface shows "várias").
 Ordered by total, largest first, then name. A description that occurs once is a group of one.
 
-**3. `GET /api/transactions?group_id=<transaction id>`** — limits the list to the transactions whose group key equals that transaction's, combined with the other filters. Unknown id: `404 not_found`.
-
-**4. Summary.** `top_spending_groups` now holds the 10 groups with the highest money-out total for the summary's period and account (same calculation as 2).
+**3. and 4.** Moved to SP-012, with the key.
 
 **5. Screen "Grupos"** (navigation entry).
-- Filters: "Período" — "Um mês" (month field), "Intervalo de meses" (from, to) or "Tudo"; "Conta" — "Todas as contas" or one account; "Saídas" / "Entradas". Default: Tudo, all accounts, Saídas. The filters are in the screen address as months, an account id and an enumerated value.
+- Filters: "Período" — "Um mês", "Intervalo de meses" (from, to) or "Tudo"; months are chosen from lists, as in "Evolução"; "Conta" — "Todas as contas" or one account; "Saídas" / "Entradas". Default: Tudo, all accounts, Saídas. The filters are in the screen address as months, an account id and an enumerated value.
 - Table: Grupo (name), N.º de movimentos, Total, Média por movimento, Categoria (or "várias"); largest total first; paginated. Empty: "Não há movimentos neste período."
 - A group name opens the detail screen (address carries `group_id` and the filters): heading with the group name, the figures, and the table Data, Descrição (full original text), Montante, Conta.
 - When **all** transactions of a group are in "Por categorizar", its row and its detail offer "Escolher categoria": a select of categories and then the rule dialog of SP-006, with the text pre-filled with the group's `rule_text` and the direction pre-set from the Saídas/Entradas filter. Confirming creates the rule (which categorizes the group's transactions through the normal re-evaluation); declining changes nothing.
@@ -65,7 +63,7 @@ Ordered by total, largest first, then name. A description that occurs once is a 
 
 ## Contracts and data
 
-- Adds `listGroups`, `Group` (with `rule_text`), `GroupPage`; the `group_id` parameter of `listTransactions`; fills `Summary.top_spending_groups`.
+- Adds `listGroups`, `GroupPage`; `rule_text`, `average_cents`, `category_id` and `category_name` in `Group`.
 - Reads `categorized_transactions` only.
 
 ## Tasks
@@ -82,7 +80,8 @@ Ordered by total, largest first, then name. A description that occurs once is a 
 
 ## Depends on
 
-- SP-006: the rule text function, the rule proposal dialog and rule creation that AC-7 opens; the transaction list and summary of SP-004 that this spec extends.
+- SP-006: the rule text function, the rule proposal dialog and rule creation that AC-7 opens.
+- SP-012: the group key, the `group_id` filter, and the list of a group in "Movimentos".
 
 **Real files (assumption A1) — checked on 2026-12-27.** The definition is kept. On the checking account the groups are 38% as many as the rows (47% without removing digits) and 74% of the rows are in a group of two or more; on the card, 63% and 54%. The number a purchase carries (the card's last digits) disappears from the key, as intended. Dropping leading operation words or "CONTACTLESS" was tried and changes nothing on these files, so it is not done. Fixtures are synthetic.
 
@@ -98,3 +97,5 @@ Ordered by total, largest first, then name. A description that occurs once is a 
 - **Version 5 — 2026-12-27.** What changed: order 12, wave 8; the groups after an import is deleted are tested here, because deletion now comes first (SP-016). "Most repeated first" for what is uncategorized is in SP-010 Behavior 9; the groups stay ordered by total. Task updated: T-024. Change record: to be opened by the orchestrator. The spec had not started.
 
 - **Version 6 — 2026-12-27.** What changed: only the place in the sequence (order 14): SP-017 and SP-018 come first ([[plan]]). Wave, dependencies and content are the same.
+
+- **Version 7 — 2026-12-27.** What changed: order 17, wave 11, after the reports. The group key, `group_id` in the list and the ten largest groups are built by SP-012, which needs them; this spec keeps the screens, `GET /reports/groups` and categorizing a whole group, and all the criteria of S-006. Why: the owner asked for the reports first, and the list that starts with what repeats most (SP-010) already gives one rule for many movements. Tasks updated: T-024, T-025. Change record: to be opened by the orchestrator. The spec had not started.

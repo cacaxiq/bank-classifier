@@ -3,15 +3,15 @@ id: SP-005
 title: Excel files, header row, debit and credit columns, more CSV formats
 type: feature
 status: pending          # pending | in progress | accepted
-order: 18
-wave: 10
+order: 19
+wave: 11
 depends_on: [SP-003, SP-004, SP-007, SP-011]
 story: S-002
 owners: [dev-backend, dev-frontend]
 priority: 3
 estimate: L
 change:
-version: 8
+version: 9
 external:
 date: 2026-12-26
 ---
@@ -60,6 +60,8 @@ Read [[architecture]] sections 5.1, 7.4 (SR-5, SR-7), 9.3 (R6, R7, R19), 10.1 an
 
 **5a. Remembered.** A mapping with debit and credit columns, or with a header row chosen by the person, is remembered as any other (SP-007 Behavior 1 to 3): the header is found again by its names, and `layout_changed` is true when "Débito" or "Crédito" is missing. The mapping in words shows "Débito" and "Crédito" in the place of "Montante".
 
+**5b. Not remembered when no name is known.** A mapping none of whose names is one of the known names of its role (`column-names.pt-PT.json`) is used and not remembered, with the reason `column_name_like_data` of SP-007. Behavior 4a keeps lines with four or more digits from being the header; a line such as `Titular;<name of a person>;Euro` has none, and its words would be stored as names of columns and stay after the import is deleted. Accepted: a bank whose columns all have unknown names is mapped every time.
+
 **6. More CSV formats.**
 - Separator: the text is split with `;`, with tab and with `,`, in that order, outside quotes, and the table is looked for in each. The first one whose header has names for all the roles (SP-003 Behavior 4, debit and credit included) is used; when none has, the one whose header line splits into the most fields and gives the same count on most of the next 20 lines, ties in that order.
 - Dates: `aaaa-mm-dd` is accepted as well.
@@ -86,6 +88,7 @@ Read [[architecture]] sections 5.1, 7.4 (SR-5, SR-7), 9.3 (R6, R7, R19), 10.1 an
 - **SP-005/TC-7** — Given the header `Data;Descrição;Débito;Crédito`, When "Débito" or "Crédito" is sent as the one amount column, Then the answer is `debit_credit_columns` and nothing is imported.
 - **SP-005/TC-8** — Given a file with known column names in which no date can be read, When it is previewed, Then `readable_row_count` is 0, "Importar" is disabled and the message names the date formats, not the columns.
 - **SP-005/TC-9** — Given an account whose last import used debit and credit columns below a header row she chose, When another file with the same columns is uploaded, with the header on another line, Then no mapping is asked and the signs are right; given a file without the column "Crédito", Then `layout_changed` is true and nothing is imported; given debit and credit columns with `positive_is_spending: true`, Then the answer is `mapping_invalid`.
+- **SP-005/TC-10** — Given the line `Titular;<invented name>;Euro` right above the first movement, When she imports with it as the header and then deletes the import, Then the invented name was never in the store nor in the log, and the answer said that the columns are not kept; given the header `Data;Coisa;Quanto`, Then the mapping is remembered.
 
 ## Contracts and data
 
@@ -102,7 +105,7 @@ Read [[architecture]] sections 5.1, 7.4 (SR-5, SR-7), 9.3 (R6, R7, R19), 10.1 an
 ## Tests
 
 - Unit: separator detection; number cell to cents; debit/credit rules; header candidates (at least three non-empty cells, digits masked, an invented account number above the header never present in the answer).
-- Business: AC-1 (`.xlsx` built with rust_xlsxwriter; `.xls` from `tests/fixtures`), AC-2, AC-3, AC-8 (four synthetic files), AC-9 (workbook with a macro part, a formula cell and an external link; the test asserts no outbound connection is attempted and the `=` text arrives as text; formula cells with a stored value in the amount column are imported with that value; a formula cell without one in the date column and another in the amount column give rejected rows with their reasons; the formula text appears in no answer), TC-1 to TC-9.
+- Business: AC-1 (`.xlsx` built with rust_xlsxwriter; `.xls` from `tests/fixtures`), AC-2, AC-3, AC-8 (four synthetic files), AC-9 (workbook with a macro part, a formula cell and an external link; the test asserts no outbound connection is attempted and the `=` text arrives as text; formula cells with a stored value in the amount column are imported with that value; a formula cell without one in the date column and another in the amount column give rejected rows with their reasons; the formula text appears in no answer), TC-1 to TC-10.
 - UI: Excel upload, header-row choice, debit/credit mapping, the messages of TC-4, TC-7 and TC-8, in three engines.
 - Accessibility: axe on the changed step; the new controls by keyboard, with labels.
 
@@ -130,3 +133,5 @@ Read [[architecture]] sections 5.1, 7.4 (SR-5, SR-7), 9.3 (R6, R7, R19), 10.1 an
 - **Version 7 — 2026-12-27.** What changed: only the place in the sequence (order 16, wave 10). It is still the last.
 
 - **Version 8 — 2026-12-27.** What changed: only the place in the sequence (order 18): SP-017 and SP-018 come first ([[plan]]). Wave, dependencies and content are the same.
+
+- **Version 9 — 2026-12-27.** What changed: order 19, wave 11, still the last; Behavior 5b and TC-10, the rest of security C10 and C16 of cycle 07 (names without digits). Low: it needs a wrong header and a choice of its columns, and it does not happen with the files of the owner. Tasks updated: T-051, T-016. Change record: to be opened by the orchestrator. The spec had not started.

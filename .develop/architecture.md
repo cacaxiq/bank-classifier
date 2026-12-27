@@ -4,7 +4,7 @@ title: Architecture — Bank Classifier
 status: approved
 date: 2026-12-26
 author: architect
-version: 15
+version: 16
 backend_variant: rust   # decided by the user on 2026-12-26 (OQ-1); section 10.1
 ---
 
@@ -39,6 +39,8 @@ Design for the MVP in [[prd]] (stories S-001 to S-008). Sections 1–7 name no t
 **Revision 14 (2026-12-27).** From the security check of cycle 07 (C17, C18): the browser keeps in its history the address the program opened, with the start-up token. This is accepted: the token is made anew at each start and opens nothing once the program has stopped, and the address answers only on this computer. (A browser that synchronises its history shows the address on the person's other devices, where it opens nothing.) The log on disk is capped at 5 MB, with one earlier file.
 
 **Revision 15 (2026-12-27).** From the checks of cycle 07: when a mapping is remembered (SP-007), when a sign is proposed and a file found in another account (SP-011). The import request has up to five parts: file, account, mapping, `money_in_confirmed`, `other_account_confirmed`. The contract in force is `contracts/openapi.yaml`.
+
+**Revision 16 (2026-12-27).** Answers the reports of cycle 07 and prepares the reports. What changed: a file found in another account is told with the import that brought it, and stops the person only from three rows and more than half (SP-019); card payments without purchases are told without a card when it is not sure which one, and their category is found through the starting rules, not only by its name (5.2); the groups are calculated by the summary first and by their own screen later; the evolution says which dates it covers and what is missing from it (3.2, 5.2); charts are plain SVG ([[0019-charts-are-plain-svg-beside-their-table]]). Contexts, data model, stack and delivery did not change; no migration. Built by SP-019, SP-012, SP-013 and SP-008. Section 3.2 is the design; the contract in force is `contracts/openapi.yaml`.
 
 **The three questions this document answers**
 
@@ -450,7 +452,7 @@ components:
         transaction: { $ref: '#/components/schemas/Transaction' }
         rule_proposal: { type: object, required: [text, direction, preview], properties: { text: { type: string }, direction: { $ref: '#/components/schemas/RuleDirection' }, preview: { $ref: '#/components/schemas/RulePreview' } } }
     HeldBack: { type: object, description: Matching transactions that one older rule decides, required: [rule_id, text, category_id, category_name, transaction_count], properties: { rule_id: { type: string }, text: { type: string }, category_id: { type: string }, category_name: { type: string }, transaction_count: { type: integer } } }
-    RulePreview: { type: object, description: 'Transactions set by hand are never counted; match_count = applies_count + the sum of held_back', required: [match_count, applies_count, examples, held_back], properties: { match_count: { type: integer }, applies_count: { type: integer }, examples: { type: array, maxItems: 5, description: 'Distinct descriptions that would change, the most numerous first', items: { type: object, required: [description, count], properties: { description: { type: string }, count: { type: integer } } } }, held_back: { type: array, description: Oldest rule first, items: { $ref: '#/components/schemas/HeldBack' } } } }
+    RulePreview: { type: object, description: 'Transactions set by hand are never counted; match_count = applies_count + the sum of held_back', required: [match_count, applies_count, examples, held_back], properties: { match_count: { type: integer }, applies_count: { type: integer }, released_count: { type: integer, description: 'With rule_id only: movements the rule decides now and would not any more' }, examples: { type: array, maxItems: 5, description: 'Distinct descriptions that would change, the most numerous first', items: { type: object, required: [description, count], properties: { description: { type: string }, count: { type: integer } } } }, held_back: { type: array, description: Oldest rule first, items: { $ref: '#/components/schemas/HeldBack' } } } }
     CategoryInput: { type: object, required: [name, kind], properties: { name: { type: string, minLength: 1, maxLength: 60 }, kind: { enum: [income, spending, internal_transfer] }, fixed_commitment: { type: boolean, default: false } } }
     CategoryChange: { type: object, properties: { name: { type: string, minLength: 1, maxLength: 60 }, kind: { enum: [income, spending, internal_transfer] }, fixed_commitment: { type: boolean } } }
     Category:
@@ -465,7 +467,7 @@ components:
       required: [id, text, direction, category_id, category_name, origin, sequence, decided_count]
       properties: { id: { type: string }, text: { type: string }, direction: { $ref: '#/components/schemas/RuleDirection' }, category_id: { type: string }, category_name: { type: string }, origin: { enum: [starting, own] }, sequence: { type: integer, minimum: 1, description: Age - the lowest is the oldest and wins }, decided_count: { type: integer, description: Transactions whose category comes from this rule } }
     RulePage: { type: object, required: [items, total_count], properties: { items: { type: array, items: { $ref: '#/components/schemas/Rule' } }, total_count: { type: integer } } }
-    RuleOutcome: { type: object, required: [rule, changed_count, held_back], properties: { rule: { $ref: '#/components/schemas/Rule' }, changed_count: { type: integer, description: Transactions whose category changed }, held_back: { type: array, description: Oldest rule first; empty when nothing is held back, items: { $ref: '#/components/schemas/HeldBack' } } } }
+    RuleOutcome: { type: object, required: [rule, changed_count, held_back], properties: { rule: { $ref: '#/components/schemas/Rule' }, changed_count: { type: integer, description: Transactions whose category changed }, left_by_hand: { type: object, description: 'After a change: movements set by hand that stay where the rule had put them; also in the answer of deleteRule', required: [transaction_count, examples] }, held_back: { type: array, description: Oldest rule first; empty when nothing is held back, items: { $ref: '#/components/schemas/HeldBack' } } } }
     CategoryTotal:
       type: object
       required: [category_id, category_name, category_kind, total_cents, share_basis_points, transaction_count, fixed_commitment]
@@ -499,6 +501,9 @@ components:
       required: [points]
       properties:
         category_id: { type: string }
+        first_movement_date: { type: string, format: date, description: 'Of the range and account; absent when there is none' }
+        last_movement_date: { type: string, format: date }
+        older_card_payments: { type: object, description: 'As in Summary, for the range' }
         points:
           type: array
           items:
@@ -634,6 +639,9 @@ For a period and an optional account, over `categorized_transaction`:
 - Income = income categories + uncategorized in. Spending = spending categories + uncategorized out. Balance = income − spending, which always equals the sum of the amounts of the transactions that are not internal transfers.
 - Shares are in basis points, rounded by largest remainder so each side adds up to exactly 100%.
 - Fixed commitments = total of spending categories marked so; the rest is other spending.
+- Percentages shown are whole, rounded by largest remainder in the interface, and add up to 100 (SP-012 Behavior 5).
+- Evolution: each month equals the summary of that month; every month of the range is there, at zero when nothing happened (SP-013 Behavior 1).
+- Card payments without purchases = payments that left a checking account with no other side on any card account, up to 15 days before the last movement of the cards; the card is named only when there is one and there is no sign of another (SP-019 Behavior 6). Their category is the one that the starting rules for card payments point to, of kind internal transfer, or the one with the starting name.
 - Group key = normalized description with sequences of digits removed and spaces collapsed; calculated on read; the normalized description itself when no letter is left. A rule proposed for a group uses the rule text of a description, never the key or the name of the group: with the number removed from the middle, those are not contained in the descriptions.
 - Most repeated first = the transactions of a list in sets with the same normalized rule text and direction, the largest first; calculated on read (SP-010 Behavior 9).
 
@@ -831,7 +839,7 @@ Proposed with [[0018-one-file-per-system-built-by-github-actions]], **waiting fo
 | C22 | actions/upload-artifact | Offers the two files | MIT | workflow |
 | C23 | actions/download-artifact | The file built once, tested on the other Mac | MIT | workflow |
 
-Deliberately **not** used: a chart library (two small charts drawn as SVG from the table's data), a state or data-fetching library, an internationalisation library (one language; a typed message catalogue), a CSS framework.
+Deliberately **not** used: a chart library (two small charts drawn as SVG from the table's data, [[0019-charts-are-plain-svg-beside-their-table]]), a state or data-fetching library, an internationalisation library (one language; a typed message catalogue), a CSS framework.
 
 ### 9.2 Back end — variant `python` (not chosen — kept as the record of the alternative)
 

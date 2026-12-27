@@ -215,3 +215,7 @@
 2026-12-27T10:25:06Z|qa|architect|SP-011|Finding 55 (low): The older-bills sentence disappears once a second card account exists
 2026-12-27T10:25:06Z|qa|dev-frontend|SP-011|Finding 56 (low): A checking file sent to a card with remembered columns shows four texts
 2026-12-27T10:33:47Z|deploy|user|SP-011|Published: card and checking account together
+2026-12-27T10:36:59Z|team|||Finding 25 resolved
+2026-12-27T10:37:00Z|architect|team|SP-012|Cycle 08: corrections, monthly report, evolution
+2026-12-27T10:37:02Z|team|dev-backend|SP-012|T-073, T-076, T-030, T-033, T-074 assigned
+2026-12-27T10:37:03Z|team|dev-frontend|SP-012|T-031, T-077, T-032, T-034, T-075, T-080 assigned

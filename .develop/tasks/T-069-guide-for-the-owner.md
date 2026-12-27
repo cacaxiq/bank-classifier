@@ -15,8 +15,8 @@ Spec: [[SP-017-a-program-the-owner-can-open]]
 
 ## What to do
 
-- `docs/guia-de-utilizacao.md`, as SP-017 Behavior 13 and 14.
-- `README.md`: what works today, the link to the guide, and that Excel and the reports are still to come.
+- `docs/guia-de-utilizacao.md`, as SP-017 Behavior 13 and 14 and version 2 (the link to the right run, and never from another place). It also says: check the account chosen before each "Importar"; months from before the first card statement show less spending than there was; a refund arrives in "Reembolsos", which is income, and is put by hand in the category of the purchase.
+- `README.md`: what works today, the link to the guide, and what is still to come (Excel; the reports, if they are not there yet).
 
 ## Contracts and boundaries
 

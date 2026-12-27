@@ -11,7 +11,7 @@ owners: [infra, dev-backend, dev-frontend]
 priority: 1
 estimate: L
 change: C-011
-version: 1
+version: 2
 external:
 date: 2026-12-27
 ---
@@ -157,3 +157,15 @@ The names in Portuguese change with the version of the system and could not be r
 <!-- append-only: version, date, what changed, why, change record -->
 
 - **Version 1 — 2026-12-27.** New. Why: QA of cycle 06 approves the use with real files, and the product runs only in the container of the team. "Starting by a command in a terminal, with an address that changes each day, is the hardest part for a person who is not technical." Windows and macOS were "not verified" in every cycle. Change record: to be opened by the orchestrator.
+
+- **Version 2 — 2026-12-27.** Security of cycle 07, finding C19 (board 42) and its conditions for the workflow. Where this differs from Behavior 12 and 13 and from TC-7 and TC-11, this wins. Nothing of it is built yet, and it is closed before the first file is offered to the owner.
+  - **Why:** a pull request from a fork can bring its own version of the workflow, with its own trigger, and offer a file with the name of the program on the same page of GitHub.
+  - **Triggers by allowed list:** the test accepts exactly `push` to `main` and `workflow_dispatch`, and refuses anything else. A run by hand on another branch offers no file.
+  - **Permissions** are checked in each job too. No `${{ github.event… }}` and no name of a branch inside a `run`.
+  - **An untested file never has the final name.** What passes between machines is called `por-testar`, kept 1 day. A last job, which needs all the others, compares its SHA-256 with that of the build and only then uploads the two files. TC-7 and TC-11 allow that one.
+  - **The guide leads to the right run:** a link to the runs of `program.yml` filtered by event `push`, branch `main` and success. It says never to accept the file from a link, a message or a pull request, and to compare the version in the window with the one in the summary of the run.
+  - `packageManager` has the hash of pnpm; the summary has the versions of Rust and Node.js.
+  - `check-program.mjs` never prints the window, `session.*` or the address of the page, also when a check fails; the token is masked.
+  - On the runners, the page is opened by the real `open` and `explorer.exe`, with a space and accents in the path.
+  - **Only the owner can do**, before the first push of the workflow: on GitHub, Settings → Actions → General, approval of workflows from forks for **all external contributors**, and read-only workflow permissions.
+  - Tasks updated: T-068, T-069.

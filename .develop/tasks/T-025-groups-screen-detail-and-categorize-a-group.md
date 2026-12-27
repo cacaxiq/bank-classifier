@@ -20,7 +20,7 @@ Screens "Grupos" and group detail as SP-009 Behavior 5: period, account and dire
 ## Contracts and boundaries
 
 - Consumes: `listGroups`, `listTransactions?group_id=`, the rule dialog component.
-- Adds the navigation entry "Grupos".
+- Adds the navigation entry "Grupos". Months are chosen from lists, as in "Evolução" (T-034).
 
 ## Acceptance criteria covered
 
