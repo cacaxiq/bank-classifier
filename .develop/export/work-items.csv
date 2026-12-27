@@ -1,0 +1,884 @@
+"ID","Type","Title","Parent","Status","Priority","Order","Wave","Depends On","Owner","Estimate","Description","Acceptance Criteria"
+"SP-001","spec","Foundation — walking skeleton, protected local API and local pipeline","","pending","1","1","1","","infra, dev-backend, dev-frontend","L","A commit on `main` goes, by one script, from a clean checkout to the product running on this computer: one Rust executable on the loopback address that serves the built React interface and a health endpoint, protected by the start-up token, with every `verify` command, both scans and the test harnesses in place. No feature yet.
+
+
+Read [[architecture]] sections 3.1, 5, 6, 7, 8, 9.1, 9.3, 10.1 (column `rust`) and ADRs [[0001-local-web-application-on-loopback]], [[0007-protect-the-loopback-api-from-other-web-pages]], [[0008-technology-stack]], [[0009-local-delivery-pipeline-as-a-local-script]], [[0010-start-up-token-on-the-loopback-api]]. Only dependencies of sections 9.1 and 9.3 may be added; anything else goes back to the orchestrator.
+
+**1. Repository.** Layout of architecture §10.1 (`rust`): `backend/` (cargo workspace: crate `bank_classifier_core` in `core/`, crate `bank-classifier` in `app/`, `deny.toml`, `Cargo.lock`), `web/`, `contracts/openapi.yaml`, `scripts/`, `.gitleaks.toml`, `.gitignore` (build output, `node_modules`, any `data/` or `samples/` folder, `*.sqlite*`, `session.token`, test reports). Both crates carry `#![forbid(unsafe_code)]`. `core` depends only on chrono, thiserror and unicode-normalization. The release profile sets `panic = ""unwind""` explicitly. A git repository is created on branch `main`; the first commit waits for the user's yes (`git.commit: ask_first`) — the orchestrator asks.
+
+**2. Settings** (environment only, defaults make it run with none): `BANK_CLASSIFIER_ADDRESS` (default `127.0.0.1`), `BANK_CLASSIFIER_PORT` (default `8765`), `BANK_CLASSIFIER_DATA_DIR` (default: the per-user data folder — Linux `$XDG_DATA_HOME/bank-classifier` or `~/.local/share/bank-classifier`, macOS `~/Library/Application Support/bank-classifier`, Windows `%LOCALAPPDATA%\bank-classifier`). An invalid value stops the start with a logged code and a non-zero exit.
+
+**3. Start-up.** In order: read settings; parse the address as an IP literal and stop with code `listen_address_not_loopback` unless it is a loopback address (`0.0.0.0`, `::`, `localhost` and any other name are refused); create the data folder readable by the owner only; generate the start-up token (two version-4 UUIDs, hex, concatenated); write it to `session.token` in the data folder, owner-only, replacing any previous file; bind; log `app_started` (port only); when standard output is a terminal, print `http://127.0.0.1:<port>/#token=<token>` with a line in pt-PT saying to open it — otherwise print nothing with the token. On a clean stop (interrupt signal) remove `session.token`.
+
+**4. Requests.** Checks run before any handler, in this order; each failure is `application/problem+json`:
+- `Host` is not `127.0.0.1:<port>` or `localhost:<port>` → `403 request_refused`.
+- Method other than `GET`/`HEAD` and `Origin` missing or not `http://127.0.0.1:<port>` / `http://localhost:<port>` → `403 request_refused`.
+- Path under `/api` other than `GET /api/health`, and no `Authorization: Bearer <token>` equal to the start-up token (constant-time comparison; a token in the query string is ignored) → `401 session_required`.
+- Body over 16 kB, or a body whose `Content-Type` is not `application/json` → `413` / `415` with `validation_failed`. (Upload routes get their own limits in SP-003.)
+- Unknown `/api` path → `404 not_found`. Any other path serves the embedded interface (`index.html` for unknown paths, so screen addresses work).
+
+Every response carries `X-Content-Type-Options: nosniff`, `Cross-Origin-Resource-Policy: same-origin`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` and `Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`; `/api` responses also `Cache-Control: no-store`. No cross-origin header is ever sent. No OpenAPI or documentation endpoint is served.
+
+**5. Endpoints.** `GET /api/health` → `200 {""status"":""ok""}` (no token needed, no other information). `GET /api/session` → `204` with a valid token, `401 session_required` otherwise.
+
+**6. Logging.** One function writes one JSON line to standard output: `event` (a fixed name), ids, numbers (counts, positions, durations, status, port) and `cause` — a value of one enumeration. It has no parameter that accepts free text. A panic hook replaces the default and logs `event: panic` with source file and line only. Each request logs method, the matched route template (never the raw path or query), status and duration. The token never reaches a log.
+
+**7. Contract.** `contracts/openapi.yaml` holds `/health`, `/session`, the `Problem` schema with its codes and the bearer scheme. A back-end test generates the document from the code (utoipa) and fails on any difference. Decide here, against the installed utoipa, whether it can sit behind a test-only feature so it is not in the shipped executable; record the answer in the delivery notes. The interface's API types are generated from the file (`openapi-typescript`) and a check fails when the generated file is stale.
+
+**8. Interface skeleton** (`web/`, Vite + React + TypeScript + React Router). All text comes from one typed message catalogue `messages/pt-PT`; no text is written in a component. On load: if the address fragment has `token`, store it in `sessionStorage` and remove the fragment with `history.replaceState`; call `GET /api/session`. Three states: valid → a home screen with the product name ""Classificador Bancário"" as the page heading and the sentence ""A aplicação está pronta.""; `401` or no token → only the screen ""Abra a aplicação a partir do endereço mostrado no arranque."" with the hint that the address is shown by the start command; no answer → ""A aplicação deixou de responder — volte a iniciá-la."" One API client module adds the `Authorization` header; components never call `fetch` directly. `<html lang=""pt-PT"">`; a lint rule forbids `dangerouslySetInnerHTML`.
+
+**9. Test harnesses.**
+- Back-end business tests build the application through one helper that takes a temporary folder and a free port; nothing else can construct it in tests.
+- End to end (Playwright, three engines): global set-up builds nothing itself; it starts the release executable with `BANK_CLASSIFIER_DATA_DIR` = a new temporary folder and port `18765`, and **fails before starting if the resolved data folder equals the default per-user folder**. It reads the token from `session.token` in that folder. Every request to a host other than the loopback address fails the test (network blocked). The accessibility run (`pnpm --dir web e2e:a11y`) scans each screen with axe and fails on a serious or critical violation.
+- Coverage thresholds of 80% lines in both `cargo llvm-cov` and vitest.
+
+**10. Scripts** (plain `sh`, in `scripts/`).
+- `start`: runs `backend/target/release/bank-classifier`; if it is missing, says which command builds it.
+- `secret-scan`: as architecture §6 — gitleaks with `.gitleaks.toml` (default rules plus Portuguese IBAN, 16-digit card number, 9-digit tax/phone number in data-like files; allow-list for the impossible synthetic values) and the check that no `.csv`, `.xls` or `.xlsx` is tracked outside `backend/app/tests/fixtures` and `web/e2e/fixtures`.
+- `dependency-audit`: as architecture §6 — `cargo deny check advisories licenses sources` with a fetched database, printing its commit and date; exit non-zero when the database is missing, was not fetched or is older than 7 days; then `pnpm --dir web audit --audit-level high`. `deny.toml`: explicit licence allow-list, crates.io as the only source, warn on unmaintained.
+- `pipeline`: from a clean checkout of the commit (a temporary `git worktree` or clone, not the working folder): install with frozen lock files; run every `verify` command of `config.yml` in the order build, lint, typecheck, test, secret_scan, dependency_audit; run `sh .develop/team/scripts/ledger.sh verify` and `sh .develop/team/scripts/audit.sh`; stop the previous instance **only if this script started it** (process id recorded in the data folder); start the new one on the default data folder; smoke check — health answers, `/api/session` without token is `401`, with the token from `session.token` is `204`, `/` returns the interface; write the result to the cycle's `deploy.md`. It stops at the first failure and never prints the token.
+
+**11. Tools on the machine.** Present: cargo/rustc with clippy and rustfmt, a C compiler, Node.js 22, pnpm, git. To install: the `llvm-tools` component, cargo-llvm-cov, cargo-deny, gitleaks, the Playwright browsers. Record the installed versions. If the advisory database cannot be fetched from this machine (the audit saw `github.com/rustsec/advisory-db` refused by the session's network), the dependency audit is reported **not run**, the foundation gate stays open and the step is listed under ""Only the user can do"" — it is never made to pass offline.
+
+**12. Cost check.** Report the wall time of a cold build, of one test cycle and the tokens spent on the back-end tasks, for the comparison promised in architecture §11.
+
+
+Scope:
+Included: repository skeleton; settings; loopback refusal; request protection (`Host`, `Origin`, start-up token, response headers, body limits); the logging function and panic hook; `GET /api/health` and `GET /api/session`; the contract file and contract test; the interface skeleton in pt-PT with token handling; unit, business, end-to-end and accessibility harnesses; `scripts/start`, `scripts/pipeline`, `scripts/secret-scan`, `scripts/dependency-audit`; the single environment `local`.
+
+Not included: the store, migrations and starting data (SP-002); any screen with data; a hosted pipeline or a remote (ADR [[0009-local-delivery-pipeline-as-a-local-script]]). `config.yml` (`verify`, `deploy`, `tools`, `infra`) was already written by the architect — this spec makes those commands real, it does not edit them.
+","Technical criteria (the foundation has no story).
+
+- **SP-001/TC-1** — Given a clean checkout of `main`, When `sh scripts/pipeline` runs, Then every `verify` command passes, the product is running at `http://127.0.0.1:8765` and the smoke check is recorded in `deploy.md`.
+- **SP-001/TC-2** — Given the address setting `0.0.0.0`, `::` or `localhost`, When the process starts, Then it exits with a non-zero code and logs `listen_address_not_loopback`.
+- **SP-001/TC-3** — Given the running product, When a request arrives with a foreign `Host`, or a changing request with a foreign or missing `Origin`, Then it is refused with `403`.
+- **SP-001/TC-4** — Given the running product, When `/api/session` is called with no token, a wrong token or the token in the query string, Then the answer is `401 session_required`; with the token of `session.token` it is `204`; `GET /api/health` answers `200` without a token.
+- **SP-001/TC-5** — Given any response, Then it carries the headers of Behavior 4, and no `/api` response is cacheable.
+- **SP-001/TC-6** — Given a refused request, an unknown route and a provoked panic, When standard output and standard error are captured, Then they contain no token, no raw path or query and no library error text — only event names, numbers and codes.
+- **SP-001/TC-7** — Given the address printed at start-up, When it is opened in each of the three browser engines with the network blocked, Then the home screen is shown in pt-PT, the token is no longer in the address, no request leaves the loopback address and the accessibility scan reports no serious violation; opened without the fragment, only the ""open from the start-up address"" screen appears.
+- **SP-001/TC-8** — Given the end-to-end harness is pointed at the default data folder, When it starts, Then it fails before the application is started.
+- **SP-001/TC-9** — Given the advisory database is missing or older than 7 days, When `sh scripts/dependency-audit` runs, Then it exits non-zero; given a tracked file containing `PT50` followed by 21 digits, or a `.csv` outside the fixture folders, When `sh scripts/secret-scan` runs, Then it exits non-zero.
+- **SP-001/TC-10** — Given the running API, When the contract test runs, Then the generated document equals `contracts/openapi.yaml`, and no request to the product returns an OpenAPI or documentation page.
+"
+"T-001","task","Repository skeleton, scans and pipeline scripts","SP-001","pending","","","","","infra","","- Create the repository layout of SP-001 Behavior 1 (cargo workspace with the two crates as empty shells, `web/` placeholder, `contracts/`, `scripts/`, `.gitignore`, `.gitleaks.toml`, `backend/deny.toml`). Initialise git on branch `main`; **do not commit** — the first commit needs the user's yes, which the orchestrator obtains.
+- Install and record the versions of the missing tools (Behavior 11): `llvm-tools` component, cargo-llvm-cov, cargo-deny, gitleaks, Playwright browsers. Only tools on the approved list ([[architecture]] §9).
+- Write `scripts/start`, `scripts/secret-scan`, `scripts/dependency-audit` and `scripts/pipeline` exactly as Behavior 10 (plain `sh`). The pipeline works from a clean checkout, runs the `verify` commands of `.develop/config.yml` in order, then `ledger.sh verify` and `audit.sh`, replaces only the instance it started itself, runs the smoke check and writes `deploy.md`. It never prints the start-up token.
+- `deny.toml`: explicit licence allow-list, crates.io as the only source, unmaintained = warn. `dependency-audit` exits non-zero when the advisory database is missing, was not fetched in this run or is older than 7 days, and prints the database commit and date.
+- If the advisory database cannot be fetched from this machine, do not work around it: report the audit as **not run** and list the step under ""Only the user can do"".
+","SP-001/TC-9 (and the scripts behind TC-1, finished in T-004).
+"
+"T-002","task","Process skeleton, request protection, start-up token and logging","SP-001","pending","","","","T-001","dev-backend","","Build the executable `bank-classifier` (crate `app`) and the empty `core` crate, test-first, as SP-001 Behavior 2 to 7:
+- settings from the environment with defaults; refusal to start on a non-loopback address (IP literal only);
+- data folder owner-only; start-up token generated, written to `session.token`, printed with the address only when standard output is a terminal, removed on a clean stop;
+- the request checks in the stated order (`Host`, `Origin`, token, body limits and content type), the response headers, the embedded interface with the fallback to `index.html`, `404` for unknown `/api` paths;
+- `GET /api/health`, `GET /api/session`;
+- the logging function (fixed event names, ids, numbers, cause codes from one enumeration — no free-text parameter) and the panic hook;
+- `contracts/openapi.yaml` for these two operations and the contract test; decide and record whether utoipa can sit behind a test-only feature;
+- the business-test helper that builds the application on a temporary folder and a free port.
+Verify axum, utoipa and rust-embed against the installed versions, not from memory. Report the cold-build time, one test-cycle time and anything that made the Rust cycle slow (Behavior 12).
+
+
+Depends on: T-001","SP-001/TC-2, TC-3, TC-4, TC-5, TC-6, TC-10.
+"
+"T-003","task","Interface skeleton, token handling and test harnesses","SP-001","pending","","","","T-001","dev-frontend","","Build `web/` (Vite + React + TypeScript + React Router) as SP-001 Behavior 8 and 9:
+- typed message catalogue `messages/pt-PT`; no text in components; `<html lang=""pt-PT"">`;
+- one API client module that adds `Authorization: Bearer`; types generated from `contracts/openapi.yaml` with a staleness check;
+- boot sequence: token from the fragment → session storage → fragment removed → `GET /api/session`; the three states (home, ""open from the start-up address"", ""stopped answering"");
+- lint (typescript-eslint, jsx-a11y, the rule forbidding raw HTML insertion), typecheck, vitest with 80% coverage;
+- Playwright in three engines: global set-up that starts the release executable on a temporary data folder and port 18765, **fails if the resolved data folder is the default one**, reads the token from `session.token`, and fails any test that makes a request to a non-loopback host; the `e2e:a11y` run with axe.
+Package scripts must match `verify` in `config.yml`: `build`, `lint`, `typecheck`, `test`, `e2e`, `e2e:a11y`.
+
+
+Depends on: T-001","SP-001/TC-7, TC-8.
+"
+"T-004","task","Local environment and first pipeline run","SP-001","pending","","","","T-002, T-003","infra","","- With T-002 and T-003 in place and the first commit allowed by the user, run `sh scripts/pipeline` on the commit and make the path commit → running product work end to end on this computer: clean checkout, every `verify` command, ledger and audit, build, start on the default data folder, smoke check, `deploy.md`.
+- Confirm the single environment `local` at `http://127.0.0.1:8765` answers as the smoke check requires and that a second pipeline run replaces only the instance the first one started.
+- Record: tool versions, the advisory database commit and date (or ""not run"" with the reason), the locked crate versions with their release dates (design-audit finding 11 ii), cold-build and pipeline times.
+- Hand to the orchestrator what the foundation approval needs: what runs, where, and what is still open.
+
+
+Depends on: T-002, T-003","SP-001/TC-1.
+"
+"S-001","story","Import a CSV statement and see totals by category","","pending","1","","","","","","","- **AC-1** — Given the product has just been started for the first time, When Marta opens it, Then the whole interface is in Portuguese of Portugal and she is invited to create an account entry by giving it a name (for example ""Conta à ordem CGD"") of type ""Conta à ordem"".
+- **AC-2** — Given an account exists, When Marta uploads a CSV file separated by `;` with a header row, Then the product shows the first rows of the file and asks which column is the date, which is the description and which is the amount.
+- **AC-3** — Given Marta has chosen the three columns, When she confirms, Then every row is imported as one transaction, with dates such as `05-03-2026` or `05/03/2026` read as 5 March 2026 and amounts such as `-1.234,56` read as minus one thousand two hundred thirty-four euros and fifty-six cents.
+- **AC-4** — Given the starting rules delivered with the product, When a file is imported that contains the descriptions ""COMPRA CONTINENTE MATOSINHOS"" with amount `-45,10` and ""TRF ORDENADO EMPRESA X"" with amount `1.500,00`, Then the first is shown in a spending category (""Supermercado"") and the second in an income category (""Salário"").
+- **AC-5** — Given an imported transaction whose description matches no rule, When the list is shown, Then it appears in the category ""Por categorizar"".
+- **AC-6** — Given the import has finished, When Marta looks at the result, Then she sees the list of transactions (date as `dd/mm/aaaa`, description, amount as `1 234,56 €`, category) and a summary with the total per category, total income, total spending and their difference, and the sum of the category totals equals the sum of the amounts in the file to the cent.
+- **AC-7** — Given a file where some rows have an unreadable date or amount (for example a ""Saldo final"" footer row), When it is imported, Then the readable rows are imported, the others are not, and Marta is told how many rows were left out and sees them with the reason for each.
+- **AC-8** — Given a file that is not a readable CSV (for example an image renamed to `.csv`) or is larger than the size limit, When Marta uploads it, Then nothing is imported and a message in pt-PT says what is wrong and what to do.
+- **AC-9** — Given a file saved in Windows-1252 encoding with the description ""FARMÁCIA SÃO JOÃO"", When it is imported, Then the description is shown with its accents intact.
+- **AC-10** — Given the computer has no internet connection, When Marta performs all the steps above, Then everything works and the product makes no request to any external address.
+- **AC-11** — Given an import has finished, When the product's storage and temporary folders are inspected, Then no copy of the uploaded file exists, and the logs contain no description, amount or name from the file.
+"
+"SP-002","spec","Store, starting data, application shell and first account","S-001","pending","1","2","2","SP-001","dev-database, dev-backend, dev-ux, dev-frontend","M","The product keeps data: a private store file with migrations, the starting categories and rules loaded for the local owner, and — the first thing a person sees — the application shell in Portuguese of Portugal inviting her to create her first account.
+
+
+Read [[architecture]] sections 1, 2, 3.4, 4, 5 (Localisation), 7.4 and ADRs [[0003-embedded-relational-store-money-in-cents]], [[0004-owner-on-every-record-no-sign-in-in-mvp]], [[0006-figures-calculated-on-read]].
+
+**1. Store.** One SQLite file `bank-classifier.sqlite` in the data folder, opened through repository ports only. On every connection: foreign keys on, `secure_delete` on, rollback journal (`journal_mode = DELETE`). The file, its journal and the pre-migration copy are owner-only. At start-up, after the token and before binding: open or create the store; if the data folder is readable by other accounts, log the code `data_folder_readable_by_others` (no path) and remember it for the settings screen (SP-014).
+
+**2. Migrations.** Numbered plain-SQL files `backend/app/migrations/0001_*.sql …`, embedded in the executable, applied in order at start-up, each in one transaction, recorded in a table of applied versions. Forward-only. When the store file already existed and at least one migration is pending, first copy the store to `bank-classifier.sqlite.before-migration` (owner-only, replacing an older copy). A failing migration is rolled back, logged as `migration_failed` with the migration number, and the process exits non-zero with the store unchanged.
+
+**3. Schema (migration 0001).** All seven records of architecture §4.1, with these table names (plural, because `transaction` is an SQL keyword): `accounts`, `column_mappings`, `imports`, `transactions`, `categories`, `rules`, `category_assignments`; and the view `categorized_transactions` of §4.3. Rules: ids are UUID text; every table has `owner_id` or hangs from one that has; money is `INTEGER` cents; dates `TEXT` `YYYY-MM-DD`; foreign keys with `ON DELETE CASCADE` from account → mapping, imports → transactions → assignment; unique (owner, normalized name) on accounts and categories; `fixed_commitment` only with kind `spending` and exactly one `uncategorized` category per owner enforced by constraints; indexes on transactions (owner, account, movement date) and on assignments (category). The schema is created whole now because the model is already approved; later specs add a migration only when they need a change.
+
+**4. Shared kernel** (crate `core`, no dependency beyond the three allowed): `Money` (i64 cents, no float constructor), `Direction` (from the sign: negative is `out`, otherwise `in`), `Month`, `OwnerId`, and `normalize(text)`: Unicode decomposition, combining marks removed, lower case, every run of white space collapsed to one space, trimmed. `normalize(""  FARMÁCIA   São João "")` is `farmacia sao joao`.
+
+**5. Owner.** `CurrentOwner` returns the one local owner (a fixed identifier defined in the composition root). Every repository method takes the owner and filters by it; a business test creates data for a second owner directly in the store and proves the API never shows it.
+
+**6. Starting data.** `backend/app/starting_data/starting-data.pt-PT.json`, in the format of architecture §3.4, embedded in the executable and read through `StartingDataSource`. Categories — exactly [[prd]] section 9:
+- spending: Supermercado, Restauração, Transportes e combustível, Saúde, Educação, Lazer e cultura, Compras, Viagens, Levantamentos, Comissões bancárias, Impostos e Estado, Transferências enviadas, Outras despesas;
+- spending with fixed commitment: Habitação, Contas da casa, Prestações e créditos, Seguros, Subscrições;
+- income: Salário, Pensões e prestações sociais, Reembolsos, Transferências recebidas, Juros e rendimentos, Outras receitas;
+- internal transfer: Pagamento do cartão de crédito, Transferência entre contas próprias;
+- uncategorized (system): Por categorizar.
+
+Rules — a first, **synthetic** set (see ""Depends on real files""), direction `both` unless stated: `CONTINENTE`, `PINGO DOCE`, `LIDL`, `AUCHAN`, `MERCADONA`, `INTERMARCHE` → Supermercado; `GALP`, `REPSOL`, `PRIO`, `VIA VERDE` → Transportes e combustível; `FARMACIA` → Saúde; `EDP`, `MEO`, `VODAFONE` → Contas da casa; `NETFLIX`, `SPOTIFY` → Subscrições; `LEVANTAMENTO` → Levantamentos; `COMISSAO`, `IMPOSTO DE SELO` → Comissões bancárias; `ORDENADO`, `VENCIMENTO` (direction `in`) → Salário; `PAGAMENTO CARTAO CREDITO` → Pagamento do cartão de crédito. Every rule text has at least 3 characters after normalizing; a test fails if the file breaks the format or names an unknown category key.
+
+Loading: at start-up, when the owner has no category at all, copy the whole file to the owner in one unit of work (categories first, then rules with origin `starting`). An owner who already has categories is never touched — a later version of the file reaches an existing store only through ""delete all data"" (SP-014).
+
+**7. API.**
+- `POST /api/accounts` `{name, type}`: name trimmed, 1–80 characters, unique for the owner comparing normalized text (`409 name_taken`); type `checking` or `credit_card`; anything else `422 validation_failed`. Returns the account (`has_mapping: false`, `transaction_count: 0`).
+- `GET /api/accounts`: the owner's accounts, by name.
+- `GET /api/categories`: every category with kind, fixed-commitment mark, `is_system`, `transaction_count` and `rule_count`.
+- `GET /api/health`: `200` only when the store answers a trivial query, otherwise `503`.
+The contract file gains these operations; the contract test and the generated front-end types follow.
+
+**8. Design system** (`.develop/ux/design-system.md`, then implemented in `web/src/components`): tokens by role (design baseline), light theme; the shell — product name, main navigation as a list of links, main region with one page heading per screen, a skip link; base components with all states (button, text field with label and error, select, table with caption, message/alert, confirmation dialog); the formats below; the copy for this spec and the reusable error messages. Desktop browsers are the target ([[prd]] §6); nothing breaks down to 768 px. Navigation entries appear only when their screen exists.
+
+**9. Formatting module** (`web/src/format`), the only place that formats: money from cents as `1 234,56 €` — groups of three separated by a no-break space, comma, two decimals, no-break space, `€`; negative as `-1 234,56 €`; four-digit amounts are grouped (`1 234,56 €`, which the browser's own pt-PT format does not do); date `dd/mm/aaaa`; month as `março de 2026`.
+
+**10. First run.** With a valid session and no account, the main region shows the heading ""Bem-vindo ao Classificador Bancário"", one sentence explaining that an account entry is needed to import a statement, and a form: field ""Nome da conta"" (hint: `por exemplo, ""Conta à ordem CGD""`), the type shown as text ""Conta à ordem"", button ""Criar conta"". Empty name: ""Indique um nome para a conta."" linked to the field and announced; name taken: ""Já existe uma conta com esse nome."" After creation the home screen lists her accounts (name, type in pt-PT, number of movements) under the heading ""Contas"". Unexpected failure: the generic message ""Não foi possível concluir a operação. Tente de novo; se o problema continuar, reinicie a aplicação.""
+
+
+Scope:
+Included: store adapter, migrations runner with the pre-migration copy, the whole schema of [[architecture]] §4.1 and the read model of §4.3; shared kernel; `CurrentOwner` and `UnitOfWork`; starting data file and its loading; `POST /accounts`, `GET /accounts`, `GET /categories`; health reporting the store; the design system; the shell, the formatting module and the first-run screen.
+
+Not included: uploading anything (SP-003); choosing the account type in the interface and the accounts screen (SP-011 — the API accepts both types from now); changing categories (SP-008); deleting anything (SP-014).
+
+
+Depends on: SP-001","- **S-001/AC-1** — Given the product has just been started for the first time, When Marta opens it, Then the whole interface is in Portuguese of Portugal and she is invited to create an account entry by giving it a name (for example ""Conta à ordem CGD"") of type ""Conta à ordem"".
+- **SP-002/TC-1** — Given a fresh data folder, When the product starts, Then the store file exists with owner-only permissions, migration 0001 is recorded, and `GET /api/categories` returns the 27 starting categories with the kinds and fixed-commitment marks of [[prd]] section 9.
+- **SP-002/TC-2** — Given an existing store and a pending migration, When the product starts, Then a copy `…before-migration` exists beside the store before the migration runs; given a migration that fails, Then the store is unchanged and the process exits non-zero.
+- **SP-002/TC-3** — Given records of a second owner written directly to the store, When any endpoint of this spec is called, Then nothing of that owner is returned or counted.
+- **SP-002/TC-4** — Given an account ""Conta à ordem CGD"", When another is created as "" conta à ORDEM cgd "", Then the answer is `409 name_taken`.
+- **SP-002/TC-5** — Given cents 123456, -4510 and 0, When formatted, Then the texts are `1 234,56 €`, `-45,10 €` and `0,00 €`; 2026-03-05 is `05/03/2026`.
+"
+"T-005","task","Store, migrations runner and schema","SP-002","pending","","","","","dev-database","","- Store adapter: open or create `bank-classifier.sqlite` in the data folder with owner-only permissions; per connection foreign keys on, `secure_delete` on, rollback journal. Report a data folder readable by others as the code `data_folder_readable_by_others`.
+- Migrations runner: embedded numbered SQL files, forward-only, each in a transaction, applied versions recorded; the pre-migration copy when the store existed and a migration is pending; a failing migration rolls back, logs `migration_failed` and stops the start.
+- Migration 0001: the seven tables of [[architecture]] §4.1 under the plural names given in SP-002 Behavior 3, the constraints and indexes listed there, and the view `categorized_transactions` (§4.3).
+- `UnitOfWork` over one connection; errors of rusqlite mapped to cause codes, never logged as text.
+","SP-002/TC-1 (store part), SP-002/TC-2.
+"
+"T-006","task","Shared kernel, starting data, accounts and categories API","SP-002","pending","","","","T-005","dev-backend","","- `core/shared`: `Money`, `Direction`, `Month`, `OwnerId`, `normalize` (SP-002 Behavior 4), test-first.
+- `CurrentOwner` (the local owner) and owner scoping in every repository method; the two-owner test.
+- Starting data: the file `starting-data.pt-PT.json` with the 27 categories and the synthetic rule set of Behavior 6; `StartingDataSource`; loading when the owner has no category.
+- Use cases and HTTP: `CreateAccount`, `ListAccounts`, `ListCategories`; health reporting the store.
+- Extend `contracts/openapi.yaml` and keep the contract test green.
+
+
+Depends on: T-005","S-001/AC-1 (API side), SP-002/TC-1, TC-3, TC-4.
+"
+"T-007","task","Design system, shell and first-run flow","SP-002","pending","","","","","dev-ux","","- Write `.develop/ux/design-system.md`: tokens by role, type and spacing scales, the shell (product name, navigation, main region, skip link), base components with every state (button, text field with label, hint and error, select, table with caption, message, confirmation dialog), focus style, the number, date and month formats of SP-002 Behavior 9.
+- Define the first-run flow and the home screen with accounts (Behavior 10) and the copy in pt-PT (Portugal, not Brazil): screen texts, the reusable error messages, the generic failure message.
+- State the navigation order for the screens the later specs add (Movimentos, Importar, Grupos, Relatório, Evolução, Categorias, Regras, Contas, Histórico, Definições) so each spec only switches its entry on.
+","S-001/AC-1 (wording and flow).
+"
+"T-008","task","Application shell, formatting module and first-account screen","SP-002","pending","","","","T-006, T-007","dev-frontend","","- Implement the tokens and base components of the design system in `web/src/components`, the shell with navigation and one page heading per screen.
+- `web/src/format`: money, date and month formatting exactly as SP-002 Behavior 9 — the product's own formatter, not the browser's pt-PT number format.
+- First-run screen and the home screen listing accounts (Behavior 10), through the API client; validation and error messages from the catalogue.
+
+
+Depends on: T-006, T-007","S-001/AC-1, SP-002/TC-5.
+"
+"SP-003","spec","Import a CSV statement — preview, column mapping and import","S-001","pending","1","3","3","SP-002","dev-backend, dev-frontend","L","Marta uploads a `;`-separated CSV file to her account, says which column is the date, the description and the amount, and the readable rows become transactions; unreadable rows and unreadable files are explained. The file is never kept.
+
+
+Read [[architecture]] sections 1.3 (Importing), 3.1, 3.2 (`StatementUpload`, `ColumnMapping`, `ImportPreview`, `ImportResult`), 5.1, 7.4 (SR-2, SR-5, SR-8) and ADR [[0005-statement-file-read-in-memory-and-sent-twice]].
+
+**1. Receiving the file.** Both routes take `multipart/form-data` with `account_id`, `file` and optionally `mapping` (JSON text of a `ColumnMapping`, at most 4 kB). Limits: whole request 10 MB + 64 kB, at most 4 parts, measured while receiving — over it, `413 file_too_large` and nothing is read further. The file is held in memory only and dropped when the request ends; it is never written to disk, not even to a temporary folder. `file_name` is reduced to its base name, control characters removed, cut at 255 characters. Unknown account: `404 not_found`.
+
+**2. Deciding what the file is** (from content, not the extension). Bytes starting with the zip or the old-Office signature, or containing a NUL byte, or that are not text: `422 file_type_not_accepted` (Excel is accepted from SP-005). Empty file, or no row after the header: `422 file_not_readable`. More than 50 000 rows, more than 100 columns or a cell over 2 000 characters: `413 file_too_large`.
+
+**3. Reading text.** A UTF-8 byte-order mark is removed. Valid UTF-8 is read as UTF-8; anything else as Windows-1252. Fields are separated by `;`; a field may be enclosed in double quotes, with `""""` for a quote inside. Line ends `\n` or `\r\n`. Lines with no content are ignored and not counted. The first row is the header: column names are its texts, trimmed; an empty name becomes `Coluna N`; a repeated name gets ` (2)`, ` (3)`.
+
+**4. Preview** (`POST /api/imports/preview`, stores nothing). Returns `file_kind: csv`, `header_row: 1`, `columns`, `sample_rows` (the first 10 data rows as text, exactly as in the file), `layout_changed: false`. When a `mapping` is sent and valid, also `interpreted_rows` for the same 10 rows: row number, movement date, description, amount in cents and direction — or the `reject_reason`.
+
+**5. Mapping** accepted in this spec: `header_row: 1`, `date_column`, `description_column`, `amount_mode: signed`, `amount_column`, `positive_is_spending: false`. The three columns must exist in the header and be different: otherwise `422 mapping_invalid`. `POST /imports` without a mapping: `422 mapping_required`.
+
+**6. Reading one row.**
+- Date: `dd-mm-aaaa` or `dd/mm/aaaa`, four-digit year, a real calendar date. Otherwise the row is rejected with `date_unreadable`.
+- Amount: surrounding spaces, a `€` sign and inner spaces are ignored; optional leading `-` or `+`; digits with `.` as thousands separator and `,` as decimal separator, at most two decimals (`-1.234,56` → -123456; `45,1` → 4510; `1500` → 150000). Anything else — empty, text, three decimals — is `amount_unreadable`. Parsing goes from text to integer cents with no floating point.
+- Description: the cell text with surrounding white space removed, otherwise exactly as in the file. Empty: `description_missing`.
+- The first failing check, in the order date, amount, description, gives the reason.
+
+**7. Import** (`POST /api/imports`). Every data row is read as above. In one unit of work: the import record (account, file name, time from the `Clock` port, `added_count`, `skipped_count: 0`, `rejected_count`), one transaction per readable row (row number in the file, movement date, description, normalized description, amount in cents), and — through the `TransactionsImported` event, handled in the same unit of work — one category assignment per transaction: the owner's ""Por categorizar"" category with source `default`. Either all of it is stored or none. Rows equal to each other are all kept. When no row is readable nothing is stored: `422 no_readable_rows`. Answer `201` with the import, the mapping used and the rejected rows (row number, reason, the row's cells as text). Rejected rows are returned once and never stored. The mapping is not remembered yet (SP-007).
+
+**8. Logs.** `import_previewed`, `import_stored`, `import_refused` with account id, import id, counts, duration and a cause code. Never a cell, a header text, the file name, the mapping or a library message: the errors of the `csv` and `encoding_rs` crates and of JSON parsing are mapped to codes in the adapter.
+
+**9. Screen ""Importar""** (navigation entry ""Importar""; reached also from the home screen's ""Importar ficheiro"" action).
+1. *Ficheiro*: select ""Conta"" (her accounts; preselected when there is one), file field ""Ficheiro de extrato (CSV)"", button ""Continuar"". The file stays in the browser's memory and is sent again at each step.
+2. *Colunas*: a table with the header and the first 10 rows as in the file, and three selects — ""Coluna da data"", ""Coluna da descrição"", ""Coluna do montante"" — listing the file's columns. When the three are chosen the screen shows ""Como vai ser lido"": the same rows with Data (`dd/mm/aaaa`), Descrição, Montante (`1 234,56 €`), or the reason a row will be left out. Button ""Importar"".
+3. *Resultado*: ""N movimentos importados."" and, when rows were rejected, ""M linhas não foram importadas:"" with a table — Linha, Motivo, Conteúdo — the reasons in pt-PT: ""Data ilegível"", ""Montante ilegível"", ""Descrição em falta"".
+
+Messages by code: `file_too_large` — ""O ficheiro tem mais de 10 MB ou demasiadas linhas. Exporte um período mais curto no seu banco e tente de novo.""; `file_type_not_accepted` and `file_not_readable` — ""Não foi possível ler este ficheiro como CSV. No seu banco, exporte os movimentos em formato CSV e tente de novo.""; `no_readable_rows` — ""Nenhuma linha pôde ser lida com estas colunas. Verifique a escolha das colunas.""; `mapping_invalid` — ""Escolha três colunas diferentes."" Errors are shown next to the step, announced, and nothing is imported.
+
+
+Scope:
+Included: `POST /imports/preview` and `POST /imports` for CSV separated by `;` with the header on the first row and one signed amount column; UTF-8 and Windows-1252; dates `dd-mm-aaaa` and `dd/mm/aaaa`; amounts with decimal comma; rejected rows; file errors; the import screen. Each imported transaction is placed in ""Por categorizar"" (the simplest form of the category assignment).
+
+Not included: Excel, other separators, `aaaa-mm-dd`, decimal point, header on a later row, debit and credit columns (SP-005); categorizing by rules, the transaction list and totals (SP-004); remembering the mapping, duplicates, import history (SP-007); card accounts (SP-011).
+
+
+Depends on: SP-002","- **S-001/AC-2** — Given an account exists, When Marta uploads a CSV file separated by `;` with a header row, Then the product shows the first rows of the file and asks which column is the date, which is the description and which is the amount.
+- **S-001/AC-3** — Given Marta has chosen the three columns, When she confirms, Then every row is imported as one transaction, with dates such as `05-03-2026` or `05/03/2026` read as 5 March 2026 and amounts such as `-1.234,56` read as minus one thousand two hundred thirty-four euros and fifty-six cents.
+- **S-001/AC-7** — Given a file where some rows have an unreadable date or amount (for example a ""Saldo final"" footer row), When it is imported, Then the readable rows are imported, the others are not, and Marta is told how many rows were left out and sees them with the reason for each.
+- **S-001/AC-8** — Given a file that is not a readable CSV (for example an image renamed to `.csv`) or is larger than the size limit, When Marta uploads it, Then nothing is imported and a message in pt-PT says what is wrong and what to do.
+- **S-001/AC-9** — Given a file saved in Windows-1252 encoding with the description ""FARMÁCIA SÃO JOÃO"", When it is imported, Then the description is shown with its accents intact.
+- **S-001/AC-11** — Given an import has finished, When the product's storage and temporary folders are inspected, Then no copy of the uploaded file exists, and the logs contain no description, amount or name from the file.
+- **SP-003/TC-1** — Given an import whose storing fails half-way (provoked), Then no import, transaction or assignment of it exists.
+- **SP-003/TC-2** — Given a valid file, a file with rejected rows, an unreadable file and an invalid `mapping`, When standard output and standard error are captured, Then no byte sequence of a cell, the file name or the account name appears (architecture §5, F3).
+"
+"T-009","task","CSV reader and row parsing","SP-003","pending","","","","","dev-backend","","- Pure functions in `core/importing`, test-first: date parsing, amount parsing from text to integer cents (no floating point), description rule, file-name cleaning, header naming (SP-003 Behavior 3 and 6).
+- Port `StatementReader` (bytes → rows of text cells) and its CSV adapter in `app`: content check (Behavior 2), byte-order mark, UTF-8 or Windows-1252, `;` separator with quoted fields, limits on rows, columns and cell length.
+- Map every error of `csv` and `encoding_rs` to a cause code.
+- Build the synthetic CSV fixtures/builders used by this spec (`synthetic-*`), with values that cannot be real.
+","S-001/AC-3 (reading), S-001/AC-9.
+"
+"T-010","task","Preview and import use cases and API","SP-003","pending","","","","T-009","dev-backend","","- `PreviewStatementFile` and `ImportStatementFile` with their HTTP routes (multipart, per-route limits measured while receiving, in memory only), as SP-003 Behavior 1, 4, 5, 7.
+- Import in one unit of work: import record, transactions, and — through `TransactionsImported`, handled in the same unit of work — a `default` assignment to ""Por categorizar"" for each. All or nothing.
+- Rejected rows returned, never stored. `no_readable_rows` when nothing can be read.
+- Log events of Behavior 8, with codes only.
+- Extend the contract file.
+
+
+Depends on: T-009","S-001/AC-2, AC-3, AC-7, AC-8, AC-11 (API side); SP-003/TC-1, TC-2.
+"
+"T-011","task","Import screen — file, columns, result","SP-003","pending","","","","T-010","dev-frontend","","Screen ""Importar"" in three steps exactly as SP-003 Behavior 9: account and file; the preview table with the three column selects and ""Como vai ser lido""; the result with the rejected rows and their reasons. The file stays in memory and is sent again at each step. Messages by error code from the catalogue. Descriptions rendered as text only.
+
+
+Depends on: T-010","S-001/AC-2, AC-3, AC-7, AC-8, AC-9 (as seen by the person).
+"
+"SP-004","spec","Categorize on import and show transactions with totals by category","S-001","pending","1","4","4","SP-003","dev-backend, dev-frontend","M","An imported file arrives categorized by the starting rules, and Marta sees her transactions and a summary — total per category, income, spending and the difference — that equals the file to the cent. This completes the first journey (S-001), offline.
+
+
+Read [[architecture]] sections 1.3 (Categorization, rule matching), 3.2 (`Transaction`, `TransactionPage`, `Summary`, `CategoryTotal`), 4.3, 5.2 and ADR [[0006-figures-calculated-on-read]].
+
+**1. Rule matching** (pure domain service in `core`). A rule matches a transaction when the transaction's normalized description contains the rule's normalized text and the rule's direction is `both` or equals the transaction's direction. Among the matching rules the one with the longest normalized text wins; with equal length, the most recently created. No match: the ""Por categorizar"" category.
+
+**2. Assigning on import.** The handler of `TransactionsImported`, in the import's unit of work, loads the owner's rules once and gives each new transaction one assignment: source `rule` with the winning rule's id and category, or source `default` with ""Por categorizar"". Running it again gives the same result. With the starting rules of SP-002, ""COMPRA CONTINENTE MATOSINHOS"" (-45,10) goes to ""Supermercado"" and ""TRF ORDENADO EMPRESA X"" (1.500,00) to ""Salário"". Transactions imported before this spec keep their `default` assignment; no re-evaluation of old data is built here.
+
+**3. `GET /api/transactions`.** Parameters, all optional: `account_id`, `from`, `to` (months, inclusive), `category_id`, `direction`, `fixed_commitment`, `counted_as`, `limit`, `offset`. `counted_as`: `income` = categories of kind income plus uncategorized money in; `spending` = categories of kind spending plus uncategorized money out; `counted` = both; `internal_transfer`. Order: movement date, newest first, then row number. Answer: the page, `total_count` and `sum_cents` — the sum of **all** matching transactions, not of the page. Each item: ids, account name, movement date, description, amount in cents, direction, category id, name and kind, assignment source. (`group_id` filter arrives with SP-009.)
+
+**4. `GET /api/reports/summary`** (optional `from`, `to`, `account_id`; without a period it covers everything). Calculated on read from `categorized_transactions`, never stored, exactly as architecture §5.2:
+- total of an income category = sum of its amounts; total of a spending category = minus the sum of its amounts (a refund reduces it);
+- internal-transfer transactions count on neither side; their count, money in and money out are reported apart;
+- uncategorized transactions count by sign and are reported apart too (count, in, out) and as a line ""Por categorizar"" on each side that has any;
+- income = income categories + uncategorized in; spending = spending categories + uncategorized out; balance = income − spending = the sum of the amounts of all transactions that are not internal transfers;
+- each category line has its share of its side in basis points, rounded by largest remainder so a side adds up to exactly 10 000 (a side with total zero has no shares);
+- fixed commitments = total of spending categories marked so; other spending = spending − fixed commitments; their share of income is absent when income is zero;
+- categories with no transaction in the period are not listed; lines are ordered by total, largest first.
+
+**5. Screen ""Movimentos""** (navigation entry; shown after an import and as the home screen once transactions exist).
+- Summary, above the list, under the heading ""Resumo"": two tables — ""Despesas por categoria"" and ""Receitas por categoria"" (Categoria, Total) — and three figures: ""Total de receitas"", ""Total de despesas"", ""Saldo"" (negative with a minus sign, never by colour alone).
+- List under ""Movimentos"": table with Data (`dd/mm/aaaa`), Descrição (always rendered as text), Montante (`1 234,56 €`, right-aligned), Categoria; 50 per page with ""Anterior"" / ""Seguinte"" and ""N movimentos"".
+- Empty state: ""Ainda não há movimentos. Importe um ficheiro de extrato."" with the action to import.
+
+**6. Offline.** The complete first journey — start, create the account, upload, map, import, see list and summary — runs end to end with every request to a host other than the loopback address blocked and failing the test.
+
+**7. Performance** (architecture §5, measured, not a gate): a synthetic file of 5 000 rows is imported and categorized in under 10 s; the summary and the first page of the list answer in under 2 s with 20 000 transactions over 24 months. The test reports the times in the delivery notes.
+
+
+Scope:
+Included: rule matching with its precedence; assignment of a category to every imported transaction; `GET /transactions` (filters by account, period, category, direction, what it counts as); `GET /reports/summary` for everything imported; the screen ""Movimentos"" with the list and the summary; the measured performance test.
+
+Not included: changing a category or creating rules (SP-006); groups — `top_spending_groups` in the summary stays an empty list until SP-009; the account filter in the interface and the labelling of internal transfers (SP-011); the monthly report (SP-012).
+
+
+Depends on: SP-003","- **S-001/AC-4** — Given the starting rules delivered with the product, When a file is imported that contains the descriptions ""COMPRA CONTINENTE MATOSINHOS"" with amount `-45,10` and ""TRF ORDENADO EMPRESA X"" with amount `1.500,00`, Then the first is shown in a spending category (""Supermercado"") and the second in an income category (""Salário"").
+- **S-001/AC-5** — Given an imported transaction whose description matches no rule, When the list is shown, Then it appears in the category ""Por categorizar"".
+- **S-001/AC-6** — Given the import has finished, When Marta looks at the result, Then she sees the list of transactions (date as `dd/mm/aaaa`, description, amount as `1 234,56 €`, category) and a summary with the total per category, total income, total spending and their difference, and the sum of the category totals equals the sum of the amounts in the file to the cent.
+- **S-001/AC-10** — Given the computer has no internet connection, When Marta performs all the steps above, Then everything works and the product makes no request to any external address.
+- **SP-004/TC-1** — Given any set of transactions, Then `balance_cents` equals `sum_cents` of `/transactions?counted_as=counted`, each category total equals the `sum_cents` of the list filtered by that category (sign as §5.2), and the shares of each side add up to 10 000.
+"
+"T-012","task","Rule matching and category assignment on import","SP-004","pending","","","","","dev-backend","","- Rule matching as a pure domain service in `core/categorization` (SP-004 Behavior 1), test-first.
+- `AssignCategories`: the handler of `TransactionsImported` now applies the owner's rules — source `rule` with the rule id, or `default` — in the import's unit of work, idempotent.
+- Check that the starting rules give the AC-4 result.
+","S-001/AC-4, AC-5 (assignment).
+"
+"T-013","task","Transactions list, summary and performance test","SP-004","pending","","","","T-012","dev-backend","","- `ListTransactions` and `GetSummary` in `reporting`, reading only `categorized_transactions`, exactly as SP-004 Behavior 3 and 4 and [[architecture]] §5.2 (all kinds, refunds, uncategorized by sign, shares by largest remainder, fixed commitments). `top_spending_groups` is an empty list until SP-009.
+- Extend the contract file.
+- The measured performance test of Behavior 7; report the times.
+
+
+Depends on: T-012","S-001/AC-6 (figures); SP-004/TC-1.
+"
+"T-014","task","Transactions screen with summary; the offline first journey","SP-004","pending","","","","T-013","dev-frontend","","Screen ""Movimentos"" as SP-004 Behavior 5: the summary (""Despesas por categoria"", ""Receitas por categoria"", the three totals) and the paginated list; empty state; shown after an import. Then the end-to-end test of the whole first journey with the network blocked (Behavior 6).
+
+
+Depends on: T-013","S-001/AC-4, AC-5, AC-6 (as seen), S-001/AC-10.
+"
+"S-002","story","Import Excel files, remember the mapping and skip duplicates","","pending","2","","","","","","","- **AC-1** — Given an account exists, When Marta uploads an Excel file (`.xlsx` or `.xls`), Then it is read like a CSV: the first rows are shown, she maps the columns and the rows are imported as transactions.
+- **AC-2** — Given a file whose first rows are a title, the account holder's name and blank lines before the header, When Marta uploads it, Then she can indicate which row is the header and the rows above it are ignored.
+- **AC-3** — Given a file with separate ""Débito"" and ""Crédito"" columns instead of one amount column, When Marta maps both, Then a value in the debit column is imported as money out and a value in the credit column as money in.
+- **AC-4** — Given Marta has imported a file into the account ""Conta à ordem CGD"", When she later uploads another file with the same columns to the same account, Then no mapping is asked, she is shown which mapping is being used and the import proceeds.
+- **AC-5** — Given a remembered mapping, When Marta uploads to that account a file whose columns no longer fit it (a mapped column is missing), Then nothing is imported, she is told the layout changed and she is asked to map again; the new mapping replaces the old one.
+- **AC-6** — Given the file for 1–31 March was imported, When Marta imports a file for 15 March–15 April into the same account, Then the transactions of 15–31 March already present (same date, amount and description) are not added again, and she is told how many were added and how many were skipped as already present.
+- **AC-7** — Given one file contains two rows with the same date, amount and description (two coffees on the same day), When it is imported for the first time, Then both are kept.
+- **AC-8** — Given CSV files separated by `,` or by tab, dates written `2026-03-05`, and amounts written `1234.56` or `1234,56`, When each is imported, Then separators, dates and amounts are read correctly.
+- **AC-9** — Given an Excel file that contains a macro, a formula cell and a link to an external file, When it is imported, Then nothing is executed, evaluated or fetched, and a cell whose text starts with `=` is treated as plain text.
+- **AC-10** — Given several imports were made, When Marta opens the import history, Then she sees for each one the date and time, the file name, the account, and the number of transactions added, skipped and rejected.
+"
+"SP-005","spec","Excel files, header row, debit and credit columns, more CSV formats","S-002","pending","2","5","5","SP-003","dev-backend, dev-frontend","L","Marta can upload what her bank offers: `.xlsx` or `.xls` as well as CSV, with title rows above the header, with separate ""Débito"" and ""Crédito"" columns, with `,` or tab as separator and with ISO dates and decimal points — and a hostile spreadsheet cannot run anything or take the product down by lying about its size.
+
+
+Read [[architecture]] sections 5.1, 7.4 (SR-5, SR-7), 9.3 (R6, R7, R19), 10.1 and ADR [[0008-technology-stack]]. calamine is a 0.x library: read the installed source, do not trust memory.
+
+**1. What the file is** (content, not extension): zip signature → `xlsx`; old-Office signature → `xls`; otherwise text → `csv` as in SP-003. A zip that is not a workbook, or any other binary: `422 file_type_not_accepted`.
+
+**2. Spreadsheet limits — measured, not believed.** Before the parser sees an `.xlsx`, the adapter walks the archive with the `zip` crate: more than 1 000 entries → `413 file_too_large`; each entry is decompressed through a counting reader and the total stops at 100 MB uncompressed → `file_too_large`, whatever sizes the archive declares. Only the first worksheet is read. Rows (50 000), columns (100) and cell length (2 000) are enforced as cells are read, before any table of the declared range is allocated — use calamine's cell-by-cell reader if the installed version has one; if it only offers a whole-range load, stop and report it as a blocker. The parse runs on a blocking thread with a 20-second limit: past it the request fails with `422 file_not_readable`. A panic inside the parser is caught and becomes `file_not_readable`; the process keeps answering. The release profile must still say `panic = ""unwind""` (a test reads the manifest). Memory exhaustion and stack overflow are not contained in the MVP (architecture §5.1): say so in the delivery notes if a test file reaches them.
+
+**3. Cells become text or values, never actions.** Macros are never loaded, formulas never calculated, external links never followed, nothing is fetched. A text cell is its text, including text that starts with `=`, `+`, `-` or `@`. A number cell used as an amount: its shortest round-trip decimal text is parsed by the amount parser; when it has more than two decimals it is rounded to cents only if it is within 0,000001 of a cent value, otherwise `amount_unreadable`. A date cell is its date (time of day dropped). Empty, boolean and error cells are empty text. **Formula cells — working assumption for open point 6:** the value stored in the file for the cell is used when there is one; without a stored value the cell is empty; the formula text is never shown and never evaluated.
+
+**4. Header row.** The preview accepts `header_row` (1-based; default: the first row that has content). It returns the first 20 rows of the file with their row numbers so the person can pick; `columns` come from the chosen row and `sample_rows` are the 10 rows after it. Rows above the header are ignored at import. The mapping carries `header_row`.
+
+**5. Debit and credit columns.** `amount_mode: debit_credit` with `debit_column` and `credit_column` (different from each other and from the other two; otherwise `mapping_invalid`). A value only in the debit column is money out — its absolute value, negated; a value only in the credit column is money in. A zero counts as empty. Both filled: rejected with `debit_and_credit_both_filled`. Both empty or unreadable: `amount_unreadable`.
+
+**6. More CSV formats.**
+- Separator: of `;`, tab and `,`, the one that splits the header row into the most fields and gives the same count on most of the next 20 lines, counted outside quotes; ties in that order of preference.
+- Dates: `aaaa-mm-dd` is accepted as well.
+- Decimal convention, decided once per file from all values of the amount column (or of both debit and credit columns): if any value contains a comma, the comma is the decimal separator and points are thousands separators; otherwise the point is the decimal separator. `1234.56`, `1234,56` and `1.234,56` are read correctly in their files. A value with more than two decimals is `amount_unreadable`. The preview's ""Como vai ser lido"" shows the result before anything is stored.
+
+**7. Screen ""Importar"".** The file field accepts `.csv`, `.xlsx`, `.xls` and is labelled ""Ficheiro de extrato (CSV ou Excel)"". Step *Colunas* shows the first 20 rows numbered, with the control ""Linha de cabeçalho"" (the current one marked; choosing another reloads the preview). Amount: a choice ""Uma coluna de montante"" / ""Colunas separadas de débito e crédito""; the second shows ""Coluna de débito"" and ""Coluna de crédito"". New rejection reason in pt-PT: ""Débito e crédito preenchidos na mesma linha"". The file-error message now says ""CSV ou Excel"".
+
+
+Scope:
+Included: the spreadsheet adapter of `StatementReader` with the measured limits of [[architecture]] §5.1; type decided from content; choosing the header row; `amount_mode: debit_credit`; separator detection; date `aaaa-mm-dd`; the per-file decimal convention; the changes to the import screen.
+
+Not included: remembering the mapping, duplicates, history (SP-007); positive amounts as spending (SP-011); worksheets other than the first; PDF, OFX and other formats ([[prd]] §5).
+
+**Blocked by open requirement point 6** (see [[plan]]): what a formula cell shows. The working assumption below is the design's; the spec does not start until the PO answers.
+
+
+Depends on: SP-003","- **S-002/AC-1** — Given an account exists, When Marta uploads an Excel file (`.xlsx` or `.xls`), Then it is read like a CSV: the first rows are shown, she maps the columns and the rows are imported as transactions.
+- **S-002/AC-2** — Given a file whose first rows are a title, the account holder's name and blank lines before the header, When Marta uploads it, Then she can indicate which row is the header and the rows above it are ignored.
+- **S-002/AC-3** — Given a file with separate ""Débito"" and ""Crédito"" columns instead of one amount column, When Marta maps both, Then a value in the debit column is imported as money out and a value in the credit column as money in.
+- **S-002/AC-8** — Given CSV files separated by `,` or by tab, dates written `2026-03-05`, and amounts written `1234.56` or `1234,56`, When each is imported, Then separators, dates and amounts are read correctly.
+- **S-002/AC-9** — Given an Excel file that contains a macro, a formula cell and a link to an external file, When it is imported, Then nothing is executed, evaluated or fetched, and a cell whose text starts with `=` is treated as plain text.
+- **SP-005/TC-1** — Given an archive that declares a small size and inflates past the limit, a sheet with a cell at the last possible row and column, deeply nested XML, and a file that makes the parser panic, When each is uploaded, Then the answer is `file_too_large` or `file_not_readable`, nothing is stored and `GET /api/health` still answers.
+- **SP-005/TC-2** — Given every binary fixture in the repository, Then none carries an author, ""last saved by"", company or computer name (a test reads the document properties).
+"
+"T-015","task","Spreadsheet reader with measured limits","SP-005","pending","","","","","dev-backend","","- Content sniffing for `xlsx`, `xls`, `csv` (SP-005 Behavior 1).
+- Spreadsheet adapter of `StatementReader` with calamine, values only: the archive walk with the byte counter and entry cap, first worksheet only, row/column/cell limits enforced while reading, the 20-second limit, panic containment, cell conversion rules (Behavior 2 and 3). Read the installed calamine and zip sources first; if calamine cannot be driven cell by cell, stop and report a blocker.
+- Hostile fixtures built in code where possible (lying archive, far cell, nested XML, panic trigger); `.xls` fixtures hand-made with document properties removed, and the test that proves it.
+- Formula cells follow the working assumption of open point 6 — do not start before the PO has answered it.
+","S-002/AC-1 (reading), S-002/AC-9; SP-005/TC-1, TC-2.
+"
+"T-016","task","Header row, debit and credit columns, CSV format detection","SP-005","pending","","","","T-015","dev-backend","","- Preview and import honour `header_row`; the preview returns the first 20 rows numbered (SP-005 Behavior 4).
+- `amount_mode: debit_credit` with its rules and the reject reason `debit_and_credit_both_filled` (Behavior 5).
+- CSV: separator detection, `aaaa-mm-dd`, the per-file decimal convention (Behavior 6).
+- Extend the contract file.
+
+
+Depends on: T-015","S-002/AC-1 (import), AC-2, AC-3, AC-8.
+"
+"T-017","task","Import screen — Excel, header row and amount mode","SP-005","pending","","","","T-016","dev-frontend","","Changes to ""Importar"" as SP-005 Behavior 7: accepted file types and label; the numbered first 20 rows with the control ""Linha de cabeçalho""; the choice between one amount column and debit/credit columns; the new rejection reason and the updated file-error message.
+
+
+Depends on: T-016","S-002/AC-1, AC-2, AC-3 (as seen).
+"
+"SP-007","spec","Remembered mapping, duplicates skipped and import history","S-002","pending","2","7","6","SP-005","dev-backend, dev-frontend","M","The monthly import takes a minute: the account remembers how its files are read, a file whose layout changed is noticed, transactions already present are not added twice, and Marta can see the history of what she imported.
+
+
+Read [[architecture]] sections 1.3 (Account, Import), 3.2 (`ImportPreview`, `ImportResult`, `ImportPage`) and [[prd]] assumption A5.
+
+**1. Remembering.** Every successful `POST /imports` that carried a `mapping` stores it as the account's column mapping, replacing the previous one as a whole (header row, columns, amount mode, `positive_is_spending`), in the import's unit of work. `Account.has_mapping` becomes true. An import that fails stores no mapping.
+
+**2. Preview with a remembered mapping.** When the account has a mapping and the request sends none, the preview uses the remembered one: it reads the header at the remembered `header_row` and
+- if every mapped column name is present there (exact text after trimming): returns `remembered_mapping`, `layout_changed: false` and `interpreted_rows`;
+- if a mapped column is missing: returns `layout_changed: true`, `remembered_mapping`, and `columns`/`sample_rows` for the default header row, without `interpreted_rows`.
+
+**3. Import without a mapping.** `POST /imports` with no `mapping` uses the remembered one. No remembered mapping: `422 mapping_required`. A mapped column missing: `409 layout_changed`, nothing imported, the remembered mapping untouched. A `mapping` sent with the request always wins and replaces the remembered one (this is how a changed layout is mapped again).
+
+**4. Duplicates.** While importing, a row is a duplicate when a transaction **of an earlier import of the same account** exists with the same movement date, the same amount in cents and the same description (the stored text, compared exactly). Duplicates are not stored and are counted in `skipped_count`. Rows equal to each other inside the file being imported are all kept, on the first import and on any other. **Working assumption for open point 5 (A5 applied literally):** a row equal to an earlier transaction is skipped however many equal rows the earlier import had and however many the new file has — if March had two identical coffees and the next file shows the same day with three, none of the three is added. `added + skipped + rejected` equals the data rows read. A file whose readable rows are all duplicates is a valid import with `added_count: 0`.
+
+**5. History** — `GET /api/imports` (paginated, newest first): for each import the time, file name, account id and name, `added_count`, `skipped_count`, `rejected_count` and `transaction_count` (those that exist now).
+
+**6. Interface.**
+- ""Importar"", after choosing account and file: when the preview says a remembered mapping applies, the *Colunas* step is replaced by ""A usar o mapeamento guardado para esta conta"" with the mapping in words (Linha de cabeçalho, Data, Descrição, Montante or Débito/Crédito) and ""Como vai ser lido"" for the first rows; buttons ""Importar"" and ""Mapear de novo"" (opens the *Colunas* step; the new mapping replaces the old one on import).
+- When `layout_changed`: the message ""O formato do ficheiro mudou em relação ao último que importou nesta conta. Indique de novo as colunas."" and the *Colunas* step; nothing has been imported.
+- *Resultado*: ""N movimentos adicionados, M ignorados por já existirem, K linhas rejeitadas.""
+- New screen ""Histórico de importações"" (navigation ""Histórico""): table with Data e hora (`dd/mm/aaaa hh:mm`, local time), Ficheiro, Conta, Adicionados, Ignorados, Rejeitados; newest first; paginated. Empty state: ""Ainda não importou nenhum ficheiro.""
+
+
+Scope:
+Included: storing the column mapping per account; importing without a mapping; `layout_changed`; duplicate recognition against earlier imports; `GET /imports`; the shortened import flow and the screen ""Histórico de importações"".
+
+Not included: editing a remembered mapping without uploading a file; ready-made mappings per bank; deleting an import (SP-014).
+
+**Blocked by open requirement point 5** (see [[plan]]): assumption A5 applied literally. The working assumption below is the design's; the spec does not start until the PO answers.
+
+
+Depends on: SP-005","- **S-002/AC-4** — Given Marta has imported a file into the account ""Conta à ordem CGD"", When she later uploads another file with the same columns to the same account, Then no mapping is asked, she is shown which mapping is being used and the import proceeds.
+- **S-002/AC-5** — Given a remembered mapping, When Marta uploads to that account a file whose columns no longer fit it (a mapped column is missing), Then nothing is imported, she is told the layout changed and she is asked to map again; the new mapping replaces the old one.
+- **S-002/AC-6** — Given the file for 1–31 March was imported, When Marta imports a file for 15 March–15 April into the same account, Then the transactions of 15–31 March already present (same date, amount and description) are not added again, and she is told how many were added and how many were skipped as already present.
+- **S-002/AC-7** — Given one file contains two rows with the same date, amount and description (two coffees on the same day), When it is imported for the first time, Then both are kept.
+- **S-002/AC-10** — Given several imports were made, When Marta opens the import history, Then she sees for each one the date and time, the file name, the account, and the number of transactions added, skipped and rejected.
+- **SP-007/TC-1** — Given two accounts, Then each keeps its own mapping, and a transaction of one account is never a duplicate for the other.
+"
+"T-020","task","Remembered mapping, duplicate check and import history API","SP-007","pending","","","","","dev-backend","","- Store the mapping with a successful import; preview and import without a mapping use the remembered one; `layout_changed` (SP-007 Behavior 1 to 3).
+- Duplicate judgement as a pure function plus the lookup of earlier imports of the same account (Behavior 4). Follows the working assumption of open point 5 — do not start before the PO has answered it.
+- `ListImports` (Behavior 5). Extend the contract file.
+","S-002/AC-4, AC-5, AC-6, AC-7, AC-10 (API side); SP-007/TC-1.
+"
+"T-021","task","Import with remembered mapping; history screen","SP-007","pending","","","","T-020","dev-frontend","","As SP-007 Behavior 6: the shortened import flow when a remembered mapping applies (""Mapear de novo"" available), the layout-changed path, the result line with added, skipped and rejected, and the new screen ""Histórico de importações"".
+
+
+Depends on: T-020","S-002/AC-4, AC-5, AC-6, AC-10 (as seen).
+"
+"S-003","story","Correct a category and teach a rule","","pending","3","","","","","","","- **AC-1** — Given a transaction ""COMPRA 4821 GINASIO FITUP PORTO"" in ""Por categorizar"", When Marta changes its category to ""Lazer e cultura"", Then the transaction shows the new category and the totals by category are updated at once.
+- **AC-2** — Given Marta has just changed a category, When the change is saved, Then the product proposes a rule ""descrição contém …"" pre-filled from the transaction's description, with the text editable (for example shortened to ""GINASIO FITUP""), and shows how many other existing transactions that text matches before she confirms.
+- **AC-3** — Given the proposed rule, When Marta confirms it, Then every other existing transaction whose description contains that text — ignoring upper/lower case and accents — and whose category was not chosen by hand takes the new category, and she is told how many were changed.
+- **AC-4** — Given a confirmed rule, When a later file is imported with a description containing that text, Then the transaction arrives already in the rule's category.
+- **AC-5** — Given the proposed rule, When Marta declines it, Then only that one transaction is changed and no rule is created.
+- **AC-6** — Given a transaction whose category Marta chose by hand, When any rule is later created, changed or re-applied that would match it, Then its category does not change, and the list marks it as set by hand.
+- **AC-7** — Given two rules match the same description (""CONTINENTE"" → Supermercado and ""CONTINENTE COMBUSTIVEL"" → Transportes e combustível), When a transaction ""COMPRA CONTINENTE COMBUSTIVEL MAIA"" is imported, Then it takes the category of the rule with the longer text.
+- **AC-8** — Given Marta edits the proposed rule text to fewer than 3 characters or leaves it empty, When she tries to confirm, Then the rule is not created and a message explains why.
+- **AC-9** — Given a rule proposed from a transaction that is money in, When Marta confirms it, Then by default it applies only to money in (and likewise for money out), and she can change that before confirming.
+"
+"SP-006","spec","Correct a category and teach a rule","S-003","pending","2","6","5","SP-004","dev-backend, dev-frontend","M","Marta changes the category of a transaction in the list, the totals follow at once, and the product offers a rule built from the description; confirmed, the rule recategorizes the other matching transactions and applies to future imports. A category chosen by hand is never changed by a rule.
+
+
+Read [[architecture]] sections 1.3 (Categorization), 3.2 (`Correction`, `RuleInput`, `RuleOutcome`) and [[prd]] assumption A4.
+
+**1. Correcting** — `PUT /api/transactions/{id}/category` `{category_id}`. The transaction's assignment becomes that category with source `manual` and no rule. Unknown transaction or category: `404 not_found`. Answer: the transaction and a `rule_proposal`: `text` = the transaction's description with repeated spaces collapsed; `direction` = the transaction's own direction (`in` or `out`); `match_count` = how many **other** transactions that text and direction would match (see 2). Choosing the category it already has still marks it `manual`.
+
+**2. Previewing** — `POST /api/rules/preview` `{text, direction}` changes nothing and returns `match_count`: the owner's transactions, not set by hand, whose normalized description contains the normalized text and whose direction fits. Text is sent in the body, never in the address. Normalized text shorter than 3 characters: `422 rule_text_too_short`.
+
+**3. Creating a rule** — `POST /api/rules` `{text, direction, category_id}`. Validation: normalized text 3 to 100 characters (`422 rule_text_too_short` below 3); direction `in`, `out` or `both`; existing category (`422 validation_failed`). The rule is stored with origin `own` and its creation time. Then the re-evaluation policy runs in the same unit of work: every transaction the new rule matches and that is **not** set by hand is evaluated again against all current rules (matching of SP-004: longest text wins, then most recent). Answer `201` with the rule and `changed_count` — the transactions whose category actually changed. **Working assumption for open point 1:** a transaction that an existing longer rule also matches keeps the longer rule's category and is not counted as changed.
+
+**4. Later imports** use the new rule through the assignment of SP-004; nothing else is needed.
+
+**5. Set by hand.** An assignment with source `manual` is never touched by creating, changing or re-applying any rule.
+
+**6. Interface — ""Movimentos"".**
+- Each row's category is a select listing all categories, grouped under ""Despesas"", ""Receitas"", ""Transferências internas"" and ""Por categorizar"", with an accessible name that includes the transaction's description. Changing it saves at once; the row shows the new category and the summary is fetched again.
+- A row whose source is `manual` shows the text mark ""Definida manualmente"" (text or an icon with that accessible name — never colour alone).
+- After a successful change the dialog ""Criar uma regra?"" opens: the sentence ""Aplicar esta categoria a todos os movimentos cuja descrição contém:"", a text field pre-filled with the proposal and editable, the choice ""Aplica-se a"" — ""Entradas"", ""Saídas"", ""Ambas"" — pre-set to the transaction's direction, the line ""Esta regra aplica-se a N outros movimentos existentes."" refreshed (preview request, shortly after typing stops) whenever text or direction changes, and the buttons ""Criar regra"" and ""Não criar regra"".
+- ""Criar regra"": on success the dialog closes, the message ""Regra criada. N movimentos foram alterados."" is announced, the list and summary reload. With fewer than 3 characters the rule is not created and the field shows ""O texto da regra tem de ter pelo menos 3 caracteres.""
+- ""Não criar regra"" (or closing the dialog): nothing else changes — only that one transaction was changed.
+- Focus moves into the dialog when it opens and back to the row's select when it closes.
+
+
+Scope:
+Included: `PUT /transactions/{id}/category`, `POST /rules/preview`, `POST /rules`; the re-evaluation policy; the category control in ""Movimentos"", the rule proposal dialog and the ""set by hand"" mark.
+
+Not included: listing, editing and deleting rules (SP-010); managing categories (SP-008); rules on amount, date or account; splitting a transaction.
+
+**Blocked by open requirement point 1** (see [[plan]]): S-003/AC-3 against AC-7 when a new rule matches a transaction that a longer existing rule also matches. The working assumption below is the design's; the spec does not start until the PO answers.
+
+
+Depends on: SP-004","- **S-003/AC-1** — Given a transaction ""COMPRA 4821 GINASIO FITUP PORTO"" in ""Por categorizar"", When Marta changes its category to ""Lazer e cultura"", Then the transaction shows the new category and the totals by category are updated at once.
+- **S-003/AC-2** — Given Marta has just changed a category, When the change is saved, Then the product proposes a rule ""descrição contém …"" pre-filled from the transaction's description, with the text editable (for example shortened to ""GINASIO FITUP""), and shows how many other existing transactions that text matches before she confirms.
+- **S-003/AC-3** — Given the proposed rule, When Marta confirms it, Then every other existing transaction whose description contains that text — ignoring upper/lower case and accents — and whose category was not chosen by hand takes the new category, and she is told how many were changed.
+- **S-003/AC-4** — Given a confirmed rule, When a later file is imported with a description containing that text, Then the transaction arrives already in the rule's category.
+- **S-003/AC-5** — Given the proposed rule, When Marta declines it, Then only that one transaction is changed and no rule is created.
+- **S-003/AC-6** — Given a transaction whose category Marta chose by hand, When any rule is later created, changed or re-applied that would match it, Then its category does not change, and the list marks it as set by hand.
+- **S-003/AC-7** — Given two rules match the same description (""CONTINENTE"" → Supermercado and ""CONTINENTE COMBUSTIVEL"" → Transportes e combustível), When a transaction ""COMPRA CONTINENTE COMBUSTIVEL MAIA"" is imported, Then it takes the category of the rule with the longer text.
+- **S-003/AC-8** — Given Marta edits the proposed rule text to fewer than 3 characters or leaves it empty, When she tries to confirm, Then the rule is not created and a message explains why.
+- **S-003/AC-9** — Given a rule proposed from a transaction that is money in, When Marta confirms it, Then by default it applies only to money in (and likewise for money out), and she can change that before confirming.
+
+S-003/AC-6 is proved here for rule creation; SP-010 repeats the proof for changing and deleting a rule as its own technical criterion.
+"
+"T-018","task","Correct a category, rule preview and rule creation","SP-006","pending","","","","","dev-backend","","- `CorrectCategory` (assignment becomes `manual`; returns the rule proposal), `PreviewRule`, `CreateRule` with the re-evaluation policy, as SP-006 Behavior 1 to 5.
+- The policy is a domain service: transactions set by hand are never touched; the others the rule matches are evaluated again against all rules.
+- Follows the working assumption of open point 1 — do not start before the PO has answered it.
+- Extend the contract file.
+","S-003/AC-1 to AC-9 (API side).
+"
+"T-019","task","Category control and rule proposal dialog","SP-006","pending","","","","T-018","dev-frontend","","In ""Movimentos"", as SP-006 Behavior 6: the category select per row saving at once and refreshing the summary; the ""Definida manualmente"" mark; the dialog ""Criar uma regra?"" with editable text, direction choice, live count, both outcomes, validation message and focus handling. Build the dialog as a reusable component — SP-009 and SP-010 open it too.
+
+
+Depends on: T-018","S-003/AC-1, AC-2, AC-3, AC-5, AC-6, AC-8, AC-9 (as seen).
+"
+"S-004","story","Manage categories and rules","","pending","4","","","","","","","- **AC-1** — Given the product as delivered, When Marta opens the categories screen, Then she sees every category with its kind — ""Receita"", ""Despesa"" or ""Transferência interna"" — whether it is marked as ""compromisso fixo"", and how many transactions it holds; the starting categories of [[prd]] section 9 are all there.
+- **AC-2** — Given the categories screen, When Marta creates a category with a name and a kind, Then it becomes available wherever a category can be chosen; a name that already exists (ignoring case and accents) is refused with a message.
+- **AC-3** — Given a category, When Marta renames it, Then every transaction, rule and report shows the new name.
+- **AC-4** — Given a spending category, When Marta marks or unmarks it as ""compromisso fixo"", Then the report's split between fixed commitments and other spending changes accordingly; the option is not offered for income or internal-transfer categories.
+- **AC-5** — Given a category that holds transactions or is used by rules, When Marta deletes it, Then she must first choose the category that receives them (default ""Por categorizar""), and after confirming, the transactions are moved and the rules that pointed to it are listed and deleted.
+- **AC-6** — Given the category ""Por categorizar"", When Marta tries to delete it or change its kind, Then the product does not allow it and says why; renaming it is still allowed.
+- **AC-7** — Given the product as delivered and after some corrections, When Marta opens the rules screen, Then she sees every rule — starting rules and her own alike — with its text, whether it applies to money in, money out or both, its category, and how many transactions it currently matches; she can search the list by text or category.
+- **AC-8** — Given a rule, When Marta changes its text or its category, Then the transactions matched by the rule that were not set by hand are re-categorized, and she is told how many changed.
+- **AC-9** — Given a rule, When Marta deletes it after confirming, Then the transactions it had categorized (not set by hand) are re-evaluated against the remaining rules and go to ""Por categorizar"" when none matches.
+- **AC-10** — Given the rules screen, When Marta creates a rule directly (text, direction, category), Then it behaves exactly like one created from a correction.
+"
+"SP-008","spec","Manage categories","S-004","pending","2","8","6","SP-006","dev-backend, dev-frontend","M","Marta sees every category with its kind, its fixed-commitment mark and how many transactions it holds, and can create, rename, mark and delete categories — with ""Por categorizar"" protected.
+
+
+Read [[architecture]] sections 1.3 (Category), 3.2 (`CategoryInput`, `CategoryChange`, `CategoryDeletion`).
+
+**1. Create** — `POST /api/categories` `{name, kind, fixed_commitment?}`. Name trimmed, 1–60 characters, unique for the owner comparing normalized text (`409 name_taken`). Kind `income`, `spending` or `internal_transfer` — never `uncategorized`. `fixed_commitment: true` only with kind `spending` (`422 validation_failed`). The new category is available at once wherever a category is chosen.
+
+**2. Change** — `PATCH /api/categories/{id}` with any of `name`, `kind`, `fixed_commitment`.
+- Rename: same rules as create; every transaction, rule and report shows the new name because they refer to the category by identity. Allowed for ""Por categorizar"" too.
+- Fixed commitment: only for kind `spending`; otherwise `422 validation_failed`.
+- Kind — **working assumption for open point 2:** allowed for any category that is not the system one; changing away from `spending` clears the fixed-commitment mark; transactions stay in the category and are counted by its new kind from the next read.
+- System category (""Por categorizar""): changing its kind is refused with `409 category_protected`.
+
+**3. Delete** — `DELETE /api/categories/{id}?move_to=<category id>`.
+- ""Por categorizar"": `409 category_protected`.
+- `move_to` must be another existing category of the owner (`422 validation_failed`); the interface proposes ""Por categorizar"".
+- In one unit of work: the category's transactions move to the receiving category; the rules that pointed to the deleted category are deleted; the category is deleted. **Working assumption for open point 3:** an assignment set by hand stays `manual` in the receiving category; every other assignment becomes source `default` in the receiving category and stays there until some rule change re-evaluates it.
+- Answer: `moved_transactions` and the list of `deleted_rules`.
+
+**4. Screen ""Categorias""** (navigation entry).
+- One table per kind, under the headings ""Despesas"", ""Receitas"", ""Transferências internas"" and ""Por categorizar"": Nome, Tipo (""Despesa"", ""Receita"", ""Transferência interna""), Compromisso fixo, N.º de movimentos, actions. **Working assumption for open point 4:** the system category's Tipo reads ""Por categorizar (conta como receita ou despesa conforme o sinal)"".
+- ""Compromisso fixo"" is a checkbox, present only in rows of kind Despesa, saved when toggled.
+- ""Nova categoria"": Nome, Tipo (three options), and for Despesa the fixed-commitment checkbox; ""Já existe uma categoria com esse nome."" on a taken name.
+- ""Mudar o nome"" edits the name in place with the same validation.
+- ""Eliminar"": a confirmation dialog — ""A categoria «X» tem N movimentos e R regras."" — with the select ""Mover os movimentos para"" (default ""Por categorizar""), the list of rules that will be deleted (texto → categoria), and ""Eliminar categoria"" / ""Cancelar"". Afterwards: ""Categoria eliminada. N movimentos movidos, R regras eliminadas.""
+- For ""Por categorizar"" the delete action and the kind are not offered; its row says ""Esta categoria não pode ser eliminada nem mudar de tipo, porque recebe os movimentos que nenhuma regra reconhece."" Renaming is offered.
+
+
+Scope:
+Included: `POST /categories`, `PATCH /categories/{id}`, `DELETE /categories/{id}`; the screen ""Categorias"".
+
+Not included: the rules screen (SP-010); sub-categories, icons, colours, merging other than through deletion; import or export of categories.
+
+**Blocked by open requirement points 2, 3 and 4** (see [[plan]]): changing a category's kind; the source of transactions moved by a deletion; how the kind of ""Por categorizar"" is labelled. The working assumptions below are the design's; the spec does not start until the PO answers.
+
+
+Depends on: SP-006","- **S-004/AC-1** — Given the product as delivered, When Marta opens the categories screen, Then she sees every category with its kind — ""Receita"", ""Despesa"" or ""Transferência interna"" — whether it is marked as ""compromisso fixo"", and how many transactions it holds; the starting categories of [[prd]] section 9 are all there.
+- **S-004/AC-2** — Given the categories screen, When Marta creates a category with a name and a kind, Then it becomes available wherever a category can be chosen; a name that already exists (ignoring case and accents) is refused with a message.
+- **S-004/AC-3** — Given a category, When Marta renames it, Then every transaction, rule and report shows the new name.
+- **S-004/AC-4** — Given a spending category, When Marta marks or unmarks it as ""compromisso fixo"", Then the report's split between fixed commitments and other spending changes accordingly; the option is not offered for income or internal-transfer categories.
+- **S-004/AC-5** — Given a category that holds transactions or is used by rules, When Marta deletes it, Then she must first choose the category that receives them (default ""Por categorizar""), and after confirming, the transactions are moved and the rules that pointed to it are listed and deleted.
+- **S-004/AC-6** — Given the category ""Por categorizar"", When Marta tries to delete it or change its kind, Then the product does not allow it and says why; renaming it is still allowed.
+
+S-004/AC-4 is checked here on the summary's `fixed_commitments_cents` and `other_spending_cents` (SP-004); the monthly report screen (SP-012) shows the same figures.
+"
+"T-022","task","Category create, change and delete","SP-008","pending","","","","","dev-backend","","`CreateCategory`, `ChangeCategory`, `DeleteCategory` with their routes, as SP-008 Behavior 1 to 3: unique normalized names, fixed commitment only on spending, the protected system category, deletion with a receiving category in one unit of work, deleted rules returned. Follows the working assumptions of open points 2 and 3 — do not start before the PO has answered them. Extend the contract file.
+","S-004/AC-1 to AC-6 (API side).
+"
+"T-023","task","Categories screen","SP-008","pending","","","","T-022","dev-frontend","","Screen ""Categorias"" as SP-008 Behavior 4: tables per kind, the fixed-commitment checkbox on spending rows only, create, rename, delete with the receiving category and the list of rules to be deleted, the protected row with its explanation. The label of the system category's kind follows open point 4.
+
+
+Depends on: T-022","S-004/AC-1, AC-2, AC-3, AC-4, AC-5, AC-6 (as seen).
+"
+"SP-010","spec","Manage rules","S-004","pending","3","10","7","SP-006, SP-008","dev-backend, dev-frontend","S","Marta sees every rule the product uses — the starting ones and her own — and can search, create, change and delete them; each change recategorizes the transactions that were not set by hand.
+
+
+Read [[architecture]] sections 1.3 (Rule, re-evaluation policy), 3.1 (no free text in an address), 3.2 (`Rule`, `RulePage`, `RuleChange`).
+
+**1. List** — `GET /api/rules` with optional `category_id`, `limit`, `offset`; ordered by text. Each rule: text, direction, category id and name, origin (`starting` or `own`) and `match_count` — the number of transactions whose current category was decided by this rule. (A rule hidden behind a longer one therefore shows the transactions it actually decides, which is what the person can verify in the list.) There is no text parameter: search is done by the interface.
+
+**2. Change** — `PATCH /api/rules/{id}` with any of `text`, `direction`, `category_id`; validation as in creation (SP-006). In one unit of work the rule is updated and every transaction that the rule matched before **or** matches now, and that is not set by hand, is evaluated again against all current rules. Answer: the rule and `changed_count` (transactions whose category changed). Unknown rule: `404`.
+
+**3. Delete** — `DELETE /api/rules/{id}`: the rule is removed and every transaction it had categorized (source `rule` naming it; never those set by hand) is evaluated again against the remaining rules — to another rule's category, or to ""Por categorizar"" with source `default`. Answer: `changed_count`.
+
+**4. Starting rules** behave exactly like the person's own: they can be changed and deleted.
+
+**5. Screen ""Regras""** (navigation entry).
+- The interface loads all rules (page after page) and keeps them in memory. Controls: ""Procurar"" (text; filters the loaded list on rule text and category name, ignoring case and accents; the text is never put in the address or sent to the server) and ""Categoria"" (select).
+- Table: Texto (""descrição contém …""), Aplica-se a (""Entradas"", ""Saídas"", ""Ambas""), Categoria, N.º de movimentos, actions ""Alterar"" and ""Eliminar"". Empty search: ""Nenhuma regra corresponde à procura.""
+- ""Nova regra"" and ""Alterar"" use one form: Texto, Aplica-se a, Categoria; the line ""Aplica-se a N movimentos existentes."" from the preview request; validation message of SP-006 for fewer than 3 characters. After saving: ""Regra guardada. N movimentos foram alterados.""
+- ""Eliminar"": confirmation ""Eliminar a regra «texto»? Os movimentos que ela categorizou voltam a ser avaliados pelas outras regras."" → ""Regra eliminada. N movimentos foram alterados.""
+
+
+Scope:
+Included: `GET /rules`, `PATCH /rules/{id}`, `DELETE /rules/{id}`; the screen ""Regras"", including creating a rule directly (through `POST /rules` of SP-006).
+
+Not included: rules on amount, date or account; wildcards; import or export of rules; who changed a rule and when.
+
+
+Depends on: SP-006, SP-008","- **S-004/AC-7** — Given the product as delivered and after some corrections, When Marta opens the rules screen, Then she sees every rule — starting rules and her own alike — with its text, whether it applies to money in, money out or both, its category, and how many transactions it currently matches; she can search the list by text or category.
+- **S-004/AC-8** — Given a rule, When Marta changes its text or its category, Then the transactions matched by the rule that were not set by hand are re-categorized, and she is told how many changed.
+- **S-004/AC-9** — Given a rule, When Marta deletes it after confirming, Then the transactions it had categorized (not set by hand) are re-evaluated against the remaining rules and go to ""Por categorizar"" when none matches.
+- **S-004/AC-10** — Given the rules screen, When Marta creates a rule directly (text, direction, category), Then it behaves exactly like one created from a correction.
+- **SP-010/TC-1** — Given a transaction set by hand that a rule matches, When that rule is changed or deleted, Then the transaction's category and source do not change.
+"
+"T-026","task","Rule list, change and delete with re-evaluation","SP-010","pending","","","","","dev-backend","","`ListRules` (with `match_count` as defined in SP-010 Behavior 1, no text parameter), `ChangeRule`, `DeleteRule` with the re-evaluation of Behavior 2 and 3. Starting rules behave like own rules. Extend the contract file.
+","S-004/AC-7 to AC-10 (API side); SP-010/TC-1.
+"
+"T-027","task","Rules screen","SP-010","pending","","","","T-026","dev-frontend","","Screen ""Regras"" as SP-010 Behavior 5: all rules loaded and filtered in memory by text and category, the table, the create/change form with the live count, delete with confirmation. The search text never goes into the address or to the server.
+
+
+Depends on: T-026","S-004/AC-7, AC-8, AC-9, AC-10 (as seen).
+"
+"S-005","story","Checking account and credit card without double counting","","pending","5","","","","","","","- **AC-1** — Given the product, When Marta creates an account, Then she chooses its type — ""Conta à ordem"" or ""Cartão de crédito"" — and can have several accounts of each type, each with its own name, its own files and its own remembered mapping.
+- **AC-2** — Given a credit card file in which purchases are written as positive amounts, When Marta maps it, Then she can state that positive amounts are spending, a preview shows how the first rows will be read (money out / money in), and the choice is remembered with the mapping.
+- **AC-3** — Given the starting rules, When a checking-account file is imported with a line such as ""PAGAMENTO CARTAO CREDITO"" for `-300,00`, Then it is placed in ""Pagamento do cartão de crédito"", a category of kind ""Transferência interna"".
+- **AC-4** — Given a month in which the card account has purchases totalling 300,00 € and the checking account has other spending of 700,00 € plus a card bill payment of 300,00 € in an internal-transfer category, When Marta sees the totals for that month, Then total spending is 1 000,00 €, not 1 300,00 €.
+- **AC-5** — Given the card file contains a line for the payment received (the bill being settled), When it is placed in an internal-transfer category, Then it is not counted as income.
+- **AC-6** — Given a transfer of 500,00 € from one of Marta's checking accounts to another, both imported, When both lines are in ""Transferência entre contas próprias"", Then neither income nor spending changes because of them.
+- **AC-7** — Given transactions in internal-transfer categories, When Marta views the transaction list, Then they remain visible, are labelled as not counted, and their total is shown separately from income and spending.
+- **AC-8** — Given a refund of 20,00 € on the card account (money in), When it is categorized in a spending category, Then it reduces that category's spending for the month instead of appearing as income.
+- **AC-9** — Given several accounts, When Marta views transactions or totals, Then she can see all accounts together or filter by one account, and each transaction shows which account it belongs to.
+"
+"SP-011","spec","Credit card accounts and internal transfers without double counting","S-005","pending","2","11","7","SP-004, SP-007","dev-backend, dev-frontend","M","Marta keeps a checking account and a credit card side by side: card purchases count as spending, the card bill paid from the checking account is an internal transfer and is not counted a second time, and she can look at all accounts together or one at a time.
+
+
+Read [[architecture]] sections 1.1 (Amount: negative is money out in every account type), 3.2 (`ColumnMapping.positive_is_spending`), 5.2 and [[prd]] assumption A9.
+
+**1. Accounts.** The account form now has ""Tipo de conta"": ""Conta à ordem"" or ""Cartão de crédito"" (the API has accepted both since SP-002). New screen ""Contas"" (navigation entry): table Nome, Tipo, N.º de movimentos, whether a mapping is remembered (""Mapeamento guardado"": Sim/Não), and ""Nova conta"". Any number of accounts of each type; names unique. Each account has its own imports and its own remembered mapping (SP-007).
+
+**2. Positive amounts are spending.** With `amount_mode: signed`, the mapping option `positive_is_spending: true` inverts the sign of every amount as it is read, so that a purchase written `45,10` is stored as -4510 (money out) and a payment written `-300,00` is stored as 30000 (money in). It is not offered with debit and credit columns. In the *Colunas* step it is the checkbox ""Neste ficheiro, os valores positivos são despesas"" (unchecked by default for both account types); ""Como vai ser lido"" shows for each row ""Saída"" or ""Entrada"" beside the amount, and changes as the checkbox is toggled. The choice is stored with the mapping and shown in the remembered-mapping summary.
+
+**3. Starting rule.** The starting data of SP-002 holds the rule `PAGAMENTO CARTAO CREDITO` → ""Pagamento do cartão de crédito"" (kind internal transfer, direction both). A checking-account line ""PAGAMENTO CARTAO CREDITO"" for `-300,00` arrives in that category.
+
+**4. Counting once** (calculations of SP-004, proved here). Transactions in categories of kind internal transfer count in neither income nor spending, whatever their sign and account: the bill payment on the checking account, the payment received on the card account, and both lines of a transfer between own accounts. A money-in transaction in a spending category (a refund) reduces that category's total and the spending total; it is not income. Nothing is matched automatically: the person controls it through the category's kind, and a bill payment left in a spending category is counted.
+
+**5. Interface — ""Movimentos"".**
+- Filter ""Conta"": ""Todas as contas"" (default) or one account; it applies to the list and to the summary. The list gains the column ""Conta"".
+- A row in an internal-transfer category carries the text label ""Não contabilizado"".
+- The summary gains, apart from income and spending, the block ""Transferências internas (não contabilizadas)"": number of movements, total of entradas and total of saídas. It is shown only when there are any.
+- The account filter is in the screen address as the account id.
+
+
+Scope:
+Included: choosing the account type and having several accounts (screen ""Contas""); ""positive amounts are spending"" in the mapping with its preview; the account filter and account column; the ""not counted"" label and the separate total for internal transfers; tests that the totals count once.
+
+Not included: matching the bill payment with the card statement total; installment schedules, credit limit, interest; savings, loan and investment accounts; deleting an account (SP-014).
+
+
+Depends on: SP-004, SP-007","- **S-005/AC-1** — Given the product, When Marta creates an account, Then she chooses its type — ""Conta à ordem"" or ""Cartão de crédito"" — and can have several accounts of each type, each with its own name, its own files and its own remembered mapping.
+- **S-005/AC-2** — Given a credit card file in which purchases are written as positive amounts, When Marta maps it, Then she can state that positive amounts are spending, a preview shows how the first rows will be read (money out / money in), and the choice is remembered with the mapping.
+- **S-005/AC-3** — Given the starting rules, When a checking-account file is imported with a line such as ""PAGAMENTO CARTAO CREDITO"" for `-300,00`, Then it is placed in ""Pagamento do cartão de crédito"", a category of kind ""Transferência interna"".
+- **S-005/AC-4** — Given a month in which the card account has purchases totalling 300,00 € and the checking account has other spending of 700,00 € plus a card bill payment of 300,00 € in an internal-transfer category, When Marta sees the totals for that month, Then total spending is 1 000,00 €, not 1 300,00 €.
+- **S-005/AC-5** — Given the card file contains a line for the payment received (the bill being settled), When it is placed in an internal-transfer category, Then it is not counted as income.
+- **S-005/AC-6** — Given a transfer of 500,00 € from one of Marta's checking accounts to another, both imported, When both lines are in ""Transferência entre contas próprias"", Then neither income nor spending changes because of them.
+- **S-005/AC-7** — Given transactions in internal-transfer categories, When Marta views the transaction list, Then they remain visible, are labelled as not counted, and their total is shown separately from income and spending.
+- **S-005/AC-8** — Given a refund of 20,00 € on the card account (money in), When it is categorized in a spending category, Then it reduces that category's spending for the month instead of appearing as income.
+- **S-005/AC-9** — Given several accounts, When Marta views transactions or totals, Then she can see all accounts together or filter by one account, and each transaction shows which account it belongs to.
+
+S-005/AC-4 and AC-8 speak of a month: they are proved on `GET /reports/summary` with `from` = `to` (available since SP-004) and seen in the monthly report screen when SP-012 lands.
+"
+"T-028","task","Positive amounts as spending; proof of counting once","SP-011","pending","","","","","dev-backend","","- `positive_is_spending` in preview and import: sign inverted when reading, refused with debit/credit columns, stored with the mapping (SP-011 Behavior 2).
+- Business tests proving Behavior 3 and 4 with the story's figures; fix the summary or list only if a test shows a gap against [[architecture]] §5.2.
+","S-005/AC-2, AC-3, AC-4, AC-5, AC-6, AC-8, AC-9 (API side).
+"
+"T-029","task","Account types, accounts screen and account filter","SP-011","pending","","","","T-028","dev-frontend","","As SP-011 Behavior 1, 2 and 5: account type in the account form; screen ""Contas""; the checkbox ""Neste ficheiro, os valores positivos são despesas"" with ""Saída""/""Entrada"" in the preview and in the remembered-mapping summary; in ""Movimentos"" the account filter, the column ""Conta"", the label ""Não contabilizado"" and the block ""Transferências internas (não contabilizadas)"".
+
+
+Depends on: T-028","S-005/AC-1, AC-2, AC-7, AC-9 (as seen).
+"
+"S-006","story","Group transactions by merchant or description","","pending","6","","","","","","","- **AC-1** — Given transactions ""COMPRA 1234 PINGO DOCE GAIA"" on 3 March for 20,00 €, ""COMPRA 9876 PINGO DOCE GAIA"" on 10 March for 35,50 € and ""Compra 5521 Pingo Doce Gaia"" on 17 March for 12,00 €, When Marta opens the groups view for March, Then they appear as one group with 3 transactions and a total of 67,50 €.
+- **AC-2** — Given the groups view, When it is shown, Then each group shows a name taken from the common description, the number of transactions, the total, the average per transaction and the category (or ""várias"" when its transactions are in more than one), ordered by total from largest to smallest.
+- **AC-3** — Given the groups view, When Marta chooses a period (one month, a range of months, or everything), an account and money out or money in, Then the groups and their figures reflect only the transactions that fit.
+- **AC-4** — Given a group, When Marta opens it, Then she sees its transactions with date, full original description, amount and account.
+- **AC-5** — Given transactions in internal-transfer categories, When the groups view is shown, Then they are not included.
+- **AC-6** — Given a description that occurs only once in the period, When the groups view is shown, Then it appears as a group of 1 transaction.
+- **AC-7** — Given a group whose transactions are in ""Por categorizar"", When Marta chooses a category for the group, Then the rule proposal of [[S-003-correct-a-category-and-teach-a-rule]] is opened pre-filled with the group's name.
+"
+"SP-009","spec","Group transactions by merchant or description","S-006","pending","2","9","6","SP-006","dev-backend, dev-frontend","M","Payments to the same place appear as one line — how many times, how much in total and on average — so Marta sees which places take most of her money, and can categorize a whole group through a rule.
+
+
+Read [[architecture]] sections 3.1 (nothing derived from a description in an address), 3.2 (`Group`, `GroupPage`), 5.2 and the note of [[S-006-group-transactions-by-merchant]].
+
+**1. Group key** (pure function in `core`, calculated on read, never stored and never sent to the interface): the normalized description with every sequence of digits removed and spaces collapsed. ""COMPRA 1234 PINGO DOCE GAIA"", ""COMPRA 9876 PINGO DOCE GAIA"" and ""Compra 5521 Pingo Doce Gaia"" have the key `compra pingo doce gaia`.
+
+**2. `GET /api/reports/groups`** — parameters `direction` (required: `out` or `in`), optional `from`, `to`, `account_id`, `limit`, `offset`. Over the transactions that fit, **excluding every transaction in a category of kind internal transfer**, one group per key:
+- `group_id`: the id of the group's most recent transaction (ties by id) — opaque to the interface;
+- `name`: the original description of that transaction with sequences of digits removed and spaces collapsed (case and accents kept);
+- `transaction_count`; `total_cents` (money out: minus the sum of the amounts; money in: the sum); `average_cents` = total divided by count, rounded half away from zero;
+- `category_id` and `category_name` when all its transactions are in one category; absent otherwise (the interface shows ""várias"").
+Ordered by total, largest first, then name. A description that occurs once is a group of one.
+
+**3. `GET /api/transactions?group_id=<transaction id>`** — limits the list to the transactions whose group key equals that transaction's, combined with the other filters. Unknown id: `404 not_found`.
+
+**4. Summary.** `top_spending_groups` now holds the 10 groups with the highest money-out total for the summary's period and account (same calculation as 2).
+
+**5. Screen ""Grupos""** (navigation entry).
+- Filters: ""Período"" — ""Um mês"" (month field), ""Intervalo de meses"" (from, to) or ""Tudo""; ""Conta"" — ""Todas as contas"" or one account; ""Saídas"" / ""Entradas"". Default: Tudo, all accounts, Saídas. The filters are in the screen address as months, an account id and an enumerated value.
+- Table: Grupo (name), N.º de movimentos, Total, Média por movimento, Categoria (or ""várias""); largest total first; paginated. Empty: ""Não há movimentos neste período.""
+- A group name opens the detail screen (address carries `group_id` and the filters): heading with the group name, the figures, and the table Data, Descrição (full original text), Montante, Conta.
+- When **all** transactions of a group are in ""Por categorizar"", its row and its detail offer ""Escolher categoria"": a select of categories and then the rule dialog of SP-006, with the text pre-filled with the group's name and the direction pre-set from the Saídas/Entradas filter. Confirming creates the rule (which categorizes the group's transactions through the normal re-evaluation); declining changes nothing.
+
+
+Scope:
+Included: the group calculation; `GET /reports/groups`; the `group_id` filter of `GET /transactions`; `top_spending_groups` in the summary; the screens ""Grupos"" and group detail; categorizing an uncategorized group through the rule proposal of SP-006.
+
+Not included: merging or renaming groups by hand; recognising two differently written descriptions as one merchant; detecting recurring payments.
+
+
+Depends on: SP-006","- **S-006/AC-1** — Given transactions ""COMPRA 1234 PINGO DOCE GAIA"" on 3 March for 20,00 €, ""COMPRA 9876 PINGO DOCE GAIA"" on 10 March for 35,50 € and ""Compra 5521 Pingo Doce Gaia"" on 17 March for 12,00 €, When Marta opens the groups view for March, Then they appear as one group with 3 transactions and a total of 67,50 €.
+- **S-006/AC-2** — Given the groups view, When it is shown, Then each group shows a name taken from the common description, the number of transactions, the total, the average per transaction and the category (or ""várias"" when its transactions are in more than one), ordered by total from largest to smallest.
+- **S-006/AC-3** — Given the groups view, When Marta chooses a period (one month, a range of months, or everything), an account and money out or money in, Then the groups and their figures reflect only the transactions that fit.
+- **S-006/AC-4** — Given a group, When Marta opens it, Then she sees its transactions with date, full original description, amount and account.
+- **S-006/AC-5** — Given transactions in internal-transfer categories, When the groups view is shown, Then they are not included.
+- **S-006/AC-6** — Given a description that occurs only once in the period, When the groups view is shown, Then it appears as a group of 1 transaction.
+- **S-006/AC-7** — Given a group whose transactions are in ""Por categorizar"", When Marta chooses a category for the group, Then the rule proposal of [[S-003-correct-a-category-and-teach-a-rule]] is opened pre-filled with the group's name.
+- **SP-009/TC-1** — Given any request of this spec and any screen address, Then no query parameter or path segment contains text derived from a description; the contract test fails on a free-text query parameter.
+"
+"T-024","task","Group calculation, groups API and group filter","SP-009","pending","","","","","dev-backend","","- Group key as a pure function; `ListGroups`; the `group_id` filter of `ListTransactions`; `top_spending_groups` in the summary — SP-009 Behavior 1 to 4. Internal transfers excluded.
+- The group key never leaves the server; the contract test gains the rule ""no free-text query parameter"".
+- Extend the contract file.
+","S-006/AC-1 to AC-6 (API side); SP-009/TC-1.
+"
+"T-025","task","Groups screen, group detail and categorizing a group","SP-009","pending","","","","T-024","dev-frontend","","Screens ""Grupos"" and group detail as SP-009 Behavior 5: period, account and direction filters kept in the address as months, ids and enumerated values; the table; the detail; ""Escolher categoria"" for an uncategorized group opening the rule dialog of SP-006 pre-filled with the group's name.
+
+
+Depends on: T-024","S-006/AC-1 to AC-7 (as seen).
+"
+"S-007","story","Monthly report and evolution over time","","pending","7","","","","","","","- **AC-1** — Given transactions imported for several months, When Marta opens the report, Then the most recent month with data is shown and she can move to any other month that has data.
+- **AC-2** — Given March has income of 1 500,00 € and spending of 1 000,00 € (internal transfers aside), When the March report is shown, Then it displays ""Receitas 1 500,00 €"", ""Despesas 1 000,00 €"" and ""Saldo 500,00 €""; with spending above income, the balance is shown as negative.
+- **AC-3** — Given the month's report, When Marta looks at spending, Then she sees every spending category that has transactions with its total and its share of the month's spending, ordered from largest to smallest, as a chart and as a table with the same figures; the shares add up to 100%.
+- **AC-4** — Given the month's report, When Marta looks at income, Then she sees the same breakdown for income categories.
+- **AC-5** — Given categories marked as fixed commitment, When the month's report is shown, Then it displays the total of fixed commitments, the total of other spending, and the fixed commitments as a percentage of the month's income, with the fixed-commitment categories listed.
+- **AC-6** — Given the month's report, When it is shown, Then it lists the 10 groups with the highest spending in the month (as defined in [[S-006-group-transactions-by-merchant]]), each with count and total.
+- **AC-7** — Given transactions still in ""Por categorizar"" in the month, When the report is shown, Then it states how many there are and their total, with a link to the list filtered to them.
+- **AC-8** — Given any category, group or total in the report, When Marta selects it, Then she sees the transactions that make up that figure, and their sum equals the figure to the cent.
+- **AC-9** — Given data for at least two months, When Marta opens the evolution view, Then she sees, per month, income, spending and balance for the last 12 months with data (or a range she chooses), as a chart and as a table.
+- **AC-10** — Given the evolution view, When Marta picks one category, Then she sees that category's total per month over the same range, and for each month the difference from the previous month in euros and in percent.
+- **AC-11** — Given a month inside the range with no transactions, When the evolution view is shown, Then the month appears with zero rather than being left out.
+- **AC-12** — Given several accounts, When Marta filters the report or the evolution by one account, Then all figures reflect that account only; without a filter they cover all accounts, with internal transfers not counted.
+- **AC-13** — Given any report screen, When it is used with the keyboard only and with a screen reader, Then every figure is reachable and readable, and no information depends on colour alone.
+"
+"SP-012","spec","Monthly report","S-007","pending","2","12","8","SP-008, SP-009, SP-011","dev-backend, dev-ux, dev-frontend","L","For any month with data Marta sees income, spending and balance; spending and income by category as a chart and a table; fixed commitments against the rest; the ten places where she spent most; what is still uncategorized — and from every figure she reaches the transactions that make it up, to the cent.
+
+
+Read [[architecture]] sections 3.2 (`Summary`, `CategoryTotal`, `listMonthsWithData`), 5 (Accessibility), 5.2 and [[prd]] assumption A6 (the month is that of the movement date).
+
+**1. `GET /api/reports/months`** (optional `account_id`): the months that have at least one transaction, newest first.
+
+**2. Monthly figures** come from `GET /api/reports/summary?from=M&to=M` (SP-004, with top groups since SP-009): income, spending, balance; `income_by_category` and `spending_by_category` with totals and shares in basis points adding up to exactly 10 000 per side (the ""Por categorizar"" line included on the side its transactions fall); `fixed_commitments_cents`, `other_spending_cents`, the fixed commitments' share of income (absent when income is zero); `internal_transfers`; `uncategorized` (count, in, out); `top_spending_groups` (10). Back-end work here is `reports/months`, anything the summary still lacks for these figures, and the drill-down filters of `GET /transactions` (`category_id`, `fixed_commitment`, `counted_as`, `group_id`, `direction`, month).
+
+**3. Screen ""Relatório""** (navigation entry; address carries the month as `YYYY-MM`).
+- Month: opens on the most recent month with data. ""Mês anterior"" and ""Mês seguinte"" move between months **that have data** (disabled at the ends), and a select lists all of them by name (""março de 2026""). No data at all: ""Ainda não há movimentos. Importe um ficheiro de extrato.""
+- Headline figures: ""Receitas 1 500,00 €"", ""Despesas 1 000,00 €"", ""Saldo 500,00 €""; a negative balance is written with a minus sign (""Saldo -200,00 €"") and never signalled by colour alone.
+- ""Despesas por categoria"": a horizontal bar chart and, beside or below it, a table with the same figures — Categoria, Total, Percentagem (one decimal, `45,5 %`) — largest first. Only categories with transactions in the month. Percentages are the basis points of the API, so they add up to 100 %.
+- ""Receitas por categoria"": the same for income.
+- ""Compromissos fixos"": ""Compromissos fixos X €"", ""Outras despesas Y €"", ""Compromissos fixos em percentagem das receitas Z %"" (""—"" when the month has no income), and the list of fixed-commitment categories with their totals.
+- ""Onde gastou mais"": the 10 groups with the highest spending in the month — Grupo, N.º de movimentos, Total.
+- ""Por categorizar"": when the month has uncategorized transactions, ""N movimentos por categorizar, no total de X € de saídas e Y € de entradas."" with the link ""Ver estes movimentos"".
+- Every figure is a link to ""Movimentos"" filtered to the transactions behind it, for that month: a category line → `category_id`; Receitas → `counted_as=income`; Despesas → `counted_as=spending`; Saldo → `counted_as=counted`; Compromissos fixos → `fixed_commitment=true`; Outras despesas → `counted_as=spending` with `fixed_commitment=false`; a group → `group_id` with `direction=out`; Por categorizar → the system category's id. Addresses carry only ids, months and enumerated values.
+- ""Movimentos"" shows the active filters as text (""março de 2026 · Supermercado""), a way to clear them, and ""Total destes movimentos"" from the API's `sum_cents` — written in the sense of the figure it came from (spending as a positive amount) — which equals the figure to the cent.
+
+**4. Charts** (designed by dev-ux, drawn as SVG from the same data as the table; no chart library). Each chart has a text alternative naming what it shows and is followed by its table; bars are labelled with category and value in text; categories are never told apart by colour alone; contrast meets AA.
+
+
+Scope:
+Included: `GET /reports/months`; the summary for one month; the screen ""Relatório"" with its charts; drill-down from every figure to the filtered transaction list.
+
+Not included: the evolution view, the account filter of the report and the keyboard and screen-reader pass of the report screens (SP-013); export or printing; yearly summary; budgets, forecasts, alerts.
+
+
+Depends on: SP-008, SP-009, SP-011","- **S-007/AC-1** — Given transactions imported for several months, When Marta opens the report, Then the most recent month with data is shown and she can move to any other month that has data.
+- **S-007/AC-2** — Given March has income of 1 500,00 € and spending of 1 000,00 € (internal transfers aside), When the March report is shown, Then it displays ""Receitas 1 500,00 €"", ""Despesas 1 000,00 €"" and ""Saldo 500,00 €""; with spending above income, the balance is shown as negative.
+- **S-007/AC-3** — Given the month's report, When Marta looks at spending, Then she sees every spending category that has transactions with its total and its share of the month's spending, ordered from largest to smallest, as a chart and as a table with the same figures; the shares add up to 100%.
+- **S-007/AC-4** — Given the month's report, When Marta looks at income, Then she sees the same breakdown for income categories.
+- **S-007/AC-5** — Given categories marked as fixed commitment, When the month's report is shown, Then it displays the total of fixed commitments, the total of other spending, and the fixed commitments as a percentage of the month's income, with the fixed-commitment categories listed.
+- **S-007/AC-6** — Given the month's report, When it is shown, Then it lists the 10 groups with the highest spending in the month (as defined in [[S-006-group-transactions-by-merchant]]), each with count and total.
+- **S-007/AC-7** — Given transactions still in ""Por categorizar"" in the month, When the report is shown, Then it states how many there are and their total, with a link to the list filtered to them.
+- **S-007/AC-8** — Given any category, group or total in the report, When Marta selects it, Then she sees the transactions that make up that figure, and their sum equals the figure to the cent.
+- **SP-012/TC-1** — Given the report screen, When the automated accessibility scan runs, Then it reports no serious violation, and each chart has a table with the same figures.
+- **SP-012/TC-2** — Given 20 000 transactions over 24 months, When the report for a month is requested, Then it answers in under 2 seconds (measured and reported).
+"
+"T-030","task","Months with data and drill-down filters","SP-012","pending","","","","","dev-backend","","`ListMonthsWithData`; whatever the monthly summary still lacks for SP-012 Behavior 2; the drill-down filters of `ListTransactions` (`counted_as`, `fixed_commitment`, combined with month, category, group and direction). Property test: for every figure of a generated month the drill-down's `sum_cents` equals it. Report-time measurement with 20 000 transactions. Extend the contract file.
+","S-007/AC-2, AC-3, AC-4, AC-5, AC-6, AC-8 (figures); SP-012/TC-2.
+"
+"T-031","task","Report layout and accessible charts","SP-012","pending","","","","","dev-ux","","Add to `.develop/ux/design-system.md`: the layout of ""Relatório"" (month navigation, headline figures, the five blocks), the horizontal bar chart and the paired-bar chart used later by ""Evolução"" — drawn as SVG from table data, with text labels, text alternative, patterns or labels instead of colour alone, AA contrast — the percentage and signed-difference formats, the drill-down affordance (figures as links) and the filter summary on ""Movimentos"". Copy in pt-PT.
+","S-007/AC-3, AC-4 (chart and table), SP-012/TC-1.
+"
+"T-032","task","Monthly report screen and drill-down","SP-012","pending","","","","T-030, T-031","dev-frontend","","Screen ""Relatório"" as SP-012 Behavior 3 and 4: month navigation over months with data, headline figures, spending and income by category (SVG chart plus table), fixed commitments, top ten groups, uncategorized notice, and every figure linking to ""Movimentos"" with the filters in the address; ""Movimentos"" shows the active filters and ""Total destes movimentos"".
+
+
+Depends on: T-030, T-031","S-007/AC-1 to AC-8 (as seen); SP-012/TC-1.
+"
+"SP-013","spec","Evolution over time and account filter on the reports","S-007","pending","3","13","9","SP-012","dev-backend, dev-frontend","M","Marta compares months: income, spending and balance over the last twelve months as a chart and a table, one category followed month by month with its change, either for all accounts or for one — and both report screens work with the keyboard and a screen reader alone.
+
+
+Read [[architecture]] sections 3.2 (`Evolution`), 5.2.
+
+**1. `GET /api/reports/evolution`** — optional `from`, `to`, `account_id`, `category_id`.
+- Range: when given, `from`–`to` inclusive (at most 60 months, otherwise `422 validation_failed`). Default: `to` is the most recent month with data and `from` is eleven months before it, or the earliest month with data if that is later. No data: an empty list.
+- One point per month of the range, **every month included** — a month without transactions has zeros. Each point: income, spending, balance, calculated exactly as the monthly summary (internal transfers not counted).
+- With `category_id`: each point also has `category_total_cents` (in the sense of the category's kind: spending positive for a spending category), `category_change_cents` against the previous point and `category_change_basis_points`, which is absent when the previous month's total is zero. The first point has no change.
+
+**2. Screen ""Evolução""** (navigation entry; address carries months, account id, category id).
+- Controls: ""De"" and ""Até"" (months; default as above), ""Conta"" (""Todas as contas"" or one), ""Categoria"" (""Nenhuma"" or one category).
+- Chart: per month, Receitas and Despesas as paired bars and Saldo as a labelled value; then the table Mês, Receitas, Despesas, Saldo. Months with zero are shown.
+- With a category chosen: a second chart and table — Mês, Total da categoria, Diferença para o mês anterior (`+12,00 €` / `-5,50 €`), Variação (`+10,0 %`; ""—"" when the previous month is zero or for the first month).
+- Fewer than two months with data: the screen says ""São precisos pelo menos dois meses com movimentos para comparar."" and still shows the table for what exists.
+- A month in the table links to its monthly report.
+
+**3. Account filter on the reports.** ""Relatório"" gains the control ""Conta"" with the same options; chosen account applies to every figure, to the months offered, to the top groups and to the drill-down links. Without a filter the figures cover all accounts, internal transfers not counted.
+
+**4. Keyboard and screen reader, both report screens.** Every control is reachable in a logical order with visible focus; every figure is text in the page (not only inside a chart); charts have a text alternative and their table; month navigation and filters announce the change (the page heading or a live region states the month and account shown); differences use `+`/`-` signs and words, never colour alone.
+
+
+Scope:
+Included: `GET /reports/evolution`; the screen ""Evolução""; the account filter on ""Relatório"" and ""Evolução""; the keyboard and screen-reader pass of both.
+
+Not included: forecasts, yearly summary, comparisons with other people, export.
+
+
+Depends on: SP-012","- **S-007/AC-9** — Given data for at least two months, When Marta opens the evolution view, Then she sees, per month, income, spending and balance for the last 12 months with data (or a range she chooses), as a chart and as a table.
+- **S-007/AC-10** — Given the evolution view, When Marta picks one category, Then she sees that category's total per month over the same range, and for each month the difference from the previous month in euros and in percent.
+- **S-007/AC-11** — Given a month inside the range with no transactions, When the evolution view is shown, Then the month appears with zero rather than being left out.
+- **S-007/AC-12** — Given several accounts, When Marta filters the report or the evolution by one account, Then all figures reflect that account only; without a filter they cover all accounts, with internal transfers not counted.
+- **S-007/AC-13** — Given any report screen, When it is used with the keyboard only and with a screen reader, Then every figure is reachable and readable, and no information depends on colour alone.
+"
+"T-033","task","Evolution calculation and API","SP-013","pending","","","","","dev-backend","","`GetEvolution` as SP-013 Behavior 1: default range, every month of the range present, category totals with change in cents and basis points, account filter. Each point must equal the monthly summary of its month. Extend the contract file.
+","S-007/AC-9, AC-10, AC-11, AC-12 (API side).
+"
+"T-034","task","Evolution screen, account filter on the reports, accessibility pass","SP-013","pending","","","","T-033","dev-frontend","","Screen ""Evolução"" as SP-013 Behavior 2; the control ""Conta"" on ""Relatório"" (Behavior 3); and the keyboard and screen-reader pass of both report screens (Behavior 4), fixing whatever it finds.
+
+
+Depends on: T-033","S-007/AC-9 to AC-13 (as seen).
+"
+"S-008","story","Delete an import or all my data","","pending","8","","","","","","","- **AC-1** — Given the import history, When Marta deletes one import and confirms, Then every transaction added by that import disappears from lists, groups and reports, and the totals are recalculated.
+- **AC-2** — Given an import was deleted, When Marta uploads the same file again, Then its transactions are imported as new (they are not skipped as duplicates).
+- **AC-3** — Given Marta asks to delete one import, When the confirmation is shown, Then it states the file name, the account and how many transactions will be removed, and nothing is deleted if she cancels.
+- **AC-4** — Given the settings screen, When Marta chooses to delete all data, Then she is told exactly what will be removed (accounts, transactions, import history, remembered mappings, and her own categories and rules) and must type a confirmation word before it proceeds.
+- **AC-5** — Given Marta confirmed the deletion of all data, When it completes, Then the product is as on first start: no accounts, no transactions, only the starting categories and rules.
+- **AC-6** — Given all data was deleted, When the product's storage location is inspected, Then no transaction, description, amount, account name or rule created by Marta remains, in the data or in the logs.
+- **AC-7** — Given the settings screen, When Marta opens it, Then she is shown where on her computer the data is stored.
+- **AC-8** — Given an account, When Marta deletes it and confirms, Then its transactions, imports and mapping are removed, and the confirmation states how many transactions that is.
+"
+"SP-014","spec","Delete an import, an account or all data","S-008","pending","3","14","9","SP-007, SP-011, SP-012","dev-backend, dev-frontend","M","Marta stays in control: she can remove a file imported by mistake, remove an account, or wipe everything — each confirmed first, each real — and she is shown where her data is stored.
+
+
+Read [[architecture]] sections 1.2 (data control), 4.2, 7.4 (SR-3, SR-10, F8) and ADR [[0003-embedded-relational-store-money-in-cents]].
+
+**1. Delete an import** — `DELETE /api/imports/{id}`: in one unit of work the import record, its transactions and their category assignments are removed for real (rows deleted and overwritten — `secure_delete`). Answer: `removed_transactions`. The import disappears from the history. Rules are kept, including those created from corrections on its transactions. Since duplicates are judged against existing transactions only, uploading the same file again imports its rows as new. Unknown import: `404`.
+
+**2. Delete an account** — `DELETE /api/accounts/{id}`: removes the account, its remembered mapping, its imports and their transactions and assignments. Answer: `removed_transactions`.
+
+**3. Delete all data** — `POST /api/data/deletion` `{""confirmed"": true}` (anything else: `422 validation_failed`). The data-control service, in order: asks Importing and Categorization to purge everything of the owner (accounts, mappings, imports, transactions, assignments, categories, rules); loads the starting data again; compacts the store (`VACUUM`) so removed content is not left in free pages; deletes the pre-migration copy if one exists. Answer `204`. Afterwards the product is as on first start: no account, no transaction, only the starting categories and rules. The log records the event name and counts only.
+
+**4. Storage location** — `GET /api/settings/storage`: `location` (the data folder's full path) and `folder_readable_by_others` (the start-up check of SP-002).
+
+**5. Interface.**
+- ""Histórico de importações"": each row has ""Eliminar"". Dialog: ""Eliminar a importação do ficheiro «nome» na conta «conta»? Serão removidos N movimentos."" with ""Eliminar importação"" and ""Cancelar"". Cancel changes nothing. Afterwards: ""Importação eliminada. N movimentos removidos.""
+- ""Contas"": each row has ""Eliminar conta"". Dialog: ""Eliminar a conta «nome»? Serão removidos N movimentos, as suas importações e o mapeamento guardado."" Same pattern.
+- New screen ""Definições"" (navigation entry):
+- ""Onde estão os seus dados"": the path, with ""Os seus dados ficam apenas neste computador, nesta pasta. Para fazer uma cópia de segurança, copie esta pasta com a aplicação fechada."" and ""Não guarde esta pasta num serviço de sincronização (por exemplo, uma pasta partilhada na nuvem)."" When `folder_readable_by_others` is true, a warning: ""Esta pasta pode ser lida por outras contas deste computador.""
+- ""Eliminar todos os dados"": the list of what is removed — contas, movimentos, histórico de importações, mapeamentos guardados, e as categorias e regras que criou ou alterou — and what remains (as categorias e regras iniciais). A text field ""Para confirmar, escreva ELIMINAR""; the button ""Eliminar todos os dados"" is enabled only when the field holds exactly `ELIMINAR`. Afterwards the first-run screen of SP-002 is shown with the message ""Todos os dados foram eliminados.""
+- After any deletion the lists, groups and reports are fetched again; nothing is cached in the interface.
+
+
+Scope:
+Included: `DELETE /imports/{id}`, `DELETE /accounts/{id}`, `POST /data/deletion`, `GET /settings/storage`; the confirmations in ""Histórico"" and ""Contas""; the screen ""Definições"".
+
+Not included: undo; backup and restore; export before deleting; deleting single transactions.
+
+
+Depends on: SP-007, SP-011, SP-012","- **S-008/AC-1** — Given the import history, When Marta deletes one import and confirms, Then every transaction added by that import disappears from lists, groups and reports, and the totals are recalculated.
+- **S-008/AC-2** — Given an import was deleted, When Marta uploads the same file again, Then its transactions are imported as new (they are not skipped as duplicates).
+- **S-008/AC-3** — Given Marta asks to delete one import, When the confirmation is shown, Then it states the file name, the account and how many transactions will be removed, and nothing is deleted if she cancels.
+- **S-008/AC-4** — Given the settings screen, When Marta chooses to delete all data, Then she is told exactly what will be removed (accounts, transactions, import history, remembered mappings, and her own categories and rules) and must type a confirmation word before it proceeds.
+- **S-008/AC-5** — Given Marta confirmed the deletion of all data, When it completes, Then the product is as on first start: no accounts, no transactions, only the starting categories and rules.
+- **S-008/AC-6** — Given all data was deleted, When the product's storage location is inspected, Then no transaction, description, amount, account name or rule created by Marta remains, in the data or in the logs.
+- **S-008/AC-7** — Given the settings screen, When Marta opens it, Then she is shown where on her computer the data is stored.
+- **S-008/AC-8** — Given an account, When Marta deletes it and confirms, Then its transactions, imports and mapping are removed, and the confirmation states how many transactions that is.
+- **SP-014/TC-1** — Given one import or one account was deleted (not everything), When the raw bytes of the store file are searched, Then the deleted descriptions and account name are not found (`secure_delete`, F8).
+"
+"T-035","task","Deletion use cases, purge and storage location","SP-014","pending","","","","","dev-backend","","`DeleteImport`, `DeleteAccount`, the two `PurgeOwner` ports, `DeleteAllData` in `datacontrol` (purge, reload starting data, compact, remove the pre-migration copy) and `GetStorageLocation` with `folder_readable_by_others` — SP-014 Behavior 1 to 4. Extend the contract file.
+","S-008/AC-1, AC-2, AC-5, AC-6, AC-7, AC-8 (API side); SP-014/TC-1.
+"
+"T-036","task","Delete confirmations and settings screen","SP-014","pending","","","","T-035","dev-frontend","","As SP-014 Behavior 5: ""Eliminar"" with its confirmation in ""Histórico de importações"" and in ""Contas""; the screen ""Definições"" with the storage location, the advice and warning, and ""Eliminar todos os dados"" guarded by typing `ELIMINAR`; the first-run screen afterwards. Everything is fetched again after a deletion.
+
+
+Depends on: T-035","S-008/AC-3, AC-4, AC-5, AC-7, AC-8 (as seen).
+"

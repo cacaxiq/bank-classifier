@@ -1,0 +1,88 @@
+---
+id: SP-011
+title: Credit card accounts and internal transfers without double counting
+type: feature
+status: pending          # pending | in progress | accepted
+order: 11
+wave: 7
+depends_on: [SP-004, SP-007]
+story: S-005
+owners: [dev-backend, dev-frontend]
+priority: 2
+estimate: M
+change:
+version: 1
+external:
+date: 2026-12-26
+---
+
+# SP-011 Credit card accounts and internal transfers without double counting
+
+## Goal
+
+Marta keeps a checking account and a credit card side by side: card purchases count as spending, the card bill paid from the checking account is an internal transfer and is not counted a second time, and she can look at all accounts together or one at a time.
+
+## Scope
+
+Included: choosing the account type and having several accounts (screen "Contas"); "positive amounts are spending" in the mapping with its preview; the account filter and account column; the "not counted" label and the separate total for internal transfers; tests that the totals count once.
+
+Not included: matching the bill payment with the card statement total; installment schedules, credit limit, interest; savings, loan and investment accounts; deleting an account (SP-014).
+
+## Behavior
+
+Read [[architecture]] sections 1.1 (Amount: negative is money out in every account type), 3.2 (`ColumnMapping.positive_is_spending`), 5.2 and [[prd]] assumption A9.
+
+**1. Accounts.** The account form now has "Tipo de conta": "Conta à ordem" or "Cartão de crédito" (the API has accepted both since SP-002). New screen "Contas" (navigation entry): table Nome, Tipo, N.º de movimentos, whether a mapping is remembered ("Mapeamento guardado": Sim/Não), and "Nova conta". Any number of accounts of each type; names unique. Each account has its own imports and its own remembered mapping (SP-007).
+
+**2. Positive amounts are spending.** With `amount_mode: signed`, the mapping option `positive_is_spending: true` inverts the sign of every amount as it is read, so that a purchase written `45,10` is stored as -4510 (money out) and a payment written `-300,00` is stored as 30000 (money in). It is not offered with debit and credit columns. In the *Colunas* step it is the checkbox "Neste ficheiro, os valores positivos são despesas" (unchecked by default for both account types); "Como vai ser lido" shows for each row "Saída" or "Entrada" beside the amount, and changes as the checkbox is toggled. The choice is stored with the mapping and shown in the remembered-mapping summary.
+
+**3. Starting rule.** The starting data of SP-002 holds the rule `PAGAMENTO CARTAO CREDITO` → "Pagamento do cartão de crédito" (kind internal transfer, direction both). A checking-account line "PAGAMENTO CARTAO CREDITO" for `-300,00` arrives in that category.
+
+**4. Counting once** (calculations of SP-004, proved here). Transactions in categories of kind internal transfer count in neither income nor spending, whatever their sign and account: the bill payment on the checking account, the payment received on the card account, and both lines of a transfer between own accounts. A money-in transaction in a spending category (a refund) reduces that category's total and the spending total; it is not income. Nothing is matched automatically: the person controls it through the category's kind, and a bill payment left in a spending category is counted.
+
+**5. Interface — "Movimentos".**
+- Filter "Conta": "Todas as contas" (default) or one account; it applies to the list and to the summary. The list gains the column "Conta".
+- A row in an internal-transfer category carries the text label "Não contabilizado".
+- The summary gains, apart from income and spending, the block "Transferências internas (não contabilizadas)": number of movements, total of entradas and total of saídas. It is shown only when there are any.
+- The account filter is in the screen address as the account id.
+
+## Acceptance criteria
+
+- **S-005/AC-1** — Given the product, When Marta creates an account, Then she chooses its type — "Conta à ordem" or "Cartão de crédito" — and can have several accounts of each type, each with its own name, its own files and its own remembered mapping.
+- **S-005/AC-2** — Given a credit card file in which purchases are written as positive amounts, When Marta maps it, Then she can state that positive amounts are spending, a preview shows how the first rows will be read (money out / money in), and the choice is remembered with the mapping.
+- **S-005/AC-3** — Given the starting rules, When a checking-account file is imported with a line such as "PAGAMENTO CARTAO CREDITO" for `-300,00`, Then it is placed in "Pagamento do cartão de crédito", a category of kind "Transferência interna".
+- **S-005/AC-4** — Given a month in which the card account has purchases totalling 300,00 € and the checking account has other spending of 700,00 € plus a card bill payment of 300,00 € in an internal-transfer category, When Marta sees the totals for that month, Then total spending is 1 000,00 €, not 1 300,00 €.
+- **S-005/AC-5** — Given the card file contains a line for the payment received (the bill being settled), When it is placed in an internal-transfer category, Then it is not counted as income.
+- **S-005/AC-6** — Given a transfer of 500,00 € from one of Marta's checking accounts to another, both imported, When both lines are in "Transferência entre contas próprias", Then neither income nor spending changes because of them.
+- **S-005/AC-7** — Given transactions in internal-transfer categories, When Marta views the transaction list, Then they remain visible, are labelled as not counted, and their total is shown separately from income and spending.
+- **S-005/AC-8** — Given a refund of 20,00 € on the card account (money in), When it is categorized in a spending category, Then it reduces that category's spending for the month instead of appearing as income.
+- **S-005/AC-9** — Given several accounts, When Marta views transactions or totals, Then she can see all accounts together or filter by one account, and each transaction shows which account it belongs to.
+
+S-005/AC-4 and AC-8 speak of a month: they are proved on `GET /reports/summary` with `from` = `to` (available since SP-004) and seen in the monthly report screen when SP-012 lands.
+
+## Contracts and data
+
+- No new operation. Uses `ColumnMapping.positive_is_spending`, `AccountInput.type`, the `account_id` parameters and `Summary.internal_transfers` already in the contract.
+- `column_mappings.positive_is_spending` is written; nothing else changes in the store.
+
+## Tasks
+
+- [[T-028-positive-is-spending-and-counting-once-tests]] — dev-backend
+- [[T-029-account-types-accounts-screen-and-account-filter]] — dev-frontend
+
+## Tests
+
+- Unit: sign inversion; summary with internal transfers and refunds.
+- Business: AC-2 (preview and remembered choice), AC-3, AC-4 (the story's figures exactly: 300,00 + 700,00 + 300,00 → 1 000,00), AC-5, AC-6, AC-8, AC-9 at the API — all with synthetic files for two accounts.
+- UI: AC-1 (two accounts of each type), AC-2 (checkbox and preview), AC-7 (label and separate block), AC-9 (filter and column) — three engines.
+- Accessibility: axe on "Contas" and on the changed screens; the label is text, not colour.
+
+## Depends on
+
+- SP-004: the summary calculations and the list this spec filters and labels.
+- SP-007: the remembered mapping per account, which now also remembers the sign choice.
+
+**Depends on real files (assumption A1 — the weakest for this spec).** It is not known whether the user's bank offers a card statement as CSV or Excel at all (it may be PDF only, which is out of scope), whether purchases are written as positive or negative amounts, how the payment received is worded, or how the bill payment appears on the checking account — "PAGAMENTO CARTAO CREDITO" is the story's example. Fixtures are synthetic and labelled so. When real files arrive, the sign option's default, the starting rule's text and possibly this spec's shape are revised; if no card export exists, the question goes back to the PO.
+
+## Revisions
+<!-- append-only: version, date, what changed, why, change record -->

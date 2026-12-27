@@ -1,0 +1,109 @@
+# Develop Agent configuration for this project.
+#
+# Precedence: this file > your ~/.develop/preferences.yml > the architect's decision.
+# An empty field falls back to your preferences; if it is empty there too,
+# the architect decides per project and records an ADR.
+
+project:
+  name: Bank Classifier
+
+languages:
+  conversation: pt-BR
+  artifacts: en
+  code: en                 # identifiers, comments and commit messages
+  product: [pt-PT]
+
+cycle:
+  max_qa_cycles: 5         # on reaching it, stop and ask for a human decision
+  human_approval:          # points that wait for your "ok"
+    - pitch
+    - architecture
+    - specs                # the sequence of specifications, before anything is built
+    - foundation           # pipeline and environments, before the first feature commit
+    - spec                 # each spec, before it is implemented
+    - production
+  worktrees: false         # true: independent tasks in parallel, each in its own git worktree
+
+git:
+  commit: ask_first        # ask_first: ask once, then remember | always | never
+  push: ask_first
+  pull_requests: false     # true: one pull request per story instead of direct commits
+
+stack:
+  backend: rust
+  frontend: react
+  database: sqlite
+  mobile:
+  desktop:
+
+tools:                     # set by the architect from architecture.md sections 6 and 10
+  unit_tests: cargo test (back end, coverage with cargo-llvm-cov) + vitest (interface)
+  ui_tests: playwright (Chromium, Firefox, WebKit) + axe-core
+  ci: local script (sh scripts/pipeline) - no hosted pipeline
+  package_manager: cargo (back end) + pnpm (interface)
+
+dependencies:
+  approval: ask            # ask: anything outside the architect's approved list needs your ok | free
+
+principles:                # empty: inherit from your preferences (all on by default)
+  clean_architecture:
+  ddd:
+  tdd:
+  solid:
+
+tests:
+  unit: true
+  business: true           # tests of the acceptance criteria
+  ui: true                 # end-to-end through the interface
+  accessibility: true      # WCAG 2.2 AA
+  min_coverage: 80
+
+verify:                    # commands run on every cycle before review; filled in by the architect (architecture.md section 6, variant rust)
+  build: pnpm --dir web build && cargo build --manifest-path backend/Cargo.toml --release
+  lint: cargo fmt --manifest-path backend/Cargo.toml --all -- --check && cargo clippy --manifest-path backend/Cargo.toml --workspace --all-targets -- -D warnings && pnpm --dir web lint
+  typecheck: cargo check --manifest-path backend/Cargo.toml --workspace --all-targets && pnpm --dir web typecheck
+  test: cargo llvm-cov --manifest-path backend/Cargo.toml --workspace --fail-under-lines 80 && pnpm --dir web test --coverage && pnpm --dir web e2e
+  secret_scan: sh scripts/secret-scan            # gitleaks + IBAN, card and tax/phone number rules + no statement file outside the fixture folders
+  dependency_audit: sh scripts/dependency-audit  # cargo deny (advisories, licences, sources) + pnpm audit; FAILS when the advisory database is missing or older than 7 days
+
+security:
+  skill:                   # empty: inherit from your preferences (default security-review)
+  block_on: high           # findings at or above this severity reject the cycle
+
+memory:
+  graph:                   # empty: inherit from your preferences (default graphify)
+
+research:                  # market research in discovery
+  tool: none               # Claude's own web research
+  depth: deep
+  regions: [PT]
+  focus:                   # what matters most: competitors, pricing, regulation...
+
+infra:
+  provider: local          # this computer only (ADR 0009); no hosting, no account, nothing to pay
+  iac: none
+
+deploy:
+  continuous: true         # every commit on the delivery branch is published to the first environment
+  branch: main             # delivery branch; no remote, nothing is pushed
+  environments:            # exactly one: no hosted environment is possible before sign-in exists (PRD section 7, ADR 0009)
+    - name: local
+      url: http://127.0.0.1:8765   # loopback only; the port is a setting; opened with the start-up token (ADR 0010)
+      how: sh scripts/pipeline     # the local pipeline script, run on this computer after each commit on main
+      confirm: false
+
+budget:                    # token budget; empty limits mean no limit
+  tokens_total:            # for the whole project, e.g. 5000000
+  tokens_per_spec:         # for each spec, e.g. 400000
+  warn_at: 80              # percent at which the team warns you
+  on_limit: ask            # ask: stop and ask you | stop: stop the run
+
+models:                    # a role asks for a tier; map tiers to the models of whatever tool you use
+  tiers:
+    strong:                # e.g. claude-opus, gpt-5, deepseek-reasoner
+    standard:              # e.g. claude-sonnet, deepseek-chat, a local model
+    light:
+  # per-role override, e.g. architect: strong
+
+notes: |
+  # Free-text instructions for the team, specific to this project.

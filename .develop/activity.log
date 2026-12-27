@@ -1,0 +1,30 @@
+2026-12-26T14:53:30Z|user|po||Idea received: personal bank transaction classifier
+2026-12-26T14:54:46Z|po|user||Understanding written; 6 open questions
+2026-12-26T14:59:39Z|user|po||Discovery questions answered: PT banks, CSV/Excel, learning rules, local but publishable, checking+card, pt-PT/EUR, income categorized
+2026-12-26T15:05:41Z|po|user||Pitch, roadmap, PRD and 8 stories written; go with changes
+2026-12-26T15:10:38Z|user|team|pitch|pitch approved by Claude
+2026-12-26T15:10:38Z|user|architect||Pitch approved; architecture starts
+2026-12-26T15:20:26Z|architect|user||Architecture and 8 ADRs written; 3 open questions (back end, front end, where it runs)
+2026-12-26T15:24:20Z|user|architect||OQ-2: React. OQ-3: local only, pipeline as a script. OQ-1: re-evaluate including Rust
+2026-12-26T15:32:34Z|architect|user||Back end re-evaluated with Rust: recommends Rust 60/40 over Python; awaiting the user's choice
+2026-12-26T19:52:53Z|user|architect||OQ-1 decided: Rust back end, React front end
+2026-12-26T19:57:06Z|security|architect|design|Finding 1 (medium): F1 Loopback API reachable by other local accounts or processes; Host/Origin only bind browsers
+2026-12-26T19:57:06Z|security|architect|design|Finding 2 (medium): F2 Zip-bomb limits trust declared sizes; aborts and hangs not contained
+2026-12-26T19:57:06Z|security|architect|design|Finding 3 (medium): F3 Log whitelist covers field names, not content; library errors can leak descriptions
+2026-12-26T19:57:06Z|security|architect|design|Finding 4 (medium): F4 Description text in URLs and browser history (group_key, q)
+2026-12-26T19:57:06Z|security|architect|design|Finding 5 (medium): F5 End-to-end tests and migrations not isolated from the real data store
+2026-12-26T19:57:06Z|security|architect|design|Finding 6 (medium): F6 Dependency gate must fail without a fresh advisory database
+2026-12-26T19:57:06Z|security|architect|design|Finding 7 (medium): F7 No control for the user's real sample files
+2026-12-26T19:57:06Z|security|user||Design audit APPROVED: 0 critical, 0 high, 7 medium, 5 low
+2026-12-26T21:11:31Z|user|team|architecture|architecture approved by Claude
+2026-12-26T21:11:31Z|user|architect||Architecture approved with start-up token; specs round starts
+2026-12-26T21:31:03Z|team|||Finding 1 resolved
+2026-12-26T21:31:03Z|team|||Finding 2 resolved
+2026-12-26T21:31:03Z|team|||Finding 3 resolved
+2026-12-26T21:31:04Z|team|||Finding 4 resolved
+2026-12-26T21:31:04Z|team|||Finding 5 resolved
+2026-12-26T21:31:04Z|team|||Finding 6 resolved
+2026-12-26T21:31:04Z|team|||Finding 7 resolved
+2026-12-26T21:31:04Z|architect|user||Specs written: 14 specs, 36 tasks; design revision 3 addresses F1-F7
+2026-12-26T21:40:23Z|user|po||Requirement point 1 decided: the older rule wins
+2026-12-27T00:28:42Z|user|team|git-commit|git-commit approved by Claude

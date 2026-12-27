@@ -1,0 +1,35 @@
+---
+id: T-023
+title: Categories screen
+spec: SP-008
+story: S-004
+owner: dev-frontend
+status: pending         # pending | in-progress | in-review | in-qa | done | blocked
+depends_on: [T-022]
+date: 2026-12-26
+---
+
+# T-023 Categories screen
+
+Spec: [[SP-008-manage-categories]] · Story: [[S-004-manage-categories-and-rules]]
+
+## What to do
+
+Screen "Categorias" as SP-008 Behavior 4: tables per kind, the fixed-commitment checkbox on spending rows only, create, rename, delete with the receiving category and the list of rules to be deleted, the protected row with its explanation. The label of the system category's kind follows open point 4.
+
+## Contracts and boundaries
+
+- Consumes: the category operations; refreshes every category select in the product.
+- Adds the navigation entry "Categorias".
+
+## Acceptance criteria covered
+
+S-004/AC-1, AC-2, AC-3, AC-4, AC-5, AC-6 (as seen).
+
+## Required tests
+
+- UI: create, rename, mark, delete with move, protected category — three engines.
+- Accessibility: axe on the screen and dialog; keyboard only; errors linked to fields.
+
+## Delivery notes
+<!-- filled in by the dev: what was done, files, how to run the tests, open items -->

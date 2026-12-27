@@ -1,0 +1,70 @@
+# Your personal Develop Agent preferences, valid for every project.
+# Location: ~/.develop/preferences.yml
+#
+# Precedence: the project's .develop/config.yml > this file > the architect's decision.
+# Leave a field empty to let the architect decide per project.
+# Create or edit it with /develop:setup, by hand, or with the form in the board.
+
+stack:
+  backend:                 # e.g. dotnet, node, rust, go, java, python
+  frontend:                # e.g. react, vue, svelte, angular
+  database:                # e.g. postgres, mysql, sqlite, mongodb
+  mobile:                  # e.g. maui, react-native, flutter, swift, kotlin
+  desktop:                 # e.g. tauri, electron, maui, wpf
+
+tools:
+  unit_tests:              # e.g. xunit, vitest, pytest
+  ui_tests:                # e.g. playwright, cypress
+  ci:                      # e.g. github-actions, gitlab-ci
+  package_manager:         # e.g. pnpm, npm, yarn
+
+infra:
+  provider:                # e.g. coolify, aws, cloudflare, vps
+  iac:                     # e.g. docker-compose, terraform
+
+principles:                # the architect and the reviewer enforce the ones set to true
+  clean_architecture: true
+  ddd: true
+  tdd: true
+  solid: true
+
+security:
+  skill: security-review   # skill the security agent uses to audit; Claude Code's built-in by default
+  block_on: high           # critical | high | medium | low
+
+memory:
+  graph: graphify          # tool that indexes the project as a graph, if installed; none to turn off
+
+research:
+  tool:                    # market-research skill or connector you use; empty: you are asked the first time
+
+design:
+  skill:                   # e.g. impeccable, ui-ux-pro-max; empty uses the built-in design-baseline
+
+languages:
+  conversation:            # e.g. pt-BR; empty: the language you write in
+  artifacts: en            # language of the .develop/ documents
+  code: en                 # identifiers, comments and commit messages
+
+git:
+  commit: ask_first        # ask_first | always | never
+  push: ask_first
+  pull_requests: false
+
+budget:                    # token budget; empty limits mean no limit
+  tokens_total:            # for the whole project, e.g. 5000000
+  tokens_per_spec:         # for each spec, e.g. 400000
+  warn_at: 80              # percent at which the team warns you
+  on_limit: ask            # ask: stop and ask you | stop: stop the run
+
+models:                    # a role asks for a tier; map tiers to the models of whatever tool you use
+  tiers:
+    strong:                # e.g. claude-opus, gpt-5, deepseek-reasoner
+    standard:              # e.g. claude-sonnet, deepseek-chat, a local model
+    light:
+  # per-role override, e.g. architect: strong
+
+notes: |
+  # Free-text instructions for the team, in your own words. Examples:
+  # - Always use vertical slices in the back end.
+  # - Never add a dependency without asking me.

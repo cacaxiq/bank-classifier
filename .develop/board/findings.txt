@@ -1,0 +1,7 @@
+1|closed|security|architect|medium|design|F1 Loopback API reachable by other local accounts or processes; Host/Origin only bind browsers
+2|closed|security|architect|medium|design|F2 Zip-bomb limits trust declared sizes; aborts and hangs not contained
+3|closed|security|architect|medium|design|F3 Log whitelist covers field names, not content; library errors can leak descriptions
+4|closed|security|architect|medium|design|F4 Description text in URLs and browser history (group_key, q)
+5|closed|security|architect|medium|design|F5 End-to-end tests and migrations not isolated from the real data store
+6|closed|security|architect|medium|design|F6 Dependency gate must fail without a fresh advisory database
+7|closed|security|architect|medium|design|F7 No control for the user's real sample files

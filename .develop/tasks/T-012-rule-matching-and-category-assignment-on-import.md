@@ -1,0 +1,37 @@
+---
+id: T-012
+title: Rule matching and category assignment on import
+spec: SP-004
+story: S-001
+owner: dev-backend
+status: pending         # pending | in-progress | in-review | in-qa | done | blocked
+depends_on: []
+date: 2026-12-26
+---
+
+# T-012 Rule matching and category assignment on import
+
+Spec: [[SP-004-categorize-on-import-and-totals-by-category]] · Story: [[S-001-import-csv-and-see-totals-by-category]]
+
+## What to do
+
+- Rule matching as a pure domain service in `core/categorization` (SP-004 Behavior 1), test-first.
+- `AssignCategories`: the handler of `TransactionsImported` now applies the owner's rules — source `rule` with the rule id, or `default` — in the import's unit of work, idempotent.
+- Check that the starting rules give the AC-4 result.
+
+## Contracts and boundaries
+
+- Consumes: `RuleRepository`, `TransactionLookup`; writes `AssignmentRepository`.
+- No endpoint.
+
+## Acceptance criteria covered
+
+S-001/AC-4, AC-5 (assignment).
+
+## Required tests
+
+- Unit: containment ignoring case and accents, direction, longest wins, tie by creation time, no match.
+- Business: AC-4 and AC-5 by importing a synthetic file.
+
+## Delivery notes
+<!-- filled in by the dev: what was done, files, how to run the tests, open items -->
