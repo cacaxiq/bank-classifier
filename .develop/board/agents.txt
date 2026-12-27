@@ -2,10 +2,10 @@ po|done|
 dev-ux|idle|
 infra|idle|
 dev-database|idle|
-deploy|idle|
-architect|done|
-dev-backend|done|
-dev-frontend|done|
-security|done|
-reviewer|done|
-qa|done|
+reviewer|idle|
+security|idle|
+qa|idle|
+dev-backend|idle|
+dev-frontend|idle|
+deploy|done|
+architect|working|Cycle 07: download and card

@@ -2,7 +2,7 @@
 id: SP-010
 title: Manage rules and undo what was taught
 type: feature
-status: in progress
+status: accepted
 order: 7
 wave: 6
 depends_on: [SP-006]

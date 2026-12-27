@@ -1,8 +1,8 @@
 # State
 
 - **Current phase:** implementation
-- **Cycle:** 6
-- **Spec:** SP-010 and SP-016, in the same cycle
+- **Cycle:** 7
+- **Spec:** being planned by the architect (a program to download, and the card)
 - **Foundation closed:** yes
 - **Updated at:** 2026-12-26
 

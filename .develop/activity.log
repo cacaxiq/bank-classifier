@@ -169,3 +169,4 @@
 2026-12-27T07:58:53Z|reviewer|dev-frontend|SP-010|Finding 40 (low): By date, going back to the first page is often needless; a changed order can open page 2 unannounced
 2026-12-27T08:00:42Z|qa|team|SP-010|Go ahead: yes, with the checking files
 2026-12-27T08:00:42Z|qa|dev-frontend|SP-010|Finding 41 (low): Next page shows page 1 once again after a correction without a rule
+2026-12-27T08:08:06Z|deploy|user|SP-016|Published: undo rules and imports

@@ -2,7 +2,7 @@
 id: SP-016
 title: Import history and delete an import
 type: feature
-status: in progress
+status: accepted
 order: 8
 wave: 6
 depends_on: [SP-004]

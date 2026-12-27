@@ -10,3 +10,5 @@ Append-only. One line per accepted change, newest last. Never rewrite a line; a 
 | 2026-12-27 | C-006 | feature | S-001 | Categories, movements and safe import | e121754 | local |
 | 2026-12-27 | C-007 | feature | S-003 | Correct a category and teach a rule | 73cd8cf | local |
 | 2026-12-27 | C-008 | feature | — | Safe updates and explained refusals | 73cd8cf | local |
+| 2026-12-27 | C-009 | feature | S-004 | Manage rules and undo one | 7be7f93 | local |
+| 2026-12-27 | C-010 | feature | S-008 | Import history and delete an import | 7be7f93 | local |
