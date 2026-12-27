@@ -2,7 +2,7 @@
 id: SP-006
 title: Correct a category and teach a rule
 type: feature
-status: in progress
+status: accepted
 order: 5
 wave: 5
 depends_on: [SP-004]

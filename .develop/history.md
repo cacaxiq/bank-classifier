@@ -8,3 +8,5 @@ Append-only. One line per accepted change, newest last. Never rewrite a line; a 
 | 2026-12-27 | C-004 | feature | S-001 | Store, starting data and first account | e61bf36 | local |
 | 2026-12-27 | C-005 | feature | S-001 | Import a CSV statement | 9fcfc42 | local |
 | 2026-12-27 | C-006 | feature | S-001 | Categories, movements and safe import | e121754 | local |
+| 2026-12-27 | C-007 | feature | S-003 | Correct a category and teach a rule | 73cd8cf | local |
+| 2026-12-27 | C-008 | feature | — | Safe updates and explained refusals | 73cd8cf | local |

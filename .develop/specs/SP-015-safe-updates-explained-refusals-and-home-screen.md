@@ -2,7 +2,7 @@
 id: SP-015
 title: Safe updates of the store, explained refusals and a finished home screen
 type: feature
-status: in progress
+status: accepted
 order: 6
 wave: 5
 depends_on: [SP-003]

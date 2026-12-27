@@ -1,8 +1,8 @@
 # State
 
 - **Current phase:** implementation
-- **Cycle:** 5
-- **Spec:** SP-006 and SP-015, in the same cycle
+- **Cycle:** 6
+- **Spec:** being planned by the architect (undoing what was taught comes first)
 - **Foundation closed:** yes
 - **Updated at:** 2026-12-26
 
