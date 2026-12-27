@@ -14,7 +14,7 @@ use serde_json::{json, Value};
 
 use crate::process::{
     command, command_after, command_killed_after, data_folder, file_size_limit, logged,
-    output_within, RunningProcess, FILE_TOO_LARGE,
+    output_within, RunningProcess, FILE_TOO_LARGE, KILLS,
 };
 use crate::sp003_import::{mapping, IMPORT};
 use crate::sp016_private::{found, with_a_deleted_import};
@@ -183,17 +183,29 @@ fn sp015_tc11_an_import_killed_in_the_middle_of_its_commit_is_not_there() {
     let folder = data_folder();
     let store = folder.path().join(STORE);
     let account = with_a_deleted_import(folder.path(), 9_000);
-    let before = fs::metadata(&store).unwrap().len();
-    let place = before + 1_000_000;
-    let running = RunningProcess::spawn(command_killed_after(place, folder.path()), folder.path());
-    assert_eq!(send_import(&running, &account), None);
-    let output = running.output_within(LIMIT);
-    assert_eq!(output.status.signal(), Some(FILE_TOO_LARGE));
-    assert!(folder.path().join(JOURNAL).exists());
-    let after = fs::metadata(&store).unwrap().len();
+    let mut seen = Vec::new();
+    let is_cut = (0..KILLS).any(|_| {
+        let before = fs::metadata(&store).unwrap().len();
+        let place = before + 1_000_000;
+        let running =
+            RunningProcess::spawn(command_killed_after(place, folder.path()), folder.path());
+        // Undone before the end, it can still have said that it failed.
+        let answer = send_import(&running, &account);
+        assert!([None, Some(500)].contains(&answer), "{answer:?}");
+        let output = running.output_within(LIMIT);
+        assert_eq!(output.status.signal(), Some(FILE_TOO_LARGE));
+        let after = fs::metadata(&store).unwrap().len();
+        assert!(after <= place, "{after} bytes, to be cut at {place}");
+        let is_cut = folder.path().join(JOURNAL).exists() && after > before;
+        if !is_cut {
+            seen.push((before, after));
+            assert_eq!(movements_after_a_start(folder.path()), 0);
+        }
+        is_cut
+    });
     assert!(
-        before < after && after <= place,
-        "cut in the middle: {before} bytes before, {after} after, to be cut at {place}"
+        is_cut,
+        "never cut in the middle: bytes before and after {seen:?}"
     );
     assert!(found(folder.path(), "LOJA INVENTADA") > 0);
 

@@ -58,7 +58,6 @@ const importFile = async (page: Page, name: string, movements: readonly Row[], r
 test('S-002/AC-10, S-008/AC-1 to AC-3, SP-016/TC-3: two files that overlap, a rule taught, the first one deleted and the second imported again @a11y', async ({
   importing: page,
 }) => {
-  test.setTimeout(120_000);
   await openHistory(page);
   await expect(page.getByText(copy.empty)).toBeVisible();
   await inEveryLook(page, () => expect(page.getByText(copy.empty)).toBeVisible());
@@ -185,7 +184,6 @@ test('SP-016/TC-2: an import deleted in another window while she turns the pages
   context,
   startupAddress,
 }) => {
-  test.setTimeout(90_000);
   const batch = (place: string, howMany: number): Row[] =>
     Array.from({ length: howMany }, (_, index) => [
       String(28 - Math.floor(index / 5)).padStart(2, '0'),

@@ -111,3 +111,25 @@ test('SP-003/TC-5: home screen and step 2 of an import open, the program stops',
   await page.goto(second.address);
   await expect(page.getByRole('row', { name: /Conta à ordem CGD/ }).getByRole('cell').nth(1)).toHaveText('0');
 });
+
+test('leaving a page whose requests are on their way is not a program that stopped', async ({ page, program }) => {
+  const { address } = await program.start();
+  // Safari complains of a request made while the page goes away.
+  const complaints: string[] = [];
+  page.on('pageerror', (error) => complaints.push(error.message));
+  await page.goto(address);
+  await nameField(page).fill('Conta à ordem CGD');
+  await nameField(page).press('Enter');
+  await expect(heading(page, accounts.title)).toBeVisible();
+  let asked = 0;
+  await page.route('**/api/categories', async () => void (asked += 1));
+  await page.getByRole('navigation').getByRole('link', { name: messages.navigation.entries.transactions }).click();
+  await expect.poll(() => asked).toBe(1);
+  await page.unroute('**/api/categories');
+  await page.goto(`${new URL(address).origin}/contas`);
+  await expect(heading(page, accounts.title)).toBeVisible();
+  await page.goBack();
+  await expect(heading(page, messages.transactions.title)).toBeVisible();
+  await expect(heading(page, notResponding.title)).toHaveCount(0);
+  expect(complaints).toEqual([]);
+});

@@ -19,7 +19,7 @@ use serde_json::{json, Value};
 
 use crate::process::{
     child_command, command_after, command_killed_after, data_folder, file_size_limit, is_child,
-    logged, RunningProcess, FILE_TOO_LARGE,
+    logged, RunningProcess, FILE_TOO_LARGE, KILLS,
 };
 use crate::sp002_store::allow_writing_before_the_commit;
 use crate::sp003_import::mapping_shown;
@@ -279,6 +279,33 @@ fn sp016_a_deletion_killed_in_the_middle_is_undone_by_the_next_start() {
     delete_the_marked(folder.path());
 }
 
+/// Asks for the deletion of the newest import, of `deleted` movements, in a
+/// process that the system ends when it writes after `place`.
+fn delete_until_killed(folder: &Path, place: usize, deleted: usize) {
+    let running = RunningProcess::spawn(command_killed_after(place as u64, folder), folder);
+    let (_, history) = running.send_json("GET", "/api/imports", &Value::Null);
+    let marked = &history["items"][0];
+    assert_eq!(marked["added_count"], deleted);
+    let address = import_address(marked["id"].as_str().unwrap());
+    let mut stream = running.connect();
+    let head = format!(
+        "DELETE {address} HTTP/1.1\r\nHost: 127.0.0.1:{0}\r\n\
+         Origin: http://127.0.0.1:{0}\r\nAuthorization: Bearer {1}\r\n\r\n",
+        running.port,
+        running.token()
+    );
+    stream.write_all(head.as_bytes()).unwrap();
+    // Ends when the process does, with an error or without a byte.
+    let mut answer = Vec::new();
+    let _ = stream.read_to_end(&mut answer);
+    assert!(
+        !answer.starts_with(b"HTTP/1.1 200"),
+        "the deletion was not cut off"
+    );
+    let output = running.output_within(LIMIT);
+    assert_eq!(output.status.signal(), Some(FILE_TOO_LARGE));
+}
+
 // The same with the product alone. The system ends it at the first page it
 // writes after 60% of the store: the pages are written in their order, so the
 // ones before are written and the ones after are not. The import that stays is
@@ -293,33 +320,22 @@ fn sp016_a_large_deletion_killed_half_way_is_undone_by_the_next_start() {
     let journal = folder.path().join(JOURNAL);
     let whole = std::fs::read(&store).unwrap();
     let place = whole.len() / 5 * 3;
-    let running = RunningProcess::spawn(
-        command_killed_after(place as u64, folder.path()),
-        folder.path(),
-    );
-    let (_, history) = running.send_json("GET", "/api/imports", &Value::Null);
-    let marked = &history["items"][0];
-    assert_eq!(marked["added_count"], DELETED);
-    let address = import_address(marked["id"].as_str().unwrap());
-    let mut stream = running.connect();
-    let head = format!(
-        "DELETE {address} HTTP/1.1\r\nHost: 127.0.0.1:{0}\r\n\
-         Origin: http://127.0.0.1:{0}\r\nAuthorization: Bearer {1}\r\n\r\n",
-        running.port,
-        running.token()
-    );
-    stream.write_all(head.as_bytes()).unwrap();
-    // Ends when the process does, with an error or without a byte.
-    let mut answer = Vec::new();
-    let _ = stream.read_to_end(&mut answer);
-    assert!(answer.is_empty(), "the deletion was not cut off");
-    let output = running.output_within(LIMIT);
-    assert_eq!(output.status.signal(), Some(FILE_TOO_LARGE));
-    assert!(journal.exists());
-    let half = std::fs::read(&store).unwrap();
-    assert_eq!(half.len(), whole.len());
-    assert!(half[..place] != whole[..place], "no page was written");
-    assert!(half[place + 4096..] == whole[place + 4096..]);
+    let is_half = (0..KILLS).any(|_| {
+        delete_until_killed(folder.path(), place, DELETED);
+        let half = std::fs::read(&store).unwrap();
+        let is_half = journal.exists() && half[..place] != whole[..place];
+        if is_half {
+            assert_eq!(half.len(), whole.len());
+            assert!(half[place + 4096..] == whole[place + 4096..]);
+        } else {
+            // Already undone when the process was gone.
+            let process = RunningProcess::start(folder.path());
+            assert!(process.stop("INT").status.success());
+            assert!(std::fs::read(&store).unwrap() == whole, "as it was");
+        }
+        is_half
+    });
+    assert!(is_half, "never found with only some of its pages written");
 
     let process = RunningProcess::start(folder.path());
     let (_, history) = process.send_json("GET", "/api/imports", &Value::Null);

@@ -108,7 +108,7 @@ const upload = (
 type SessionLoss = Exclude<SessionState, 'valid'>;
 
 const lossListeners = new Set<(loss: SessionLoss) => void>();
-let question: Promise<SessionState> | undefined;
+let question: Promise<void> | undefined;
 
 /**
  * Tells when a request found out that this page can never work again: each
@@ -120,14 +120,30 @@ export function onSessionLost(listener: (loss: SessionLoss) => void): () => void
   return () => lossListeners.delete(listener);
 }
 
+/**
+ * Leaving the page or reading it again gives up the requests on their way.
+ * They fail in Safari and Firefox, and the application did not stop: without
+ * this the page said that it had, also to who came back to it.
+ */
+let isLeaving = false;
+/** Something kept her here after all. */
+const LEFT_BY_NOW_MS = 5000;
+window.addEventListener('beforeunload', () => {
+  isLeaving = true;
+  setTimeout(() => (isLeaving = false), LEFT_BY_NOW_MS);
+});
+window.addEventListener('pageshow', () => (isLeaving = false));
+
 /** Requests that fail together share one question. */
-function askAfterFailure(): Promise<SessionState> {
+async function askAfterFailure(): Promise<void> {
+  if (isLeaving) {
+    return;
+  }
   question ??= checkSession().then((state) => {
     question = undefined;
-    if (state !== 'valid') {
+    if (state !== 'valid' && !isLeaving) {
       lossListeners.forEach((tell) => tell(state));
     }
-    return state;
   });
   return question;
 }

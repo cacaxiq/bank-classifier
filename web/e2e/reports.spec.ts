@@ -85,7 +85,6 @@ test('S-007/AC-1 to AC-8, AC-12: the report of a month, and every figure followe
   importing: page,
   createAccount,
 }) => {
-  test.setTimeout(180_000);
   await importHistory(page, createAccount);
   await goTo(page, report.title);
 
@@ -208,7 +207,6 @@ test('S-007/AC-9 to AC-12, SP-013/TC-2: the months compared, a category followed
   importing: page,
   createAccount,
 }) => {
-  test.setTimeout(120_000);
   await importHistory(page, createAccount);
   await goTo(page, evolution.title);
   const months = page.getByRole('table', { name: evolution.months, exact: true });
@@ -271,6 +269,7 @@ test('S-007/AC-9 to AC-12, SP-013/TC-2: the months compared, a category followed
   await expect(page.getByText('Não há movimentos em dezembro de 2025.')).toBeVisible();
   await button(page, report.next).click();
   await expect(month(page)).toHaveText('janeiro de 2026');
+  await expect(figure(page, report.balance)).toHaveText(formatMoney(144_000));
 
   // Whole months and no bill: nothing is said to be missing.
   await page.goto('/evolucao?from=2026-02&to=2026-03');
@@ -282,7 +281,6 @@ test('S-007/AC-13: both screens with the keyboard only, every control and figure
   importing: page,
   createAccount,
 }) => {
-  test.setTimeout(120_000);
   await importHistory(page, createAccount);
   for (const [name, controls] of [
     [report.title, [report.month, transactions.account.label]],

@@ -68,6 +68,12 @@ pub fn file_size_limit(bytes: u64) -> String {
 /// The executable that the system ends (`SIGXFSZ`) when it writes in a file
 /// after `bytes`: a kill in the middle of a commit, at the same place each
 /// time. Under coverage the profile would not fit, so none is written.
+///
+/// On Linux the thread that writes gets the signal and does nothing more. On
+/// macOS the process gets it, through any of its threads: the write fails, and
+/// until the process is gone SQLite has some microseconds to undo the commit.
+/// So a test looks at what is on the disk, and tries again (`KILLS`) when the
+/// moment it is about has already passed.
 #[cfg(unix)]
 pub fn command_killed_after(bytes: u64, data_dir: &Path) -> Command {
     let limit = file_size_limit(bytes);
@@ -75,6 +81,10 @@ pub fn command_killed_after(bytes: u64, data_dir: &Path) -> Command {
     command.env("LLVM_PROFILE_FILE", "/dev/null");
     command
 }
+
+/// How many times a test tries to have the process killed at its moment.
+#[cfg(unix)]
+pub const KILLS: usize = 40;
 
 /// The signal that ends it.
 #[cfg(unix)]

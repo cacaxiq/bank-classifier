@@ -131,7 +131,6 @@ test('S-007/AC-1, AC-2, AC-8, AC-9, AC-10, AC-12, SP-013/TC-2: a year of two acc
   importing: page,
   createAccount,
 }) => {
-  test.setTimeout(120_000);
   const all = history();
   await importYear(page, createAccount, all);
 
@@ -237,12 +236,12 @@ test('S-007/AC-13: the same with the keyboard only: a month, a figure, a correct
   importing: page,
   createAccount,
 }) => {
-  test.setTimeout(90_000);
   const all = history();
   await importYear(page, createAccount, all);
   const follow = async (name: string) => {
-    // From the top of the page, as after "Saltar para o conteúdo" backwards.
-    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    // From the first control of the page. Taking the focus away is not enough:
+    // the browser goes on from where it was, and Firefox leaves the page at its end.
+    await page.getByRole('link', { name: messages.shell.skip }).focus();
     await reach(page, page.getByRole('navigation').getByRole('link', { name, exact: true }));
     await page.keyboard.press('Enter');
     await expect(main(page)).toBeFocused();

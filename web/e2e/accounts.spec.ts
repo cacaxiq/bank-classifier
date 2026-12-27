@@ -68,7 +68,6 @@ test('S-005/AC-7, AC-9, SP-011/TC-4, TC-5: the bill of the card is apart, with t
   importing: page,
   createAccount,
 }) => {
-  test.setTimeout(90_000);
   await createAccount({ name: 'Cartão CGD', type: 'credit_card' });
   await page.reload();
   const importInto = async (account: string, name: string, content: Uint8Array, result: string) => {

@@ -68,3 +68,9 @@ SP-017/TC-3 and TC-4 (Windows), TC-7 to TC-11.
 **2026-12-27, infra, after the security look and the review of the workflow.**
 - **C20, review 6.** `workflow-test.mjs` has the exact machines and a fingerprint of every step and job, and refuses characters that are not seen. **C21.** `check-program.mjs` runs only with `GITHUB_ACTIONS=true` and no `BANK_CLASSIFIER_*` setting. 24 of the 25 new cases were seen to fail before the change; the other is the one that has to go on. Now 75 passed.
 - `infra.md`: nobody approves a run of a stranger's pull request before the team has read it. The owner says that the two settings are saved; the team cannot read them.
+
+**2026-12-27, after the first runs on GitHub: WebKit on the two Macs only.** Decided by the coordinator.
+- SP-017 (Tests on each of the three machines, and TC-11) says "the three engines" on every machine. From here on it is: Chromium and Firefox on Windows and both Macs; WebKit, the engine of Safari, on both Macs. Nobody uses Safari on Windows. The spec and ADR 0018 keep their words until the architect revises them.
+- What was given up was looked at first. Of the six failures of WebKit on Windows, five are Tab, or Option+Tab, not reaching a link; the same journeys pass in WebKit on both Macs. The sixth (`reports.spec.ts:207`) was not about Windows: Chromium on a Mac had it too, and it is corrected.
+- The workflow installs and names the engines of each machine, and its summary says which ran. `scripts/workflow-test.mjs` has the three new fingerprints and refuses an engine less, on the Macs and on Windows. **A security look at both is still to be done.**
+

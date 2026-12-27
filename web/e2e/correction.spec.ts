@@ -38,7 +38,6 @@ const MARCH: readonly Row[] = [
 test('S-003/AC-1 to AC-6, SP-006/TC-1: from the summary to what is uncategorized, one rule, the next import @a11y', async ({
   importing: page,
 }) => {
-  test.setTimeout(90_000);
   const addresses: string[] = [];
   page.on('request', (request) => addresses.push(decodeURIComponent(request.url())));
   await importAndShow(page, 'marco.csv', MARCH);
@@ -214,7 +213,6 @@ test('S-003/AC-5, AC-8, AC-9: declined, too short, and for money in @a11y', asyn
 });
 
 test('SP-006/TC-1: more than one page, down to an empty list @a11y', async ({ importing: page }) => {
-  test.setTimeout(60_000);
   const kiosks = Array.from({ length: 50 }, (_, index): Row => {
     const day = String(28 - Math.floor(index / 2)).padStart(2, '0');
     return [day, `PAG ${1000 + index} QUIOSQUE DE LADO NENHUM`, '-1.20'];

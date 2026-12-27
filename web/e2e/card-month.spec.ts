@@ -82,7 +82,6 @@ test('the first month with the card: two accounts, four files, the bill counted 
   page,
   startupAddress,
 }) => {
-  test.setTimeout(90_000);
   const importFile = async (name: string, content: Uint8Array, account: string | undefined, asked: 'columns' | 'nothing') => {
     await goTo(page, importCopy.title);
     if (account) await select(page, importCopy.file.account).selectOption(account);

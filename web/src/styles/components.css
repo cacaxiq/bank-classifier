@@ -2263,6 +2263,8 @@
 .months__scale {
   position: absolute;
   inset: 0 auto auto 0;
+  /* A window made narrower is drawn once before the chart is measured again: the page never gets wider than it. */
+  max-width: 100%;
   pointer-events: none;
 }
 .months text {

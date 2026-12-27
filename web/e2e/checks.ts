@@ -16,8 +16,9 @@ export async function expectAccessible(page: Page) {
 }
 
 /** The page has no sideways scroll at this width. */
-export const expectToFit = async (page: Page, width: number) =>
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+export const expectToFit = (page: Page, width: number) =>
+  // What is drawn to measure follows the window a moment later.
+  expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
 
 /** Runs a check in both themes and in a wide and a narrow window. */
 export async function inEveryLook(page: Page, check: (look: string) => Promise<void>) {

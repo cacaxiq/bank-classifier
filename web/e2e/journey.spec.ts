@@ -91,7 +91,6 @@ test('S-001/AC-4, AC-5, AC-6, AC-10, SP-004/TC-7: from an empty start to the tot
   page,
   startupAddress,
 }) => {
-  test.setTimeout(90_000);
   const file = inMemory('extrato-março.csv', fileOf(ROWS));
   await page.goto(startupAddress);
   await page.getByRole('textbox', { name: messages.accounts.form.name }).fill('Conta à ordem CGD');

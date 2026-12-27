@@ -13,6 +13,11 @@ export default defineConfig({
   globalSetup: './e2e/global-setup.mjs',
   forbidOnly: true,
   retries: 0,
+  // How long until it is a fault, not how fast it has to be: a test goes on as
+  // soon as what it waits for is there. The machines that test the program for
+  // Windows and Mac take up to six times longer than this one.
+  timeout: 180_000,
+  expect: { timeout: 20_000 },
   // Every test has its own page and, when it changes data, its own program.
   fullyParallel: true,
   workers: '100%',

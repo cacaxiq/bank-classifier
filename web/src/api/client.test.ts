@@ -81,6 +81,24 @@ test.each([
   expect(lost).toHaveBeenCalledTimes(1);
 });
 
+test('leaving the page gives up its requests: nobody is told that the application stopped, also who comes back', async () => {
+  const lost = vi.fn();
+  const stop = onSessionLost(lost);
+  answering(noAnswer, noAnswer);
+  // One is on its way when she leaves, and one fails after it.
+  const onItsWay = listAccounts();
+  window.dispatchEvent(new Event('beforeunload'));
+  await expect(onItsWay).rejects.toMatchObject({ code: 'unexpected_error' });
+  await expect(listAccounts()).rejects.toMatchObject({ code: 'unexpected_error' });
+  expect(askedAddresses()).not.toContain('/api/session');
+  expect(lost).not.toHaveBeenCalled();
+  // Back on the page, a request that fails is a question again.
+  window.dispatchEvent(new Event('pageshow'));
+  await expect(listAccounts()).rejects.toMatchObject({ code: 'unexpected_error' });
+  expect(lost).toHaveBeenCalledExactlyOnceWith('unreachable');
+  stop();
+});
+
 test('a refusal with a code of its own asks nothing', async () => {
   answering(() => problem(422, 'validation_failed'), noAnswer);
   await expect(listAccounts()).rejects.toMatchObject({ code: 'validation_failed' });

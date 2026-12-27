@@ -63,7 +63,6 @@ const uncategorizedList = async (page: Page) => {
 test('SP-010/TC-3: a wrong rule accepted with Enter, Enter is undone; the right one takes the next file @a11y', async ({
   importing: page,
 }) => {
-  test.setTimeout(90_000);
   await importAndShow(page, 'marco.csv', GYM);
   await categoryOf(page, PORTO).selectOption(HEALTH);
   await expect(ruleText(page)).toBeFocused();
@@ -120,7 +119,6 @@ test('SP-010/TC-3: a wrong rule accepted with Enter, Enter is undone; the right 
 test('S-004/AC-9: a wrong rule found later: the message leads to "Regras", where the older one is deleted @a11y', async ({
   importing: page,
 }) => {
-  test.setTimeout(90_000);
   await importAndShow(page, 'marco.csv', GYM);
   await categoryOf(page, PORTO).selectOption(HEALTH);
   await expect(ruleText(page)).toBeFocused();
@@ -176,7 +174,6 @@ test('S-004/AC-9: a wrong rule found later: the message leads to "Regras", where
 test('S-004/AC-7, AC-8, AC-10: "Regras": search, create, change, delete; no text in an address @a11y', async ({
   importing: page,
 }) => {
-  test.setTimeout(120_000);
   const addresses = addressesOf(page);
   await importAndShow(page, 'marco.csv', [
     ...GYM,
@@ -376,7 +373,6 @@ test('SP-010/TC-5: what repeats most comes first, over more than one page; or th
 });
 
 test('thirty corrections by keyboard: the focus is on the next movement after each', async ({ importing: page }) => {
-  test.setTimeout(120_000);
   const letter = (index: number) => String.fromCharCode(65 + index).repeat(3);
   const names = Array.from({ length: 32 }, (_, index) => `LOJA ${letter(index % 8)}${letter(8 + Math.floor(index / 8))}INVENTADA`);
   const many = names.map((name, index): Row => [
@@ -468,7 +464,6 @@ for (const order of ['most_repeated', 'newest'] as const) {
   test(`SP-018/TC-1, TC-4: five pages, ${order}, a correction on each: always forward, and every movement is met`, async ({
     importing: page,
   }) => {
-    test.setTimeout(90_000);
     const sizes = { 'ALFAIATE INVENTADO': 90, 'BARBEARIA INVENTADA': 55, 'CORDOARIA INVENTADA': 45, 'DROGARIA INVENTADA': 40 };
     const all = Object.entries(sizes).flatMap(([place, size], at) =>
       Array.from({ length: size }, (_, index): Row => [

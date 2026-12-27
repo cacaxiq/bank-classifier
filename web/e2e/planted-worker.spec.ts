@@ -1,5 +1,5 @@
 import { messages } from '../src/messages';
-import { newDataDir, readToken, removeDataDir, START_LIMIT_MS, startApplication } from './harness.mjs';
+import { newDataDir, readToken, removeDataDir, startApplication } from './harness.mjs';
 import { holdAddress, PLANTED, type Seen } from './planted-worker.mjs';
 import { expect, test } from './test';
 
@@ -12,8 +12,6 @@ test('SP-002/TC-9: a worker planted on the address of an earlier start never see
   allowedOrigins,
   browserName,
 }) => {
-  // It starts the program twice.
-  test.setTimeout(30_000 + 2 * START_LIMIT_MS);
   const folder = newDataDir();
   const seen: Seen[] = [];
   const cleanUp: (() => unknown)[] = [() => removeDataDir(folder)];

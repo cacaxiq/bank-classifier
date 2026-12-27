@@ -58,7 +58,6 @@ test('SP-012 Behavior 6 and 7, SP-012/TC-4: each kind of link of the report, by 
   importing: page,
   application,
 }) => {
-  test.setTimeout(60_000);
   await read(page, inMemory('tres-meses.csv', bankExport(ROWS.map(([date, text, amount]) => [date, text, amount] as const))));
   await button(page, columnsCopy.submit).click();
   await expectResult(page, `${ROWS.length} movimentos importados.`);
