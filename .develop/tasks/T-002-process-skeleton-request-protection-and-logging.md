@@ -4,7 +4,7 @@ title: Process skeleton, request protection, start-up token and logging
 spec: SP-001
 story: 
 owner: dev-backend
-status: pending         # pending | in-progress | in-review | in-qa | done | blocked
+status: done
 depends_on: [T-001]
 date: 2026-12-26
 ---
@@ -42,4 +42,27 @@ SP-001/TC-2, TC-3, TC-4, TC-5, TC-6, TC-10.
 - Coverage ≥ 80% lines (`cargo llvm-cov`). Report the commands and their real output.
 
 ## Delivery notes
-<!-- filled in by the dev: what was done, files, how to run the tests, open items -->
+
+**Done.** `backend/` as Behavior 2 to 7, `contracts/openapi.yaml`, business-test helper `bank_classifier::testing` (refuses any folder outside the temporary one). Work found on disk was reviewed and kept, with these corrections:
+- the release build did not compile: axum's `matched-path` feature was missing and only test builds got it through axum-test. It adds no crate;
+- a setting that is not valid text was silently replaced by the default; it is now refused;
+- dead-code warning in the contract module; the contract file and all business tests were missing.
+
+**utoipa** sits behind the feature `test-support`, enabled only by a self dev-dependency: `cargo tree -e normal` and the strings of the release executable contain no utoipa. R16 (utoipa-axum) was not needed.
+
+**Tests:** `cargo test --manifest-path backend/Cargo.toml --workspace` — 29 unit and 20 business tests pass (one of the 20, `panic_child`, is the process the panic test starts); 1 ignored on purpose: it rewrites the contract file. Coverage 98.01% of lines (`cargo llvm-cov`). fmt and clippy with `-D warnings` clean.
+
+**Cost check (4 cores, crates already downloaded):** interface + release executable from nothing 19 s; release rebuild after a change 2.4 s; tests from nothing 27 s; one test cycle after a touch 1.1 s. Nothing slowed the cycle. Tokens: not measurable from inside the agent.
+
+### Not verified
+- macOS and Windows.
+
+### Skipped or deviated
+- axum feature `matched-path`, not named in R1 (same crate, no new dependency): it gives the route template for the log.
+- The unused-dependency lint of cargo is off for the workspace: `core` lists its three approved crates before any code uses them.
+- A request refused before routing is logged with route `unmatched` plus its cause. A request the HTTP library cannot parse gets the library's own empty `400`, without the headers of Behavior 4.
+- For the architect: the token file is written before the port is bound (order fixed by Behavior 3), so a second start on the same data folder replaces and then removes the token file of the instance already running. That instance keeps working for tabs already open, but its address can no longer be read. Binding first would fix it.
+- For the architect: a loopback address such as `127.0.0.2` is accepted (Behavior 3) but every request to it is refused by the `Host` rule (Behavior 4).
+
+### Only the user can do
+- None.

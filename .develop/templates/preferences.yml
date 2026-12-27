@@ -3,6 +3,7 @@
 #
 # Precedence: the project's .develop/config.yml > this file > the architect's decision.
 # Leave a field empty to let the architect decide per project.
+# Write `none` for a layer you never build (for example `mobile: none`).
 # Create or edit it with /develop:setup, by hand, or with the form in the board.
 
 stack:
@@ -46,10 +47,16 @@ languages:
   artifacts: en            # language of the .develop/ documents
   code: en                 # identifiers, comments and commit messages
 
+cycle:
+  mode: guided             # guided | autonomous: from the task to the finished product without stopping
+
 git:
   commit: ask_first        # ask_first | always | never
   push: ask_first
-  pull_requests: false
+  pull_requests: false     # true: a branch and a pull request per spec | false: commits on the base branch
+  merge_by: person         # person: you merge | team: the team merges once checks and reviews pass
+  base_branch:             # empty: main
+  commit_format: conventional   # conventional: type(scope): summary | free: your own style, trace still required
 
 budget:                    # token budget; empty limits mean no limit
   tokens_total:            # for the whole project, e.g. 5000000

@@ -5,7 +5,7 @@ argument-hint: [optional guidance]
 
 User guidance: $ARGUMENTS
 
-Follow the `.develop/team/skills/protocol/SKILL.md` skill. Requires `.develop/prd.md` and `.develop/backlog.md`; if they do not exist, say to run `.develop/team/commands/pitch.md` first and stop.
+Follow the `.develop/team/skills/protocol/SKILL.md` and `.develop/team/skills/orchestration/SKILL.md` skills. Requires `.develop/prd.md` and `.develop/backlog.md`; if they do not exist, say to run `.develop/team/commands/pitch.md` first and stop.
 
 Delegate to the the `architect` role (`.develop/team/agents/architect.md`) agent, passing along the guidance above, and then the design audit to the `security` role (`.develop/team/agents/security.md`). If `architecture.md` already exists, ask it to revise and adjust the affected tasks, without starting from scratch.
 

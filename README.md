@@ -19,7 +19,7 @@ The interface is in Portuguese (Portugal) and amounts are in euro.
 
 ## Supported statements
 
-The import is designed around real CSV exports from **Millennium bcp** (checking account, "Saldos e movimentos"). Their structure is described in [bank-export-formats.md](.develop/research/bank-export-formats.md): encoding, header position, columns, date and number formats.
+The import is designed around real CSV exports from **Millennium bcp** (checking account and credit card, "Saldos e movimentos"). Their structure is described in [bank-export-formats.md](.develop/research/bank-export-formats.md): encoding, header position, columns, date and number formats.
 
 Other banks will work by telling the application which column is which. Bank Classifier is not affiliated with or endorsed by Millennium bcp or any other bank.
 

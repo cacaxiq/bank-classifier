@@ -15,7 +15,7 @@ Spec: [[SP-009-group-transactions-by-merchant]] · Story: [[S-006-group-transact
 
 ## What to do
 
-- Group key as a pure function; `ListGroups`; the `group_id` filter of `ListTransactions`; `top_spending_groups` in the summary — SP-009 Behavior 1 to 4. Internal transfers excluded.
+- Group key as a pure function; `rule_text` of each group with the function of SP-006; `ListGroups`; the `group_id` filter of `ListTransactions`; `top_spending_groups` in the summary — SP-009 Behavior 1 to 4. Internal transfers excluded.
 - The group key never leaves the server; the contract test gains the rule "no free-text query parameter".
 - Extend the contract file.
 

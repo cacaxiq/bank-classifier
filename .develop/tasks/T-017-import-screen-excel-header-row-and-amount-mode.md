@@ -15,7 +15,7 @@ Spec: [[SP-005-excel-files-header-row-and-more-formats]] · Story: [[S-002-excel
 
 ## What to do
 
-Changes to "Importar" as SP-005 Behavior 7: accepted file types and label; the numbered first 20 rows with the control "Linha de cabeçalho"; the choice between one amount column and debit/credit columns; the new rejection reason and the updated file-error message.
+Changes to "Importar" as SP-005 Behavior 7: accepted file types and label; "O cabeçalho não está certo?" with the list of candidate rows and the control "Linha de cabeçalho"; the choice between one amount column and debit/credit columns; the new rejection reason and the updated file-error message.
 
 ## Contracts and boundaries
 

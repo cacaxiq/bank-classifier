@@ -1,0 +1,40 @@
+#!/bin/sh
+# Audits every dependency: vulnerabilities, licences and sources of the Rust
+# tree, vulnerabilities of the npm tree. Fails, and never passes, when the
+# advisory database was not fetched in this run or is older than 7 days.
+set -eu
+cd "$(dirname "$0")/.."
+
+DATABASE_URL=https://github.com/rustsec/advisory-db
+MAXIMUM_AGE_DAYS=7
+
+not_run() {
+  echo "dependency-audit: NOT RUN, $1" >&2
+  exit 2
+}
+
+deny() {
+  cargo deny --manifest-path backend/Cargo.toml --locked "$@"
+}
+
+cargo deny --version >/dev/null 2>&1 || not_run "cargo-deny is not installed"
+deny fetch db || not_run "the advisory database could not be fetched"
+
+database=
+for folder in "${CARGO_HOME:-$HOME/.cargo}"/advisory-dbs/*/; do
+  if [ "$(git -C "$folder" config remote.origin.url 2>/dev/null)" = "$DATABASE_URL" ]; then
+    database=$folder
+  fi
+done
+[ -n "$database" ] || not_run "the advisory database is missing"
+
+committed=$(git -C "$database" log -1 --format=%ct)
+age=$(($(date +%s) - committed))
+echo "dependency-audit: advisory database $(git -C "$database" log -1 --format='%H of %cI') from $DATABASE_URL"
+if [ "$age" -gt $((MAXIMUM_AGE_DAYS * 86400)) ]; then
+  not_run "the last commit of the advisory database is more than $MAXIMUM_AGE_DAYS days old"
+fi
+
+deny check --warn unmaintained advisories licenses sources
+pnpm --dir web audit --audit-level high
+echo "dependency-audit: passed"

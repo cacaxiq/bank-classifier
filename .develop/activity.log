@@ -28,3 +28,26 @@
 2026-12-26T21:31:04Z|architect|user||Specs written: 14 specs, 36 tasks; design revision 3 addresses F1-F7
 2026-12-26T21:40:23Z|user|po||Requirement point 1 decided: the older rule wins
 2026-12-27T00:28:42Z|user|team|git-commit|git-commit approved by Claude
+2026-12-27T00:35:26Z|user|team|specs|specs approved by Claude
+2026-12-27T00:35:26Z|user|team|autonomy|autonomy approved by Claude
+2026-12-27T00:35:26Z|user|team|SP-001|Specs approved; autonomy granted for SP-001 to SP-014
+2026-12-27T00:36:10Z|team|infra|SP-001|Foundation assigned (C-001, cycle 01)
+2026-12-27T00:39:05Z|po|architect||Requirement points resolved; SP-002, 004, 006, 007, 008, 010, 013 need revision
+2026-12-27T00:44:32Z|team|architect||Architect stopped by a model usage limit; resumed from saved state
+2026-12-27T00:45:42Z|team|infra|SP-001|Foundation handed to a new agent after the model usage limit; work on disk kept
+2026-12-27T00:49:55Z|architect|user|C-002|Nine specs revised, 81/81 criteria covered; approval pending
+2026-12-27T00:53:53Z|user|team|specs-revision|specs-revision approved by Claude
+2026-12-27T00:53:54Z|user|team|autonomy|autonomy approved by Claude
+2026-12-27T00:56:28Z|user|architect|SP-003|Real exports received: UTF-16 without BOM, header on line 13
+2026-12-27T01:02:50Z|infra|team|SP-001|Foundation built; verification starts
+2026-12-27T01:04:13Z|team|reviewer|SP-001|Verify passed: 74 tests, scans clean
+2026-12-27T01:06:41Z|reviewer|team|SP-001|Review approved, 8 suggestions; secret scan must run on staged files
+2026-12-27T01:09:45Z|architect|team|C-003|Import specs match the real exports; 85/85 criteria covered
+2026-12-27T01:12:07Z|security|architect|SP-001|Finding 8 (medium): Fixed port lets another account impersonate the product while it is stopped
+2026-12-27T01:12:07Z|security|infra|SP-001|Finding 9 (medium): Secret scan must also read UTF-16 and statement files
+2026-12-27T01:12:07Z|security|team|SP-001|Foundation and cycle audit approved: 0 critical, 0 high, 2 medium, 5 low
+2026-12-27T01:17:25Z|architect|team|SP-002|Audit fixes planned: free port per start, 5 s stop, UTF-16 scan
+2026-12-27T01:17:25Z|team|||Finding 8 resolved
+2026-12-27T01:17:26Z|team|||Finding 9 resolved
+2026-12-27T01:18:58Z|qa|team|SP-001|QA approved: 9 of 10 criteria met, publication pending
+2026-12-27T01:19:11Z|user|team|foundation|foundation approved by project owner

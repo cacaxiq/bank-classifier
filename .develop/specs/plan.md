@@ -8,20 +8,20 @@ author: architect
 
 # Spec plan — Bank Classifier
 
-The sequence the team executes, from [[architecture]] (revision 3, variant `rust`) and the eight MVP stories of [[backlog]]. Nothing is implemented without a spec; a spec starts only when the specs it depends on are accepted. Specs of the same wave do not depend on each other and may run at the same time; waves never overlap. With `cycle.worktrees: false` the team runs one spec at a time, in `order`.
+The sequence the team executes, from [[architecture]] (revision 6, variant `rust`) and the eight MVP stories of [[backlog]]. Nothing is implemented without a spec; a spec starts only when the specs it depends on are accepted. Specs of the same wave do not depend on each other and may run at the same time; waves never overlap. With `cycle.worktrees: false` the team runs one spec at a time, in `order`.
 
 ## Sequence
 
 | Wave | Order | Spec | Story | Depends on | Owners | Size | Criteria |
 |---|---|---|---|---|---|---|---|
 | 1 | 1 | [[SP-001-foundation-walking-skeleton-and-local-pipeline]] | — (foundation) | — | infra, dev-backend, dev-frontend | L | 10 technical |
-| 2 | 2 | [[SP-002-store-starting-data-shell-and-first-account]] | S-001 | SP-001 | dev-database, dev-backend, dev-ux, dev-frontend | M | S-001/AC-1 |
-| 3 | 3 | [[SP-003-import-a-csv-statement]] | S-001 | SP-002 | dev-backend, dev-frontend | L | S-001/AC-2, 3, 7, 8, 9, 11 |
+| 2 | 2 | [[SP-002-store-starting-data-shell-and-first-account]] | S-001 | SP-001 | dev-backend, dev-database, dev-ux, dev-frontend, infra | L | S-001/AC-1, 13 technical |
+| 3 | 3 | [[SP-003-import-a-csv-statement]] | S-001 | SP-002 | dev-backend, dev-frontend | L | S-001/AC-2, 3, 7, 8, 9, 11, 12, 13, 14 |
 | 4 | 4 | [[SP-004-categorize-on-import-and-totals-by-category]] | S-001 | SP-003 | dev-backend, dev-frontend | M | S-001/AC-4, 5, 6, 10 |
 | 5 | 5 | [[SP-005-excel-files-header-row-and-more-formats]] | S-002 | SP-003 | dev-backend, dev-frontend | L | S-002/AC-1, 2, 3, 8, 9 |
-| 5 | 6 | [[SP-006-correct-a-category-and-teach-a-rule]] | S-003 | SP-004 | dev-backend, dev-frontend | M | S-003/AC-1 to 9 |
-| 6 | 7 | [[SP-007-remembered-mapping-duplicates-and-import-history]] | S-002 | SP-005 | dev-backend, dev-frontend | M | S-002/AC-4, 5, 6, 7, 10 |
-| 6 | 8 | [[SP-008-manage-categories]] | S-004 | SP-006 | dev-backend, dev-frontend | M | S-004/AC-1 to 6 |
+| 5 | 6 | [[SP-006-correct-a-category-and-teach-a-rule]] | S-003 | SP-004 | dev-backend, dev-frontend | M | S-003/AC-1 to 11 |
+| 6 | 7 | [[SP-007-remembered-mapping-duplicates-and-import-history]] | S-002 | SP-005 | dev-backend, dev-frontend | M | S-002/AC-4, 5, 6, 7, 10, 11, 12 |
+| 6 | 8 | [[SP-008-manage-categories]] | S-004 | SP-006 | dev-backend, dev-frontend | M | S-004/AC-1 to 6, 11 |
 | 6 | 9 | [[SP-009-group-transactions-by-merchant]] | S-006 | SP-006 | dev-backend, dev-frontend | M | S-006/AC-1 to 7 |
 | 7 | 10 | [[SP-010-manage-rules]] | S-004 | SP-006, SP-008 | dev-backend, dev-frontend | S | S-004/AC-7 to 10 |
 | 7 | 11 | [[SP-011-credit-card-accounts-and-internal-transfers]] | S-005 | SP-004, SP-007 | dev-backend, dev-frontend | M | S-005/AC-1 to 9 |
@@ -29,7 +29,7 @@ The sequence the team executes, from [[architecture]] (revision 3, variant `rust
 | 9 | 13 | [[SP-013-evolution-over-time]] | S-007 | SP-012 | dev-backend, dev-frontend | M | S-007/AC-9 to 13 |
 | 9 | 14 | [[SP-014-delete-an-import-an-account-or-all-data]] | S-008 | SP-007, SP-011, SP-012 | dev-backend, dev-frontend | M | S-008/AC-1 to 8 |
 
-14 specs, 36 tasks (dev-backend 17, dev-frontend 14, infra 2, dev-ux 2, dev-database 1), 77 story criteria. The request was for roughly 9 to 13 specs; 14 is what keeps every spec small enough to build and accept alone — the two candidates for merging (SP-008 with SP-010, SP-012 with SP-013) would each give a spec of 10 to 13 criteria.
+14 specs, 40 tasks (dev-backend 19, dev-frontend 15, infra 3, dev-ux 2, dev-database 1), 85 story criteria (77 at first; the requirement points added S-002/AC-11, S-003/AC-10, S-003/AC-11 and S-004/AC-11; the real files added S-001/AC-12, AC-13, AC-14 and S-002/AC-12). The request was for roughly 9 to 13 specs; 14 is what keeps every spec small enough to build and accept alone — the two candidates for merging (SP-008 with SP-010, SP-012 with SP-013) would each give a spec of 11 to 13 criteria.
 
 ## Stories and their specs
 
@@ -46,7 +46,9 @@ The sequence the team executes, from [[architecture]] (revision 3, variant `rust
 
 ## Critical path
 
-`SP-001 → SP-002 → SP-003 → SP-005 → SP-007 → SP-011 → SP-012 → SP-013` (eight specs, three of them L). The other chain of the same length, `SP-001 → SP-002 → SP-003 → SP-004 → SP-006 → SP-009 → SP-012 → SP-013`, is lighter. Anything that delays the import chain (SP-003, SP-005, SP-007) — above all the arrival of real bank files — delays the report.
+`SP-001 → SP-002 → SP-003 → SP-005 → SP-007 → SP-011 → SP-012 → SP-013` (eight specs, five of them L). The other chain of the same length, `SP-001 → SP-002 → SP-003 → SP-004 → SP-006 → SP-009 → SP-012 → SP-013`, is lighter. Anything that delays the import chain (SP-003, SP-005, SP-007) delays the report.
+
+**What the owner can do, and when.** After SP-004: open the product, load one real checking-account export without mapping it by hand, and see it categorized with totals. After SP-006: correct and teach rules. After SP-007: load all the exports, which overlap — **before SP-007 overlapping files would be counted twice**, so only one should be loaded. After SP-011: load the card, whose sign is the opposite. After SP-013: every report.
 
 Not on the critical path: SP-010 (ends its own branch) and SP-014 (ends in the last wave).
 
@@ -55,44 +57,65 @@ Not on the critical path: SP-010 (ends its own branch) and SP-014 (ends in the l
 Only if the user turns on `cycle.worktrees`; otherwise in `order`.
 
 - Wave 5: SP-005 (file readers, import screen) with SP-006 (categorization, transaction list).
-- Wave 6: SP-007 (import flow), SP-008 (categories screen), SP-009 (groups) — three different contexts. All three add a navigation entry: expect a small merge in the shell.
+- Wave 6: SP-007 (import flow), SP-008 (categories screen), SP-009 (groups) — three different contexts. SP-008 and SP-009 both use the rule work of SP-006, not each other. All three add a navigation entry: expect a small merge in the shell.
 - Wave 7: SP-010 (rules screen) with SP-011 (accounts, mapping option, list filter).
 - Wave 9: SP-013 (evolution) with SP-014 (deletion, settings).
-- Waves 1 to 4 and 8 hold one spec each. Inside SP-001, T-002 (back end) and T-003 (front end) can run side by side after T-001; inside SP-002, T-007 (design system) can run beside T-005 and T-006.
+- Waves 1 to 4 and 8 hold one spec each. Inside SP-001, T-002 (back end) and T-003 (front end) can run side by side after T-001; inside SP-002, T-038 (start-up) comes first; then T-039 (scripts and scan), T-040 (harness) and the line T-005 → T-006 can run side by side, T-007 (design system) at any time, and T-008 (screens) closes.
 
-## Open requirement points
+## Requirement points — resolved
 
-Raised for the PO at the end of [[architecture]] §11 and **still open**. Each spec below states the design's working assumption and must not start until the PO has answered; an answer that differs from the assumption is a revision of that spec (new `version`).
+Raised for the PO at the end of [[architecture]] §11 and **all resolved on 2026-12-27** ([[discovery]], "Requirement points resolved (2026-12-27)"; [[prd]] version 2). No spec waits for a requirement answer any more. Only SP-001 had started, and it is not affected: nothing built changes. Every spec revised for them says what changed under "Revisions".
 
-| # | Point | Working assumption written in the spec | Blocks |
-|---|---|---|---|
-| 1 | S-003/AC-3 says matching transactions "take the new category"; AC-7 says the longer rule wins. Which holds when a new rule matches a transaction that an existing longer rule also matches? | AC-7: the transaction keeps the longer rule's category and is not counted as changed | SP-006 (and through it SP-010, which reuses the policy) |
-| 2 | S-004/AC-6 implies a category's kind can be changed; no criterion describes it | Allowed for non-system categories; leaving `spending` clears the fixed-commitment mark | SP-008 |
-| 3 | S-004/AC-5: what source do transactions moved by a category deletion have? | Set by hand stay set by hand; the others become `default` in the receiving category until a rule change re-evaluates them | SP-008 |
-| 4 | How is the kind of "Por categorizar" labelled in the categories screen (S-004/AC-1 names three kinds)? | "Por categorizar (conta como receita ou despesa conforme o sinal)" | SP-008 |
-| 5 | Assumption A5 applied literally: a row equal to a transaction of an earlier import is skipped however many equal rows either file has | Literal reading | SP-007 |
-| 6 | S-002/AC-9: does a formula cell show its stored value or nothing? (`.xlsx` can give either, `.xls` only the stored value) | The stored value when the file has one, otherwise empty; never the formula text, never evaluated | SP-005 |
+| # | Point | Decision | Who | Specs revised |
+|---|---|---|---|---|
+| 1 | A new rule and an existing rule match the same transaction: which decides? | The **older** rule, whatever the length of the texts; starting rules are the oldest, in the order of the starting list; editing keeps a rule's age; the person is told, before and after confirming, what an older rule holds back. Differs from the assumption (longest text) — [[0011-rule-precedence-the-oldest-rule-wins]] | User (principle), PO (wording, message) | SP-002, SP-004, SP-006, SP-010 |
+| 2 | Can a category's kind be changed? | Yes, for every category except "Por categorizar", after a confirmation with the number of transactions that count differently; leaving "Despesa" removes the fixed-commitment mark (S-004/AC-11) | PO | SP-008 |
+| 3 | Source of transactions moved by a category deletion | Set by hand stay set by hand; the others are decided by no rule until a rule created or changed later matches them; no re-evaluation at that moment | PO | SP-008 |
+| 4 | Label of the kind of "Por categorizar" | "Por categorizar (conta como receita ou despesa conforme o sinal)" | PO | SP-008 |
+| 5 | Equal rows against earlier imports | Compared **by count**: of *m* equal rows, as many are skipped as the account already holds. Differs from the assumption (literal reading) | PO | SP-007 |
+| 6 | What a formula cell gives | The stored value, otherwise empty; never the formula text, never evaluated; a row left without date or amount is rejected with its reason | PO | SP-005 |
+| R1 | "How many transactions a rule currently matches" | Those the rule currently decides; the list is ordered oldest first | PO | SP-010 |
+| R2 | "The last 12 months with data" | Twelve calendar months ending at the most recent month with data; with a shorter history, from the earliest month with data | PO | SP-013 |
+| R3 | A deleted import and the history | It leaves the history; nothing about it is kept | PO | SP-014 |
+| R4 | A newer starting list and an existing store | Only through "delete all data" | PO | SP-014 (and SP-002, which already said so) |
 
-Readings the architect made where the stories leave room, for the PO to confirm with the specs (not blockers): "how many transactions a rule currently matches" (S-004/AC-7) is counted as the transactions the rule currently decides (SP-010); "the last 12 months with data" (S-007/AC-9) is the twelve calendar months ending at the most recent month with data (SP-013); a deleted import also leaves the import history (SP-014); an existing store receives a new version of the starting rules only through "delete all data" (SP-002).
+Not revised for these points, though they depend on a revised spec: SP-003, SP-009, SP-011 and SP-012. The first three were revised later, for the real files (next section).
 
-## Real bank files — what waits for them
+## Real bank files — what they changed
 
-No real export file has been seen (PRD assumption A1). The import specs are written against **synthetic** fixtures, labelled as such, that follow the layout features the PRD and the stories describe for Portuguese banks; none claims to be a particular bank's format. Each of these specs has a section "Depends on real files" saying exactly what is assumed:
+Real exports of one bank arrived on 2026-12-27: four of a checking account (476 rows, one year, overlapping) and one of a credit card (67 rows). Their structure is in [[bank-export-formats]]; the files stay outside the repository and nothing of their content is in any record. The specs were checked against them by script.
 
-| Spec | What must be confirmed against real files |
+| Spec | Version | What changed |
+|---|---|---|
+| SP-002 | 3 | Starting rules from the wording seen: rows categorized 14% → 49% (checking), 9% → 54% (card). Port bound before the token file; `time` replaces `chrono` |
+| SP-003 | 2 | Reads the real file as it is: UTF-16 without a mark, header below the account data, footer ignored, decimal point, mapping proposed; account number and balances never shown, stored or logged |
+| SP-004 | 3 | Criterion with the real wording; measured coverage |
+| SP-005 | 3 | Header detection and decimal convention moved to SP-003; keeps Excel, choosing another header row (digits masked), debit and credit columns, `,` and tab, `aaaa-mm-dd` |
+| SP-006 | 3 | The proposed rule text leaves out card and reference numbers |
+| SP-007 | 3 | Overlapping exports proved (S-002/AC-12); header found by its names; row balance neither used nor stored |
+| SP-009 | 2 | Grouping definition kept; the rule for a group uses the rule text, not the group's name |
+| SP-011 | 2 | The sign of a card file is proposed and shown before importing; both sides of the bill payment caught by the starting rules although booked on different days |
+
+Not affected: SP-001 (being built; SP-002 changes the order of its start-up steps), SP-008, SP-010, SP-012, SP-013, SP-014 — they read the same categories, rules and figures. Order, waves and dependencies did not change; SP-003 gained one task (T-037).
+
+**Still not seen:** an Excel export, another bank, separate debit and credit columns, a card file with negative purchases. SP-005 says what it assumes. An optional test, `real_samples`, runs on the owner's own files when `BANK_CLASSIFIER_SAMPLES_DIR` is set and prints counts only.
+
+## Review and security audit of cycle 01 — what they changed
+
+Only SP-002 (version 4) and the architecture (revision 6). Order, waves and dependencies did not change, and SP-002 was not split.
+
+| Finding | Where it is closed |
 |---|---|
-| SP-002 | Wording of the starting rules |
-| SP-003 | Header on the first row, `;` separator, sign of the amount, footer rows, encoding |
-| SP-004 | That real descriptions match the starting rules' texts |
-| SP-005 | `.xls` or `.xlsx`, title rows, number or text cells, sign of debits, date cells, first worksheet, decimal heuristic |
-| SP-007 | Stability of header texts between months; identical repetition of rows in overlapping exports |
-| SP-009 | Whether removing digits groups real descriptions well |
-| SP-011 | Whether a card export exists at all, its sign convention, wording of the bill payment and of the payment received |
+| C1 a fixed port lets another account plant a service worker | SP-002 Behavior 1a, 1c, 1d; T-038, T-039, T-040; [[0015-free-port-at-each-start-and-one-instance-per-data-folder]] |
+| C2 token file, C3 open data folder, unfinished request at the stop | SP-002 Behavior 1, 1a, 1b; T-038 |
+| C4 `chrono` | SP-002 Behavior 4; T-006 |
+| F1 (scan part), F2, F3 | SP-002 Behavior 1f; T-039 |
+| Suggestions of the review | 1 to 7 in T-038, T-039 and T-040; 8 declined, reason in SP-002 "Revisions" |
 
-When the files arrive: the user keeps them outside the repository (folder named by `BANK_CLASSIFIER_SAMPLES_DIR`), the architect compares their **structure** — never their rows — with these sections and revises the affected specs (`impact.sh` lists what depends on each). Specs already accepted go back through verification.
+SP-003 to SP-014 name no port and keep nothing in the browser, so none was revised. Until SP-002 is accepted, real statements should not be loaded: the fixed port of SP-001 is still there.
 
 ## Before the first spec starts
 
-- The user's yes for the first commit (`git.commit: ask_first`) — there is no git repository yet.
+- Commit and push to `main` were authorized by the user on 2026-12-26 (`state.md`). Until T-039 is built, stage the files and run `sh scripts/secret-scan` before each commit: the scan does not see untracked files.
 - The advisory database must be reachable from this machine, or the dependency audit stays "not run" and the foundation gate does not close ([[design]] finding 6; `scripts/dependency-audit` never passes offline).
 - Approval points still ahead: `specs` (this plan), `foundation` (after SP-001), `spec` (each one).

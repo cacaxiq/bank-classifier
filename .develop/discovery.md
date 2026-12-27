@@ -128,3 +128,22 @@ The assumption that users are in Brazil was wrong: the product is for people wit
 
 - **Point 1 — a new rule versus an existing rule that also matches:** what is already defined has priority. The older rule stays valid and wins; a new rule does not override it. This replaces the PO's working definition "longest text wins" wherever the two conflict. The PO must update S-003 and the architect SP-006 (and SP-010 through it).
 - Points 2 to 6 are still open for the PO.
+
+## Requirement points resolved (2026-12-27)
+
+Revision round by the PO. Points and readings are those of [[plan]] "Open requirement points". Nothing was left for the user. Changes are recorded in [[prd]] "Change history" (version 2).
+
+| # | Point | Decision | Decided by | Criteria changed |
+|---|---|---|---|---|
+| 1 | New rule versus an existing rule that also matches | The older rule wins, whatever the text length; age is the creation order and is kept when a rule is edited; starting rules are the oldest, in the order of the starting list. The new rule is still created; before and after confirming, the person is told how many matching transactions stay with which older rule and that she must change or delete that rule for the new one to apply. "Longer text wins" and its tie-break are withdrawn. | User (principle); PO (wording, message) | S-003/AC-2, AC-3, AC-4 revised; AC-7 rewritten; AC-10, AC-11 added; S-004/AC-8, AC-9, AC-10 clarified; PRD §4 item 4, A4 |
+| 2 | Changing a category's kind | Allowed for every category except "Por categorizar", starting ones included, after a confirmation that states how many transactions will count differently; transactions and rules stay; leaving "Despesa" removes the fixed-commitment mark. | PO | S-004/AC-11 added |
+| 3 | Source of transactions moved by a category deletion | All go to the receiving category the person chose, with no re-evaluation at that moment; set by hand stays set by hand; the others are decided by no rule until a rule created or changed later matches them. The confirmation gives both counts. | PO | S-004/AC-5 clarified |
+| 4 | Label of the kind of "Por categorizar" | "Por categorizar (conta como receita ou despesa conforme o sinal)"; no fixed-commitment mark. | PO | S-004/AC-1 clarified |
+| 5 | Equal rows against earlier imports | By count, **not** the literal reading: of *m* equal rows in the file, as many are skipped as the account already holds (*n*); *m − n* are added. The literal reading could drop a real second purchase silently. | PO | S-002/AC-11 added; PRD A5 |
+| 6 | Formula cell in Excel | The stored value when the file has one, otherwise empty; never the formula text, never evaluated; a row left without date or amount is rejected with its reason. | PO | S-002/AC-9 clarified |
+| R1 | "How many transactions a rule currently matches" | Confirmed: the transactions the rule currently decides (not those set by hand or decided by an older rule). Added: the rules list is ordered oldest first. | PO | S-004/AC-7 clarified |
+| R2 | "The last 12 months with data" | Confirmed: twelve calendar months ending at the most recent month with data. Added: with less than twelve months of data the range starts at the earliest month with data. | PO | S-007/AC-9 clarified |
+| R3 | A deleted import and the import history | Confirmed: it leaves the history; nothing about it is kept. | PO | S-008/AC-1 clarified |
+| R4 | New version of the starting rules in an existing store | Confirmed: only through "delete all data"; an update never touches the person's categories, rules or transactions. | PO | S-008/AC-5 clarified |
+
+Specs the architect must revise: SP-006 (precedence, preview and message — point 1), SP-010 (precedence reused, list order, message on create/change), SP-007 (point 5, differs from its assumption), SP-008 (new S-004/AC-11; AC-5 confirmation counts; points 2–4 otherwise confirm its assumptions), SP-013 (short-history range), SP-004 and SP-002 (starting rules applied and stored in list order, oldest wins). SP-005 and SP-014 hold assumptions that were confirmed; only the criteria references change.

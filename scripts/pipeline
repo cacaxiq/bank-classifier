@@ -1,0 +1,233 @@
+#!/bin/sh
+# From a commit to the product running on this computer (ADR 0009).
+#
+#   sh scripts/pipeline [commit]     default: the tip of main
+#
+# Checks out the commit in a temporary folder, runs every `verify` command of
+# .develop/config.yml there, then the evidence ledger and the audit, and only
+# then replaces the instance an earlier run started. Stops at the first
+# failure, before anything running is touched. Writes the result to deploy.md
+# of the latest cycle. The start-up token is never printed.
+#
+# An earlier version is published again by naming its commit.
+set -eu
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+cd "$root"
+commit=$(git rev-parse --verify "${1:-main}^{commit}")
+short=$(git rev-parse --short "$commit")
+port=${BANK_CLASSIFIER_PORT:-8765}
+work=$(mktemp -d "${TMPDIR:-/tmp}/bank-classifier-pipeline.XXXXXX")
+checkout=$work/checkout
+results=$work/results
+started_at=$(date +%s)
+: >"$results"
+
+# ---- report -----------------------------------------------------------------
+
+# report VERDICT NOTE
+report() {
+  cycle=$(ls .develop/cycles 2>/dev/null | grep -E '^[0-9]+$' | sort -n | tail -1)
+  cycle=${cycle:-01}
+  mkdir -p ".develop/cycles/$cycle"
+  file=.develop/cycles/$cycle/deploy.md
+  # A sealed report is never rewritten.
+  if grep -qF "|cycles/$cycle/deploy.md|" .develop/ledger.log 2>/dev/null; then
+    file=.develop/cycles/$cycle/deploy-$short.md
+  fi
+  {
+    echo "# Deploy — cycle $cycle"
+    echo
+    echo "Written by \`scripts/pipeline\`."
+    echo
+    echo "- **Environment:** local, http://127.0.0.1:$port"
+    echo "- **Version:** $commit"
+    echo "- **Finished:** $(date -u +%Y-%m-%dT%H:%M:%SZ), after $(($(date +%s) - started_at)) s"
+    if [ -n "${BANK_CLASSIFIER_E2E_ENGINES:-}" ]; then
+      echo "- **Browser engines run:** $BANK_CLASSIFIER_E2E_ENGINES only; the others were NOT verified"
+    fi
+    echo "- **Result:** $2"
+    echo
+    echo "| Step | Exit code | Seconds |"
+    echo "|---|---|---|"
+    cat "$results"
+    echo
+    echo "VERDICT: $1"
+  } >"$file"
+  echo "pipeline: $1 — $2 ($file)"
+}
+
+fail() {
+  report FAILED "$1"
+  exit 1
+}
+
+# step NAME COMMAND...: runs the command and records its exit code and time.
+step() {
+  name=$1
+  shift
+  echo
+  echo "=== $name"
+  step_start=$(date +%s)
+  code=0
+  "$@" || code=$?
+  echo "| $name | $code | $(($(date +%s) - step_start)) |" >>"$results"
+  [ "$code" -eq 0 ] || fail "stopped at \"$name\""
+}
+
+# ---- checks, in the clean checkout ------------------------------------------
+
+check_out() {
+  git clone --quiet --no-checkout "$root" "$checkout" &&
+    git -C "$checkout" checkout --quiet --detach "$commit"
+}
+
+# The command under `verify:` in config.yml, without its comment.
+verify_command() {
+  awk -v key="$1" '
+    /^verify:/ { inside = 1; next }
+    /^[^ #]/ { inside = 0 }
+    inside && $1 == key ":" {
+      sub(/^ *[a-z_]+: */, "")
+      sub(/ +#.*$/, "")
+      print
+      exit
+    }' "$checkout/.develop/config.yml"
+}
+
+# Runs in the checkout, without the settings of the person's own instance.
+in_checkout() (
+  unset BANK_CLASSIFIER_ADDRESS BANK_CLASSIFIER_PORT BANK_CLASSIFIER_DATA_DIR CARGO_TARGET_DIR
+  cd "$checkout" && sh -c "$1"
+)
+
+verify() {
+  command=$(verify_command "$1")
+  if [ -z "$command" ]; then
+    echo "verify.$1 is empty in .develop/config.yml" >&2
+    return 1
+  fi
+  in_checkout "$command"
+}
+
+# ---- publication ------------------------------------------------------------
+
+data_folder() {
+  if [ -n "${BANK_CLASSIFIER_DATA_DIR:-}" ]; then
+    echo "$BANK_CLASSIFIER_DATA_DIR"
+  elif [ "$(uname -s)" = Darwin ]; then
+    echo "$HOME/Library/Application Support/bank-classifier"
+  else
+    echo "${XDG_DATA_HOME:-$HOME/.local/share}/bank-classifier"
+  fi
+}
+
+# Tells a process from a later one with the same number.
+identity() {
+  ps -o lstart= -p "$1" 2>/dev/null
+}
+
+smoke_check() {
+  PORT=$port TOKEN_FILE=$data/session.token node -e '
+    const { readFileSync } = require("node:fs");
+    const origin = `http://127.0.0.1:${process.env.PORT}`;
+    const get = (path, headers) => fetch(origin + path, { headers, signal: AbortSignal.timeout(5000) });
+    const check = (what, passed) => {
+      console.log(`${passed ? "PASS" : "FAIL"}  ${what}`);
+      if (!passed) process.exitCode = 1;
+    };
+    (async () => {
+      let health;
+      for (let attempt = 0; attempt < 50 && !health; attempt += 1) {
+        health = await get("/api/health").catch(() => new Promise((next) => setTimeout(next, 200)));
+      }
+      check("health answers", health?.status === 200 && (await health.text()) === `{"status":"ok"}`);
+      check("session without the token is 401", (await get("/api/session")).status === 401);
+      const Authorization = `Bearer ${readFileSync(process.env.TOKEN_FILE, "utf8")}`;
+      check("session with the token is 204", (await get("/api/session", { Authorization })).status === 204);
+      const page = await get("/");
+      check("/ returns the interface", page.status === 200 && (await page.text()).includes(`<div id="root">`));
+    })().catch(() => check("the application answers", false));
+  '
+}
+
+stop_previous() {
+  [ -f "$pid_file" ] || return 0
+  read -r pid recorded <"$pid_file" || return 0
+  if [ -n "$pid" ] && [ "$(identity "$pid" | tr -s ' ')" = "$recorded" ]; then
+    echo "stopping the instance an earlier run started (process $pid)"
+    kill -TERM "$pid"
+    waited=0
+    while kill -0 "$pid" 2>/dev/null; do
+      if [ "$waited" -ge 20 ]; then
+        echo "process $pid did not stop" >&2
+        return 1
+      fi
+      sleep 1
+      waited=$((waited + 1))
+    done
+  fi
+  rm -f "$pid_file"
+}
+
+port_is_free() {
+  if PORT=$port node -e '
+    require("node:net").connect(Number(process.env.PORT), "127.0.0.1")
+      .on("connect", () => process.exit(0)).on("error", () => process.exit(1));'; then
+    echo "port $port is used by a process this script did not start; stop it and run again" >&2
+    return 1
+  fi
+}
+
+# The executable goes where scripts/start looks for it, so starting by hand
+# runs the published version.
+install_executable() {
+  mkdir -p backend/target/release &&
+    cp "$checkout/backend/target/release/bank-classifier" backend/target/release/bank-classifier.new &&
+    mv -f backend/target/release/bank-classifier.new backend/target/release/bank-classifier
+}
+
+start_new() {
+  if [ ! -d "$data" ]; then
+    mkdir -p "$(dirname "$data")" && mkdir -m 700 "$data" || return 1
+  fi
+  (
+    umask 077
+    BANK_CLASSIFIER_DATA_DIR=$data nohup backend/target/release/bank-classifier \
+      >"$data/pipeline.log" 2>&1 </dev/null &
+    echo "$! $(identity $! | tr -s ' ')" >"$pid_file"
+  )
+}
+
+publish() {
+  data=$(data_folder)
+  pid_file=$data/pipeline.pid
+  step "stop previous instance" stop_previous
+  step "port is free" port_is_free
+  step "install executable" install_executable
+  step "start" start_new
+  step "smoke check" smoke_check
+}
+
+# ---- run --------------------------------------------------------------------
+
+main() {
+  trap 'rm -rf "$work"' EXIT
+  trap 'exit 1' HUP INT TERM
+  echo "pipeline: commit $commit"
+  if [ -n "$(git status --porcelain)" ]; then
+    echo "pipeline: the working folder has changes that are not in this commit and are not published"
+  fi
+  step "check out" check_out
+  step "install" in_checkout "pnpm --dir web install --frozen-lockfile && cargo fetch --manifest-path backend/Cargo.toml --locked"
+  for name in build lint typecheck test secret_scan dependency_audit; do
+    step "verify: $name" verify "$name"
+  done
+  step "evidence ledger" in_checkout "sh .develop/team/scripts/ledger.sh verify"
+  step "audit" in_checkout "sh .develop/team/scripts/audit.sh"
+  publish
+  report PUBLISHED "running at http://127.0.0.1:$port"
+  echo "To see the address to open: echo \"http://127.0.0.1:$port/#token=\$(cat '$data/session.token')\""
+}
+
+main

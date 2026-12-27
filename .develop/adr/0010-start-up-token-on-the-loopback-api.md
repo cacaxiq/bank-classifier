@@ -40,3 +40,7 @@ The design audit ([[design]], finding 1) showed that "protected by the computer'
 - The token in session storage can be read by script running in the product's origin. The content security policy allows only the product's own scripts; a script that ran there could call the API anyway.
 - Built and tested in the foundation (SP-001): missing token, wrong token, token in a query string (ignored), health without token, constant-time comparison, token absent from every log line.
 - On publication the token is replaced by sign-in and session protections ([[architecture]] §7.5).
+
+**Amended 2026-12-27 (SP-002).** The port is bound **before** the token file is written, and on a clean stop the file is removed only when it still holds the process's own token. In the order first built, a second start on the same data folder replaced and then removed the token file of the running instance.
+
+**Amended 2026-12-27 (security finding C1, SP-002).** [[0015-free-port-at-each-start-and-one-instance-per-data-folder]]: the port is a free one chosen at each start, the address is published in `session.address` beside the token file, and a lock on the data folder allows one instance. A second start therefore never reaches the token file; removing it only when it holds the process's own token stays as a safeguard.

@@ -1,0 +1,286 @@
+//! Settings come from the environment only; the defaults run with none set.
+
+use std::net::IpAddr;
+use std::path::PathBuf;
+
+use super::logging::Cause;
+
+pub const ADDRESS_VARIABLE: &str = "BANK_CLASSIFIER_ADDRESS";
+pub const PORT_VARIABLE: &str = "BANK_CLASSIFIER_PORT";
+pub const DATA_DIR_VARIABLE: &str = "BANK_CLASSIFIER_DATA_DIR";
+
+pub const DEFAULT_PORT: u16 = 8765;
+const DEFAULT_ADDRESS: &str = "127.0.0.1";
+const DATA_FOLDER_NAME: &str = "bank-classifier";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Settings {
+    pub address: IpAddr,
+    pub port: u16,
+    pub data_dir: PathBuf,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SettingsError {
+    /// The address is not an IP literal or is not a loopback address.
+    ListenAddressNotLoopback,
+    /// The port or the data folder cannot be used.
+    SettingInvalid,
+}
+
+impl SettingsError {
+    pub fn cause(self) -> Cause {
+        match self {
+            SettingsError::ListenAddressNotLoopback => Cause::ListenAddressNotLoopback,
+            SettingsError::SettingInvalid => Cause::SettingInvalid,
+        }
+    }
+}
+
+/// The operating system family, as far as the default data folder cares.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Platform {
+    Linux,
+    MacOs,
+    Windows,
+}
+
+impl Platform {
+    pub fn current() -> Self {
+        if cfg!(target_os = "windows") {
+            Platform::Windows
+        } else if cfg!(target_os = "macos") {
+            Platform::MacOs
+        } else {
+            Platform::Linux
+        }
+    }
+}
+
+impl Settings {
+    /// Reads the settings of this process.
+    pub fn from_environment() -> Result<Self, SettingsError> {
+        // A value that is not valid text becomes one no setting accepts, so it
+        // is refused instead of being replaced by the default.
+        Self::from_lookup(Platform::current(), |name| {
+            std::env::var_os(name).map(|value| value.into_string().unwrap_or_default())
+        })
+    }
+
+    /// Reads the settings through `lookup`, so tests never change the
+    /// environment of the test process.
+    pub fn from_lookup(
+        platform: Platform,
+        lookup: impl Fn(&str) -> Option<String>,
+    ) -> Result<Self, SettingsError> {
+        let address = parse_loopback_address(
+            lookup(ADDRESS_VARIABLE)
+                .as_deref()
+                .unwrap_or(DEFAULT_ADDRESS),
+        )?;
+        let port = match lookup(PORT_VARIABLE) {
+            Some(text) => parse_port(&text)?,
+            None => DEFAULT_PORT,
+        };
+        let data_dir = match lookup(DATA_DIR_VARIABLE) {
+            Some(text) if text.trim().is_empty() => return Err(SettingsError::SettingInvalid),
+            Some(text) => PathBuf::from(text),
+            None => default_data_dir(platform, &lookup).ok_or(SettingsError::SettingInvalid)?,
+        };
+        if !data_dir.is_absolute() {
+            return Err(SettingsError::SettingInvalid);
+        }
+        Ok(Settings {
+            address,
+            port,
+            data_dir,
+        })
+    }
+}
+
+/// Accepts an IP literal only, and judges it after parsing: `0.0.0.0`, `::`,
+/// `localhost` and every other name are refused.
+pub fn parse_loopback_address(text: &str) -> Result<IpAddr, SettingsError> {
+    match text.parse::<IpAddr>() {
+        Ok(address) if address.is_loopback() => Ok(address),
+        _ => Err(SettingsError::ListenAddressNotLoopback),
+    }
+}
+
+fn parse_port(text: &str) -> Result<u16, SettingsError> {
+    match text.parse::<u16>() {
+        // Port 0 would let the system choose, and the `Host` check needs to
+        // know the port.
+        Ok(port) if port != 0 => Ok(port),
+        _ => Err(SettingsError::SettingInvalid),
+    }
+}
+
+/// The per-user data folder of the operating system.
+pub fn default_data_dir(
+    platform: Platform,
+    lookup: impl Fn(&str) -> Option<String>,
+) -> Option<PathBuf> {
+    let set = |name: &str| lookup(name).filter(|value| !value.trim().is_empty());
+    let base = match platform {
+        Platform::Linux => match set("XDG_DATA_HOME") {
+            Some(folder) => PathBuf::from(folder),
+            None => PathBuf::from(set("HOME")?).join(".local").join("share"),
+        },
+        Platform::MacOs => PathBuf::from(set("HOME")?)
+            .join("Library")
+            .join("Application Support"),
+        Platform::Windows => PathBuf::from(set("LOCALAPPDATA")?),
+    };
+    Some(base.join(DATA_FOLDER_NAME))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::{Ipv4Addr, Ipv6Addr};
+
+    fn environment(
+        pairs: &'static [(&'static str, &'static str)],
+    ) -> impl Fn(&str) -> Option<String> {
+        move |name| {
+            pairs
+                .iter()
+                .find(|(key, _)| *key == name)
+                .map(|(_, value)| value.to_string())
+        }
+    }
+
+    #[test]
+    fn loopback_literals_are_accepted() {
+        assert_eq!(
+            parse_loopback_address("127.0.0.1"),
+            Ok(IpAddr::V4(Ipv4Addr::LOCALHOST))
+        );
+        assert_eq!(
+            parse_loopback_address("127.0.0.2"),
+            Ok(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 2)))
+        );
+        assert_eq!(
+            parse_loopback_address("::1"),
+            Ok(IpAddr::V6(Ipv6Addr::LOCALHOST))
+        );
+    }
+
+    #[test]
+    fn everything_that_is_not_a_loopback_literal_is_refused() {
+        for text in [
+            "0.0.0.0",
+            "::",
+            "localhost",
+            "example.org",
+            "192.168.1.10",
+            "10.0.0.1",
+            "",
+            " 127.0.0.1",
+            "127.0.0.1:8765",
+            "[::1]",
+            "::ffff:127.0.0.1",
+        ] {
+            assert_eq!(
+                parse_loopback_address(text),
+                Err(SettingsError::ListenAddressNotLoopback),
+                "{text:?} must be refused"
+            );
+        }
+    }
+
+    #[test]
+    fn defaults_run_with_nothing_set_but_the_home_folder() {
+        let settings =
+            Settings::from_lookup(Platform::Linux, environment(&[("HOME", "/home/someone")]))
+                .unwrap();
+        assert_eq!(settings.address, IpAddr::V4(Ipv4Addr::LOCALHOST));
+        assert_eq!(settings.port, 8765);
+        assert_eq!(
+            settings.data_dir,
+            PathBuf::from("/home/someone/.local/share/bank-classifier")
+        );
+    }
+
+    #[test]
+    fn default_data_folder_follows_the_operating_system() {
+        let linux = environment(&[("HOME", "/home/a"), ("XDG_DATA_HOME", "/data/a")]);
+        assert_eq!(
+            default_data_dir(Platform::Linux, linux),
+            Some(PathBuf::from("/data/a/bank-classifier"))
+        );
+        let mac = environment(&[("HOME", "/Users/a")]);
+        assert_eq!(
+            default_data_dir(Platform::MacOs, mac),
+            Some(PathBuf::from(
+                "/Users/a/Library/Application Support/bank-classifier"
+            ))
+        );
+        let windows = environment(&[("LOCALAPPDATA", "C:\\Users\\a\\AppData\\Local")]);
+        assert_eq!(
+            default_data_dir(Platform::Windows, windows),
+            Some(PathBuf::from("C:\\Users\\a\\AppData\\Local").join("bank-classifier"))
+        );
+        assert_eq!(default_data_dir(Platform::Linux, environment(&[])), None);
+        assert_eq!(
+            default_data_dir(Platform::Linux, environment(&[("HOME", " ")])),
+            None
+        );
+    }
+
+    #[test]
+    fn settings_are_read_from_the_three_variables() {
+        let settings = Settings::from_lookup(
+            Platform::Linux,
+            environment(&[
+                ("BANK_CLASSIFIER_ADDRESS", "::1"),
+                ("BANK_CLASSIFIER_PORT", "18765"),
+                ("BANK_CLASSIFIER_DATA_DIR", "/tmp/somewhere"),
+            ]),
+        )
+        .unwrap();
+        assert_eq!(settings.address, IpAddr::V6(Ipv6Addr::LOCALHOST));
+        assert_eq!(settings.port, 18765);
+        assert_eq!(settings.data_dir, PathBuf::from("/tmp/somewhere"));
+    }
+
+    #[test]
+    fn invalid_values_stop_the_start() {
+        let cases: [&'static [(&'static str, &'static str)]; 7] = [
+            &[("HOME", "/h"), ("BANK_CLASSIFIER_PORT", "0")],
+            &[("HOME", "/h"), ("BANK_CLASSIFIER_PORT", "70000")],
+            &[("HOME", "/h"), ("BANK_CLASSIFIER_PORT", "http")],
+            &[("HOME", "/h"), ("BANK_CLASSIFIER_PORT", "")],
+            &[("HOME", "/h"), ("BANK_CLASSIFIER_DATA_DIR", "")],
+            &[
+                ("HOME", "/h"),
+                ("BANK_CLASSIFIER_DATA_DIR", "relative/folder"),
+            ],
+            &[],
+        ];
+        for pairs in cases {
+            assert_eq!(
+                Settings::from_lookup(Platform::Linux, environment(pairs)),
+                Err(SettingsError::SettingInvalid),
+                "{pairs:?}"
+            );
+        }
+        assert_eq!(
+            Settings::from_lookup(
+                Platform::Linux,
+                environment(&[("HOME", "/h"), ("BANK_CLASSIFIER_ADDRESS", "0.0.0.0")])
+            ),
+            Err(SettingsError::ListenAddressNotLoopback)
+        );
+    }
+
+    #[test]
+    fn errors_map_to_log_causes() {
+        assert_eq!(
+            SettingsError::ListenAddressNotLoopback.cause(),
+            Cause::ListenAddressNotLoopback
+        );
+        assert_eq!(SettingsError::SettingInvalid.cause(), Cause::SettingInvalid);
+    }
+}

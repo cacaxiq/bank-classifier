@@ -1,0 +1,22 @@
+[workspace]
+members = ["core", "app"]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+# The approved dependencies of `core` are listed before the first spec that
+# uses them (SP-001, Behavior 1).
+[workspace.lints.cargo]
+unused_dependencies = "allow"
+
+# A parser that panics must be contained by the request that ran it
+# (architecture 5.1), so unwinding is stated, not left to the default.
+[profile.release]
+panic = "unwind"

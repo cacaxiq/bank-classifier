@@ -15,7 +15,7 @@ As Marta, I want to keep my checking account and my credit card side by side, so
 ## Acceptance criteria
 
 - **AC-1** — Given the product, When Marta creates an account, Then she chooses its type — "Conta à ordem" or "Cartão de crédito" — and can have several accounts of each type, each with its own name, its own files and its own remembered mapping.
-- **AC-2** — Given a credit card file in which purchases are written as positive amounts, When Marta maps it, Then she can state that positive amounts are spending, a preview shows how the first rows will be read (money out / money in), and the choice is remembered with the mapping.
+- **AC-2** — Given a credit card file in which purchases are written as positive amounts, When Marta maps it, Then the product proposes that positive amounts are spending when most of the amounts are positive, a preview shows before anything is imported how the first rows will be read (money out / money in), she can change the choice, and it is remembered with the mapping. *(Revised 2026-12-27.)*
 - **AC-3** — Given the starting rules, When a checking-account file is imported with a line such as "PAGAMENTO CARTAO CREDITO" for `-300,00`, Then it is placed in "Pagamento do cartão de crédito", a category of kind "Transferência interna".
 - **AC-4** — Given a month in which the card account has purchases totalling 300,00 € and the checking account has other spending of 700,00 € plus a card bill payment of 300,00 € in an internal-transfer category, When Marta sees the totals for that month, Then total spending is 1 000,00 €, not 1 300,00 €.
 - **AC-5** — Given the card file contains a line for the payment received (the bill being settled), When it is placed in an internal-transfer category, Then it is not counted as income.
@@ -33,5 +33,5 @@ As Marta, I want to keep my checking account and my credit card side by side, so
 ## Notes
 
 - Double counting is avoided by the *kind* of the category, which the person controls ([[S-004-manage-categories-and-rules]]). If the bill payment is left in a spending category, it is counted — the list in AC-7 is how the person checks.
-- Follows assumption A9 in the PRD. The wording of the bill-payment line differs per bank; the starting rule must come from real files.
+- Follows assumption A9 in the PRD. The wording of the bill-payment line differs per bank; the starting rules cover the wording of AC-3 and those seen in real exports of both accounts. In those exports the same payment is booked 2 to 13 days apart on the card and on the checking account: a future automatic matching needs the equal amount and a window of days, never the same date.
 - Depends on [[S-002-excel-import-and-remembered-mapping]].

@@ -15,7 +15,7 @@ Spec: [[SP-014-delete-an-import-an-account-or-all-data]] · Story: [[S-008-delet
 
 ## What to do
 
-`DeleteImport`, `DeleteAccount`, the two `PurgeOwner` ports, `DeleteAllData` in `datacontrol` (purge, reload starting data, compact, remove the pre-migration copy) and `GetStorageLocation` with `folder_readable_by_others` — SP-014 Behavior 1 to 4. Extend the contract file.
+`DeleteImport`, `DeleteAccount`, the two `PurgeOwner` ports, `DeleteAllData` in `datacontrol` (purge, reload starting data, compact, remove the pre-migration copy — the only way a store receives a newer starting list) and `GetStorageLocation` with `folder_readable_by_others` — SP-014 Behavior 1 to 4. Extend the contract file.
 
 ## Contracts and boundaries
 
@@ -27,7 +27,7 @@ S-008/AC-1, AC-2, AC-5, AC-6, AC-7, AC-8 (API side); SP-014/TC-1.
 
 ## Required tests
 
-- Business: one per criterion on a temporary data folder; AC-6 and TC-1 search the raw bytes of every file in the data folder and the captured output for marker texts.
+- Business: one per criterion on a temporary data folder; the deleted import absent from the history; a different starting data file leaves an existing store untouched until all data is deleted; AC-6 and TC-1 search the raw bytes of every file in the data folder and the captured output for marker texts.
 
 ## Delivery notes
 <!-- filled in by the dev: what was done, files, how to run the tests, open items -->

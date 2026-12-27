@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 3
 estimate: M
 change:
-version: 1
+version: 2
 external:
 date: 2026-12-26
 ---
@@ -32,11 +32,11 @@ Not included: undo; backup and restore; export before deleting; deleting single 
 
 Read [[architecture]] sections 1.2 (data control), 4.2, 7.4 (SR-3, SR-10, F8) and ADR [[0003-embedded-relational-store-money-in-cents]].
 
-**1. Delete an import** — `DELETE /api/imports/{id}`: in one unit of work the import record, its transactions and their category assignments are removed for real (rows deleted and overwritten — `secure_delete`). Answer: `removed_transactions`. The import disappears from the history. Rules are kept, including those created from corrections on its transactions. Since duplicates are judged against existing transactions only, uploading the same file again imports its rows as new. Unknown import: `404`.
+**1. Delete an import** — `DELETE /api/imports/{id}`: in one unit of work the import record, its transactions and their category assignments are removed for real (rows deleted and overwritten — `secure_delete`). Answer: `removed_transactions`. The import disappears from the history and nothing about it is kept — no "deleted" line. Rules are kept, including those created from corrections on its transactions. Since duplicates are counted against the transactions the account holds now (SP-007 Behavior 4), uploading the same file again imports its rows as new. Unknown import: `404`.
 
 **2. Delete an account** — `DELETE /api/accounts/{id}`: removes the account, its remembered mapping, its imports and their transactions and assignments. Answer: `removed_transactions`.
 
-**3. Delete all data** — `POST /api/data/deletion` `{"confirmed": true}` (anything else: `422 validation_failed`). The data-control service, in order: asks Importing and Categorization to purge everything of the owner (accounts, mappings, imports, transactions, assignments, categories, rules); loads the starting data again; compacts the store (`VACUUM`) so removed content is not left in free pages; deletes the pre-migration copy if one exists. Answer `204`. Afterwards the product is as on first start: no account, no transaction, only the starting categories and rules. The log records the event name and counts only.
+**3. Delete all data** — `POST /api/data/deletion` `{"confirmed": true}` (anything else: `422 validation_failed`). The data-control service, in order: asks Importing and Categorization to purge everything of the owner (accounts, mappings, imports, transactions, assignments, categories, rules); loads the starting data again; compacts the store (`VACUUM`) so removed content is not left in free pages; deletes the pre-migration copy if one exists. Answer `204`. Afterwards the product is as on first start: no account, no transaction, only the starting categories and rules as delivered with the installed version, the rules in the order of the starting list. This is the **only** way an existing store receives a newer starting list: installing or starting a newer version never adds, changes or removes a category, a rule or the category of a transaction (SP-002 Behavior 6). The log records the event name and counts only.
 
 **4. Storage location** — `GET /api/settings/storage`: `location` (the data folder's full path) and `folder_readable_by_others` (the start-up check of SP-002).
 
@@ -50,11 +50,11 @@ Read [[architecture]] sections 1.2 (data control), 4.2, 7.4 (SR-3, SR-10, F8) an
 
 ## Acceptance criteria
 
-- **S-008/AC-1** — Given the import history, When Marta deletes one import and confirms, Then every transaction added by that import disappears from lists, groups and reports, and the totals are recalculated.
+- **S-008/AC-1** — Given the import history, When Marta deletes one import and confirms, Then every transaction added by that import disappears from lists, groups and reports, the totals are recalculated, and the import itself no longer appears in the import history: nothing about it is kept. *(Clarified 2026-12-27.)*
 - **S-008/AC-2** — Given an import was deleted, When Marta uploads the same file again, Then its transactions are imported as new (they are not skipped as duplicates).
 - **S-008/AC-3** — Given Marta asks to delete one import, When the confirmation is shown, Then it states the file name, the account and how many transactions will be removed, and nothing is deleted if she cancels.
 - **S-008/AC-4** — Given the settings screen, When Marta chooses to delete all data, Then she is told exactly what will be removed (accounts, transactions, import history, remembered mappings, and her own categories and rules) and must type a confirmation word before it proceeds.
-- **S-008/AC-5** — Given Marta confirmed the deletion of all data, When it completes, Then the product is as on first start: no accounts, no transactions, only the starting categories and rules.
+- **S-008/AC-5** — Given Marta confirmed the deletion of all data, When it completes, Then the product is as on first start: no accounts, no transactions, only the starting categories and rules, as delivered with the version of the product that is installed. This is the only way a store that already exists receives a newer version of the starting categories and rules: installing or starting a newer version of the product never adds, changes or removes categories, rules or the category of any transaction. *(Clarified 2026-12-27.)*
 - **S-008/AC-6** — Given all data was deleted, When the product's storage location is inspected, Then no transaction, description, amount, account name or rule created by Marta remains, in the data or in the logs.
 - **S-008/AC-7** — Given the settings screen, When Marta opens it, Then she is shown where on her computer the data is stored.
 - **S-008/AC-8** — Given an account, When Marta deletes it and confirms, Then its transactions, imports and mapping are removed, and the confirmation states how many transactions that is.
@@ -73,7 +73,7 @@ Read [[architecture]] sections 1.2 (data control), 4.2, 7.4 (SR-3, SR-10, F8) an
 ## Tests
 
 - Unit: purge order; confirmation flag.
-- Business: AC-1 (summary, groups and list before and after), AC-2, AC-5, AC-6 (after importing a synthetic file with recognisable marker texts and creating a rule and a category with marker names: every file in the data folder and the captured standard output and standard error are searched for the markers — none found), AC-7, AC-8, TC-1. All on a temporary data folder — the harness guard of SP-001 makes a run against the real store impossible.
+- Business: AC-1 (summary, groups, list and import history before and after), AC-2, AC-5 (also: a store with data started with a different starting data file keeps its categories, rules and assignments untouched, and receives the new list only after the deletion of all data), AC-6 (after importing a synthetic file with recognisable marker texts and creating a rule and a category with marker names: every file in the data folder and the captured standard output and standard error are searched for the markers — none found), AC-7, AC-8, TC-1. All on a temporary data folder — the harness guard of SP-001 makes a run against the real store impossible.
 - UI: AC-3 (dialog content; cancel), AC-4 (button disabled until the word is typed), AC-5 (first-run screen afterwards), AC-7, AC-8 — three engines.
 - Accessibility: axe on "Definições" and on each dialog; dialogs by keyboard with focus returned; the destructive button's state announced.
 
@@ -85,3 +85,5 @@ Read [[architecture]] sections 1.2 (data control), 4.2, 7.4 (SR-3, SR-10, F8) an
 
 ## Revisions
 <!-- append-only: version, date, what changed, why, change record -->
+
+- **Version 2 — 2026-12-27.** What changed: S-008/AC-1 and AC-5 copied again as clarified — nothing about a deleted import is kept in the history; only "delete all data" brings a newer starting list to an existing store. Behavior 1 and 3 say so explicitly and the business tests prove both. The behaviour is the one of version 1; no contract or schema change. Why: the PO confirmed readings R3 and R4. Task updated: T-035. Record: [[discovery]] "Requirement points resolved (2026-12-27)" and [[prd]] change history, version 2. Change record: to be opened by the orchestrator (type `change-request`). No spec other than SP-001 had started, so nothing built is affected.

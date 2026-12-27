@@ -5,7 +5,7 @@ argument-hint: [design | foundation | cycle | release]
 
 Requested scope: $ARGUMENTS
 
-Follow the `.develop/team/skills/protocol/SKILL.md` skill. With no argument, use `cycle` when a cycle is open and `release` otherwise.
+Follow the `.develop/team/skills/protocol/SKILL.md` and `.develop/team/skills/orchestration/SKILL.md` skills. With no argument, use `cycle` when a cycle is open and `release` otherwise.
 
 Delegate the audit of that scope to the the `security` role (`.develop/team/agents/security.md`) agent. It uses the skill set under `security.skill` in the user configuration (`security-review` by default) and its own checklist.
 

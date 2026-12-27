@@ -107,3 +107,5 @@ models:                    # a role asks for a tier; map tiers to the models of 
 
 notes: |
   # Free-text instructions for the team, specific to this project.
+
+team: [po, architect, infra, dev-ux, dev-frontend, dev-backend, dev-database, reviewer, security, qa, deploy]

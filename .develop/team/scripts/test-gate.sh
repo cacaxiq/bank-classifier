@@ -42,9 +42,21 @@ sh "$here/ledger.sh" seal 01 >/dev/null
 sed -i.bak '1s/|[0-9a-f]*|/|0000|/' .develop/ledger.log
 sh "$here/ledger.sh" verify >/dev/null && fail "ledger missed a rewritten line"
 
+# commit format
+git config user.name t; git config user.email t@example.com
+printf 'feat(import): read CSV\n\nBody.\n\nSpec: SP-003\n' > msg; sh "$here/check-commit.sh" --message msg >/dev/null || fail "commit check refused a good message"
+printf 'added stuff\n' > msg; sh "$here/check-commit.sh" --message msg >/dev/null && fail "commit check allowed a loose message"
+printf 'feat: no trace\n' > msg; sh "$here/check-commit.sh" --message msg >/dev/null && fail "commit check allowed a feature with no spec"
+printf 'chore(records): close C-004\n' > msg; sh "$here/check-commit.sh" --message msg >/dev/null || fail "commit check refused housekeeping"
+sh "$here/check-commit.sh" --branch feature/SP-003-import-csv >/dev/null || fail "branch check refused a good name"
+sh "$here/check-commit.sh" --branch my-stuff >/dev/null && fail "branch check allowed a loose name"
+git reset -q; git add a.txt; git commit -q -m "chore: base"; echo 2 >> a.txt; git commit -qam "wip"
+sh "$here/check-commit.sh" HEAD~1..HEAD >/dev/null && fail "commit check missed a loose commit in a range"
+
 # neutral install
 root=$(cd "$here/.." && pwd); proj=$(mktemp -d)
 sh "$here/install.sh" all "$proj" >/dev/null || fail "install failed"
+[ -f "$proj/.develop/team/skills/dev-backend/SKILL.md" ] || fail "install left the specialties out"
 [ -f "$proj/AGENTS.md" ] && [ -f "$proj/.github/copilot-instructions.md" ] && [ -f "$proj/.opencode/agent/develop-qa.md" ] || fail "install did not write the entry points"
 grep -rl 'CLAUDE_PLUGIN_ROOT\|`develop:' "$proj/.develop/team" --include='*.md' >/dev/null && fail "installed team still has plugin references"
 grep -q '^model_tier: strong' "$proj/.develop/team/agents/architect.md" || fail "model tier was not rewritten"
@@ -63,8 +75,19 @@ printf '# report\n\nVERDICT: APPROVED\n' > .develop/cycles/01/qa.md
 for a in pitch architecture specs foundation; do sh "$here/board.sh" approve $a approved >/dev/null; done
 sh "$here/ledger.sh" seal 01 >/dev/null
 sh "$here/audit.sh" >/dev/null || fail "audit refused a traced, approved, sealed project"
+git commit -q --allow-empty -m "feat: foundation"; loose=$(git rev-parse --short HEAD)
+sed -i.bak "s/abc1234/$loose/" .develop/changes/C-001-foundation.md; sh "$here/ledger.sh" seal 01 >/dev/null
+sh "$here/audit.sh" >/dev/null && fail "audit accepted a commit that does not name its spec"
+sed -i.bak "s/$loose/abc1234/" .develop/changes/C-001-foundation.md; sh "$here/ledger.sh" seal 01 >/dev/null
 printf 'security_block_on: high\nbudget_max_tokens_total: 500\n' > .develop/policy.yml
 sh "$here/audit.sh" >/dev/null && fail "audit ignored a budget above the organization maximum"
 sh "$here/report.sh" >/dev/null && grep -q 'SP-002 | Login' .develop/report.md || fail "report was not written"
+
+printf 'team: [po, dev-backend, qa]\n' > .develop/config.yml; sh "$here/board.sh" refresh; grep -q '"team":"po,dev-backend,qa"' .develop/board/state.js || fail "board state does not carry the team"
+
+hook() { printf '%s' "$1" | sh "$here/skill-used.sh"; }
+hook '{"agent_id":"a1","agent_type":"develop:dev","tool_input":{"skill":"develop:dev-backend"}}'
+hook '{"agent_id":"a1","agent_type":"develop:dev","tool_input":{"skill":"develop:stack-notes"}}'
+grep -q '"agent":"dev-backend","skill":"stack-notes","uses":1,"last":true' .develop/board/state.js || fail "the skill in use was not recorded for the specialty"
 
 echo "OK  gate, guard, board, ledger, install, audit, impact and report behave as expected"

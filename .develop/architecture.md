@@ -4,7 +4,7 @@ title: Architecture — Bank Classifier
 status: approved
 date: 2026-12-26
 author: architect
-version: 3
+version: 6
 backend_variant: rust   # decided by the user on 2026-12-26 (OQ-1); section 10.1
 ---
 
@@ -16,11 +16,17 @@ Design for the MVP in [[prd]] (stories S-001 to S-008). Sections 1–7 name no t
 
 **Revision 3 (2026-12-26).** The user approved the architecture, chose Rust for the back end (OQ-1) and decided security finding F1: **the loopback API is protected by a token generated at every start-up** ([[0010-start-up-token-on-the-loopback-api]]). This revision closes the medium findings F1–F7 of the design audit ([[design]] in `security/`) and the cheap low ones; each change is marked "(F*n*)" where it was made, and the low findings that stay open are listed at the end of section 7.4. Only the `rust` variant applies: the `python` columns, section 9.2 and the Python layout are kept as the record of the alternative and are **not chosen** — nothing in them is built. `verify`, `deploy`, `infra` and `tools` in `config.yml` now hold what sections 6 and 8 describe.
 
+**Revision 4 (2026-12-27).** The open requirement points at the end of section 11 are answered ([[discovery]] "Requirement points resolved (2026-12-27)", [[prd]] version 2). What changed here: **the oldest matching rule wins**, with the age stored as `rule.sequence` ([[0011-rule-precedence-the-oldest-rule-wins]] — sections 1.1, 1.3, 3.2, 3.4, 4.1); the rule preview and outcomes report what an older rule holds back; a rule's count is the transactions it decides (`decided_count`, was `match_count`); duplicates are compared by count (sections 1.1, 1.3); a category's kind can change (section 1.3). Structure, stack, delivery and security did not change, and nothing of SP-001 is affected.
+
+**Revision 5 (2026-12-27).** Real exports of a checking account and of a credit card arrived ([[bank-export-formats]]). What changed: how a file becomes text and how the table is found in it, with the mapping proposed ([[0014-text-encoding-and-table-found-by-content]] — sections 1.1, 3.2, 5.1); the row balance is neither used nor stored ([[0012-duplicates-by-count-without-the-row-balance]] — sections 1.3, 7.4); descriptions lose repeated spaces; the rule text of a description (sections 1.1, 5.2); the starting rules follow real wording (3.4); `time` replaces `chrono` ([[0013-date-library-time-instead-of-chrono]] — sections 9.3, 10.1); the port is bound before the token file is written (7.2); `@types/react` and `@types/react-dom` join section 9.1. Contexts, stack and delivery did not change.
+
+**Revision 6 (2026-12-27).** Answers the review and the security audit of cycle 01. What changed: a free port at each start instead of 8765, `session.address`, one instance per data folder, `127.0.0.1` as the only address ([[0015-free-port-at-each-start-and-one-instance-per-data-folder]] — sections 7.1, 7.2, 7.4, 8); nothing in the interface relies on browser storage between runs (7.3); the stop has a deadline and a panic in a handler gives an answer (section 5); the secret scan reads UTF-16 and untracked files (section 6); the repository has a remote (section 8). Contexts, contracts and stack did not change, except for the problem code `unexpected_error`. Built by SP-002.
+
 **The three questions this document answers**
 
 - **How it is built:** one small application — a modular monolith with three bounded contexts (Importing, Categorization, Reporting) behind one HTTP API, a browser interface, and one embedded database file. Nothing else: no queue, no cache, no second service, because no requirement asks for one.
 - **Where it runs:** on the person's own computer, listening only on the loopback address. Delivery is decided: one environment, `local`, on this computer, published by a script (section 8). The `staging` and `production` entries that the configuration template put in `config.yml` do not fit the approved scope — the PRD forbids the product being reachable from another machine before sign-in exists, and sign-in is out of the MVP — and are to be replaced as section 8 proposes.
-- **Whether it holds:** yes for the stated figures (5 000 rows per file, 20 000 transactions, one person). The risks are in section 12; the largest is still the PRD's assumption A1 (real bank export files have not been seen).
+- **Whether it holds:** yes for the stated figures (5 000 rows per file, 20 000 transactions, one person). The risks are in section 12; the largest is that the files of only one bank have been seen (assumption A1).
 
 ---
 
@@ -36,9 +42,11 @@ One concept, one name. The English name is used in code, contracts and tables; t
 | Account | Conta | A bank account the person keeps in the product. Type `checking` (Conta à ordem) or `credit_card` (Cartão de crédito). |
 | Statement file | Ficheiro de extrato | The CSV or Excel file downloaded from the bank. Read, never kept. |
 | Column mapping | Mapeamento | How to read an account's statement files: header row, date column, description column, amount (one signed column, or debit and credit columns), and whether positive amounts are spending. One per account, replaced as a whole. |
+| Proposed mapping | Colunas reconhecidas | The mapping the product suggests from the header names and, for a card, from the signs of the amounts. Never applied without being shown. |
+| Outside the table | Linhas fora da tabela | Lines of a statement file above the header or after the last row: account data, footer. Only counted. |
 | Import | Importação | One upload of one statement file into one account: when, file name, how many transactions were added, skipped and rejected. |
 | Rejected row | Linha rejeitada | A row of the file that could not be read, with the reason. Shown once, not stored. |
-| Duplicate | Movimento já existente | A row equal — same account, movement date, amount and description — to a transaction of an **earlier** import. Skipped. |
+| Duplicate | Movimento já existente | A row equal — same account, movement date, amount and description — to a transaction the account already holds from an **earlier** import. Compared by count: of *m* equal rows in a file, as many are skipped as the account already holds. |
 | Transaction | Movimento | One line of a statement: movement date, description, amount. Its facts never change after import. |
 | Amount | Montante | Money in euro, held in whole cents. Negative is money out, otherwise money in — in every account type. |
 | Direction | Entrada / Saída | `in` or `out`, derived from the sign of the amount. |
@@ -47,10 +55,12 @@ One concept, one name. The English name is used in code, contracts and tables; t
 | Uncategorized | Por categorizar | The system category for what no rule matches. Cannot be deleted or change kind; can be renamed. Counted by the sign of each transaction. |
 | Fixed commitment | Compromisso fixo | Mark on a spending category: bills, installments, loans. |
 | Internal transfer | Transferência interna | Money moving between the person's own accounts (card bill payment, own transfers). Not income, not spending. |
-| Rule | Regra | "Description contains this text" (ignoring case and accents), for money in, money out or both, giving a category. Origin `starting` or `own`. |
+| Rule | Regra | "Description contains this text" (ignoring case and accents), for money in, money out or both, giving a category. Origin `starting` or `own`. Its `sequence` is its age: the lowest is the oldest. |
+| Held back | — | Said of a rule, for the transactions it matches but an older rule decides. |
 | Category assignment | — | The category a transaction currently has and why: `manual` (chosen by hand), `rule` (a rule decided), or `default` (neither). |
 | Set by hand | Definida manualmente | An assignment with source `manual`. No rule ever changes it. |
-| Rule proposal | Proposta de regra | The rule offered after a correction, pre-filled from the description, editable before confirming. |
+| Rule proposal | Proposta de regra | The rule offered after a correction, pre-filled with the rule text of the description, editable before confirming. |
+| Rule text (of a description) | — | The longest part of a description without digits, after dropping a leading operation and card number: "COMPRA 1234 PINGO DOCE GAIA" gives "PINGO DOCE GAIA". |
 | Starting data | Categorias e regras iniciais | The categories and rules delivered with the product. Data, not code; copied to the owner on first use and after "delete all". |
 | Normalized text | — | Text with case and accents folded and repeated spaces collapsed. Used to compare descriptions, rule texts and category names. |
 | Group | Grupo | Transactions whose descriptions are equal after normalizing and removing sequences of digits. |
@@ -92,8 +102,8 @@ Importing ──(event: TransactionsImported)──▶ Categorization
 - **Import** (root; holds its Transactions)
   - Immutable once recorded. `added + skipped + rejected` equals the number of data rows read from the file.
   - Every transaction belongs to exactly one import and one account. Deleting an import removes exactly its transactions, for real.
-  - A transaction's date, description and amount are never edited. The description is kept exactly as it came in the file.
-  - Duplicates are judged only against transactions of earlier imports of the same account; equal rows inside one file are all kept.
+  - A transaction's date, description and amount are never edited. The description is kept as it came in the file, without surrounding spaces and with repeated spaces reduced to one. Nothing else of the file is kept: not the columns outside the mapping (the row balance included), not the lines outside the table.
+  - Duplicates are judged only against transactions of earlier imports of the same account, by count: of *m* equal rows in the file, min(*m*, *n*) are skipped and the rest added, where *n* is how many equal transactions the account holds. On a first import, equal rows inside one file are therefore all kept. The row balance takes no part ([[0012-duplicates-by-count-without-the-row-balance]]).
   - An import is all-or-nothing: either every readable row and its category assignment is stored, or nothing is.
 
 **Categorization**
@@ -101,16 +111,18 @@ Importing ──(event: TransactionsImported)──▶ Categorization
 - **Category** (root)
   - Name is unique for the owner, comparing normalized text.
   - `fixed_commitment` can be true only when kind is `spending`.
-  - Each owner has exactly one category of kind `uncategorized`; it cannot be deleted and its kind cannot change.
-  - A category that holds transactions or rules is deleted only together with a receiving category: its transactions move there, the rules that pointed to it are deleted.
+  - Each owner has exactly one category of kind `uncategorized`; it cannot be deleted and its kind cannot change. It is the only system category: every other one, starting or own, can be renamed, change kind and be deleted.
+  - Changing the kind moves nothing: transactions and rules stay, and count by the new kind from the next read. Leaving `spending` clears `fixed_commitment`.
+  - A category that holds transactions or rules is deleted only together with a receiving category: its transactions move there, the rules that pointed to it are deleted. The moved transactions are not evaluated again at that moment: those set by hand stay `manual`, the others become `default` until a rule created or changed later matches them.
 - **Rule** (root)
   - Normalized text has at least 3 characters. Direction is `in`, `out` or `both`. Refers to an existing category.
+  - `sequence` is unique for the owner, given at creation (the highest plus one; starting rules in the order of the starting list) and never changes — editing a rule keeps its age.
 - **Category assignment** (one per transaction; part of the categorization of that transaction)
   - Every transaction has exactly one assignment, from the moment it is imported.
   - Source `manual` is changed only by the person. Rules never touch it.
   - Source `rule` names the rule that decided, and the category is that rule's category.
-- **Rule matching** (domain service, pure): a rule matches a transaction when the transaction's normalized description contains the rule's normalized text and the direction fits. Among matching rules the longest normalized text wins; on equal length, the most recently created. No match gives the uncategorized category with source `default`.
-- **Re-evaluation policy**: after a rule is created, changed or deleted, every transaction the rule matches or matched, and that is not set by hand, is evaluated again against all current rules.
+- **Rule matching** (domain service, pure): a rule matches a transaction when the transaction's normalized description contains the rule's normalized text and the direction fits. Among matching rules the **oldest** decides — the lowest `sequence` — whatever the length of the texts ([[0011-rule-precedence-the-oldest-rule-wins]]). No match gives the uncategorized category with source `default`.
+- **Re-evaluation policy**: after a rule is created, changed or deleted, every transaction the rule matches now or decided before, and that is not set by hand, is evaluated again against all current rules. A transaction the rule matches that an older rule decides is *held back*, and is reported as such.
 
 **Reporting** has no aggregates. Its rules are calculations (section 5.2), each a pure function of the read model.
 
@@ -267,7 +279,7 @@ paths:
   /rules:
     get:
       operationId: listRules
-      description: Search by text is done by the interface over the loaded list; no text is sent in the address (F4).
+      description: Ordered by sequence, oldest first — the order in which rules win. Search by text is done by the interface over the loaded list; no text is sent in the address (F4).
       parameters: [{ name: category_id, in: query, schema: { $ref: '#/components/schemas/Id' } }, { $ref: '#/components/parameters/limit' }, { $ref: '#/components/parameters/offset' }]
       responses: { '200': { content: { application/json: { schema: { $ref: '#/components/schemas/RulePage' } } } } }
     post:
@@ -277,9 +289,9 @@ paths:
   /rules/preview:
     post:
       operationId: previewRule
-      description: How many existing transactions the text matches. Changes nothing.
-      requestBody: { content: { application/json: { schema: { type: object, required: [text, direction], properties: { text: { type: string, minLength: 3, maxLength: 100 }, direction: { $ref: '#/components/schemas/RuleDirection' } } } } } }
-      responses: { '200': { content: { application/json: { schema: { type: object, required: [match_count], properties: { match_count: { type: integer } } } } } }, '422': { $ref: '#/components/responses/Problem' } }
+      description: What a rule with this text and direction would match, take and leave with older rules. Changes nothing. Without rule_id the candidate is the newest rule; with it, the candidate is evaluated at the age of that rule.
+      requestBody: { content: { application/json: { schema: { type: object, required: [text, direction], properties: { text: { type: string, minLength: 3, maxLength: 100 }, direction: { $ref: '#/components/schemas/RuleDirection' }, rule_id: { $ref: '#/components/schemas/Id' } } } } } }
+      responses: { '200': { content: { application/json: { schema: { $ref: '#/components/schemas/RulePreview' } } } }, '404': { $ref: '#/components/responses/Problem' }, '422': { $ref: '#/components/responses/Problem' } }
   /rules/{ruleId}:
     patch:
       operationId: changeRule
@@ -344,7 +356,7 @@ components:
         type: { type: string }
         title: { type: string }
         status: { type: integer }
-        code: { type: string, description: 'Stable code the interface translates: session_required, request_refused, file_too_large, file_not_readable, file_type_not_accepted, layout_changed, mapping_required, mapping_invalid, no_readable_rows, name_taken, rule_text_too_short, category_protected, not_found, validation_failed' }
+        code: { type: string, description: 'Stable code the interface translates: session_required, request_refused, file_too_large, file_not_readable, file_type_not_accepted, layout_changed, mapping_required, mapping_invalid, no_readable_rows, name_taken, rule_text_too_short, category_protected, not_found, validation_failed, unexpected_error' }
         details: { type: object }
     RemovedCount: { type: object, required: [removed_transactions], properties: { removed_transactions: { type: integer } } }
     AccountInput: { type: object, required: [name, type], properties: { name: { type: string, minLength: 1, maxLength: 80 }, type: { $ref: '#/components/schemas/AccountType' } } }
@@ -374,16 +386,19 @@ components:
         header_row: { type: integer, description: 'Preview only: the row the person indicated as the header' }
     ImportPreview:
       type: object
-      required: [file_kind, header_row, columns, sample_rows, layout_changed]
+      required: [file_kind, header_row, columns, sample_rows, ignored_line_count, layout_changed]
       properties:
         file_kind: { enum: [csv, xlsx, xls] }
         header_row: { type: integer }
         columns: { type: array, items: { type: string } }
-        sample_rows: { type: array, items: { type: array, items: { type: string } }, description: First rows as text, exactly as in the file }
+        sample_rows: { type: array, items: { type: array, items: { type: string } }, description: First data rows as text }
+        ignored_line_count: { type: integer, description: 'Lines with content outside the table; their text is never returned' }
+        proposed_mapping: { $ref: '#/components/schemas/ColumnMapping', description: 'Present when the header names are recognised and no remembered mapping applies' }
+        header_candidates: { type: array, maxItems: 20, description: 'Rows that could be the header; every digit replaced by a bullet', items: { type: object, required: [row_number, cells], properties: { row_number: { type: integer }, cells: { type: array, items: { type: string } } } } }
         remembered_mapping: { $ref: '#/components/schemas/ColumnMapping' }
         layout_changed: { type: boolean, description: A remembered mapping exists and a mapped column is missing }
         interpreted_rows:
-          description: Present when a mapping applies; how the first rows will be read
+          description: Present when a mapping applies (sent, remembered or proposed); how the first rows will be read
           type: array
           items: { type: object, properties: { row_number: { type: integer }, movement_date: { type: string, format: date }, description: { type: string }, amount_cents: { type: integer }, direction: { $ref: '#/components/schemas/Direction' }, reject_reason: { type: string } } }
     Import:
@@ -408,7 +423,9 @@ components:
       required: [transaction, rule_proposal]
       properties:
         transaction: { $ref: '#/components/schemas/Transaction' }
-        rule_proposal: { type: object, required: [text, direction, match_count], properties: { text: { type: string }, direction: { $ref: '#/components/schemas/RuleDirection' }, match_count: { type: integer, description: Other existing transactions the text matches } } }
+        rule_proposal: { type: object, required: [text, direction, preview], properties: { text: { type: string }, direction: { $ref: '#/components/schemas/RuleDirection' }, preview: { $ref: '#/components/schemas/RulePreview' } } }
+    HeldBack: { type: object, description: Matching transactions that one older rule decides, required: [rule_id, text, category_id, category_name, transaction_count], properties: { rule_id: { type: string }, text: { type: string }, category_id: { type: string }, category_name: { type: string }, transaction_count: { type: integer } } }
+    RulePreview: { type: object, description: 'Transactions set by hand are never counted; match_count = applies_count + the sum of held_back', required: [match_count, applies_count, held_back], properties: { match_count: { type: integer }, applies_count: { type: integer }, held_back: { type: array, description: Oldest rule first, items: { $ref: '#/components/schemas/HeldBack' } } } }
     CategoryInput: { type: object, required: [name, kind], properties: { name: { type: string, minLength: 1, maxLength: 60 }, kind: { enum: [income, spending, internal_transfer] }, fixed_commitment: { type: boolean, default: false } } }
     CategoryChange: { type: object, properties: { name: { type: string, minLength: 1, maxLength: 60 }, kind: { enum: [income, spending, internal_transfer] }, fixed_commitment: { type: boolean } } }
     Category:
@@ -420,18 +437,18 @@ components:
     RuleChange: { type: object, properties: { text: { type: string, minLength: 3, maxLength: 100 }, direction: { $ref: '#/components/schemas/RuleDirection' }, category_id: { type: string } } }
     Rule:
       type: object
-      required: [id, text, direction, category_id, category_name, origin, match_count]
-      properties: { id: { type: string }, text: { type: string }, direction: { $ref: '#/components/schemas/RuleDirection' }, category_id: { type: string }, category_name: { type: string }, origin: { enum: [starting, own] }, match_count: { type: integer } }
+      required: [id, text, direction, category_id, category_name, origin, sequence, decided_count]
+      properties: { id: { type: string }, text: { type: string }, direction: { $ref: '#/components/schemas/RuleDirection' }, category_id: { type: string }, category_name: { type: string }, origin: { enum: [starting, own] }, sequence: { type: integer, minimum: 1, description: Age - the lowest is the oldest and wins }, decided_count: { type: integer, description: Transactions whose category comes from this rule } }
     RulePage: { type: object, required: [items, total_count], properties: { items: { type: array, items: { $ref: '#/components/schemas/Rule' } }, total_count: { type: integer } } }
-    RuleOutcome: { type: object, required: [rule, changed_count], properties: { rule: { $ref: '#/components/schemas/Rule' }, changed_count: { type: integer, description: Transactions whose category changed } } }
+    RuleOutcome: { type: object, required: [rule, changed_count, held_back], properties: { rule: { $ref: '#/components/schemas/Rule' }, changed_count: { type: integer, description: Transactions whose category changed }, held_back: { type: array, description: Oldest rule first; empty when nothing is held back, items: { $ref: '#/components/schemas/HeldBack' } } } }
     CategoryTotal:
       type: object
       required: [category_id, category_name, total_cents, share_basis_points, transaction_count, fixed_commitment]
       properties: { category_id: { type: string }, category_name: { type: string }, total_cents: { type: integer }, share_basis_points: { type: integer, description: 'Share of the side total; the shares of one side add up to exactly 10000' }, transaction_count: { type: integer }, fixed_commitment: { type: boolean } }
     Group:
       type: object
-      required: [group_id, name, transaction_count, total_cents, average_cents]
-      properties: { group_id: { $ref: '#/components/schemas/Id', description: 'Opaque: the id of one transaction of the group. Pass it as group_id to /transactions (F4)' }, name: { type: string }, transaction_count: { type: integer }, total_cents: { type: integer }, average_cents: { type: integer }, category_id: { type: string, description: Absent when the group spans more than one category }, category_name: { type: string } }
+      required: [group_id, name, rule_text, transaction_count, total_cents, average_cents]
+      properties: { group_id: { $ref: '#/components/schemas/Id', description: 'Opaque: the id of one transaction of the group. Pass it as group_id to /transactions (F4)' }, name: { type: string }, rule_text: { type: string, description: 'Text for a rule that matches the transactions of the group' }, transaction_count: { type: integer }, total_cents: { type: integer }, average_cents: { type: integer }, category_id: { type: string, description: Absent when the group spans more than one category }, category_name: { type: string } }
     GroupPage: { type: object, required: [items, total_count], properties: { items: { type: array, items: { $ref: '#/components/schemas/Group' } }, total_count: { type: integer } } }
     Summary:
       type: object
@@ -495,7 +512,9 @@ properties:
     items: { type: object, required: [text, direction, category_key], properties: { text: { type: string }, direction: { enum: [in, out, both] }, category_key: { type: string } } }
 ```
 
-Its content is PRD section 9 plus rules written from real export files (PRD assumption A1).
+The order of `rules` is meaningful: it becomes their `sequence`, so the earlier rule wins. A specific rule is placed before a general one; a test fails when a rule contains the text of an earlier rule that covers its direction, because it could never apply.
+
+Its content is PRD section 9 plus the rules of SP-002, written from the wording of real exports and from widely known merchants; no catch-all rule and nothing specific to a person. A second data file, `column-names.pt-PT.json`, holds the header names used to propose a mapping; it is read by Importing and not copied to the owner.
 
 ---
 
@@ -519,7 +538,7 @@ Transaction 1─1 CategoryAssignment *─1 Category   ├ owned by Categorizatio
 | `import` | Importing | id, owner_id, account_id, file_name, imported_at, added_count, skipped_count, rejected_count |
 | `transaction` | Importing | id, owner_id, account_id, import_id, row_number, movement_date, description, normalized_description, amount_cents |
 | `category` | Categorization | id, owner_id, name, normalized_name, kind, fixed_commitment, is_system |
-| `rule` | Categorization | id, owner_id, text, normalized_text, direction, category_id, origin, created_at |
+| `rule` | Categorization | id, owner_id, text, normalized_text, direction, category_id, origin, sequence (unique per owner), created_at |
 | `category_assignment` | Categorization | transaction_id, category_id, source, rule_id |
 
 ### 4.2 Rules for the data
@@ -548,18 +567,20 @@ Transaction 1─1 CategoryAssignment *─1 Category   ├ owned by Categorizatio
 | Performance | 5 000 rows in < 10 s; any report in < 2 s with 20 000 transactions | The whole file is read in memory and written in one unit of work. Rule matching is a substring test over normalized text: 5 000 rows × a few hundred rules is well under a second. Reports aggregate at most 20 000 rows per request; indexes on (owner, account, movement date) and on the assignment's category. A performance test with these volumes is written with the first spec that has both an import and a report (SP-004) so the targets are measured, not assumed. |
 | Scalability | Publishable later (PRD §6) | Stateless process; owner on every record; `CurrentOwner` port; store behind repository ports; settings from the environment; the import use case is the one place that would move behind a queue. None of this is built beyond the seam. |
 | Offline / privacy | SR-1, offline | The interface is served by the local process with every asset bundled; a content security policy allows only the application's own origin; there is no outbound call anywhere in the code. An end-to-end test runs with the network blocked and fails on any request to another host (S-001 AC-10). |
-| Availability | Local tool | No target. The store is one file the person can copy; a failed import leaves nothing behind (atomic). |
+| Availability | Local tool | No target. The store is one file the person can copy; a failed import leaves nothing behind (atomic). A stop finishes within 5 seconds whatever clients do: running requests get that long, a second interrupt ends the process at once, and an import cut off is rolled back. |
 | Localisation | pt-PT, `1 234,56 €`, `dd/mm/aaaa` | All text in one message catalogue per language in the interface; formatting of money, dates and months in one module with its own tests. The platform's built-in pt-PT number format does not group four-digit numbers (`1234,56 €`), so the required format is produced by the product's own formatter. |
 | Accessibility | WCAG 2.2 AA | Semantic HTML first; every chart is drawn from the same data as a table shown with it; no information by colour alone; automated and keyboard checks per screen (section 6). |
-| Observability | Errors diagnosable, logs without personal data (SR-8) | Structured logs to standard output: event name, identifiers, counts, duration, cause of failure. A single logging function accepts only whitelisted fields, and the **content** of each is constrained too (F3): identifiers are generated ids, counts and positions are numbers, and the cause is one of a closed set of codes (an enumeration) — never a library's error message, never a file name, a path or a `mapping`. Each adapter maps the errors of its library (calamine, csv, serde_json, rusqlite, chrono) to a code before anything is logged. A panic hook replaces the default one and records only the source file and line. The log test covers a valid file, a file with rejected rows, an unreadable file, an invalid `mapping`, a provoked panic and a constraint failure in the store, and asserts that no byte sequence from the input, the file name or the account name appears on standard output **or standard error** (S-001 AC-11, S-008 AC-6). `GET /api/health` reports process and store. No metrics service: nothing would read it. |
-| Errors | Message in pt-PT saying what to do | Stable error codes from the API; the interface owns the wording. Unexpected failures are logged with their cause and shown as a generic message with what to do next. |
+| Observability | Errors diagnosable, logs without personal data (SR-8) | Structured logs to standard output: event name, identifiers, counts, duration, cause of failure. A single logging function accepts only whitelisted fields, and the **content** of each is constrained too (F3): identifiers are generated ids, counts and positions are numbers, and the cause is one of a closed set of codes (an enumeration) — never a library's error message, never a file name, a path or a `mapping`. Each adapter maps the errors of its library (calamine, csv, serde_json, rusqlite, time) to a code before anything is logged. A panic hook replaces the default one and records only the source file and line. The log test covers a valid file, a file with rejected rows, an unreadable file, an invalid `mapping`, a provoked panic and a constraint failure in the store, and asserts that no byte sequence from the input, the file name or the account name appears on standard output **or standard error** (S-001 AC-11, S-008 AC-6). `GET /api/health` reports process and store. No metrics service: nothing would read it. |
+| Errors | Message in pt-PT saying what to do | Stable error codes from the API; the interface owns the wording. Unexpected failures, a panic in a handler included, are answered with `500 unexpected_error`, logged with their cause and shown as a generic message with what to do next. |
 
 ### 5.1 Reading statement files
 
 - Accepted: CSV (separator `;`, `,` or tab — detected), `.xlsx`, `.xls`. The type is decided from the content, not only the extension.
-- Text encoding: UTF-8 when the bytes are valid UTF-8, otherwise Windows-1252.
+- Text encoding, decided from the bytes ([[0014-text-encoding-and-table-found-by-content]]): a byte-order mark decides; without one and without zero bytes, UTF-8 when valid, otherwise Windows-1252; with zero bytes, UTF-16 little or big endian by the side the zeros are on, or refused.
+- Table: the header row is found below any account data and the lines outside the table are dropped by the reader. They hold the account number and balances and never reach an answer, the store or the log.
+- Mapping: proposed from the header names, for a card also from the majority of the signs; always shown applied to the first rows before importing.
 - Dates: `dd-mm-aaaa`, `dd/mm/aaaa`, `aaaa-mm-dd`, or a date cell in a spreadsheet.
-- Amounts: the decimal convention is decided **per file** from the whole amount column — if any value has a comma the file uses a decimal comma and points are thousands separators; otherwise the point is the decimal separator. The preview shows how the first rows will be read, so a wrong reading is visible before importing. This heuristic is the part most likely to change when real files arrive.
+- Amounts: the decimal convention is decided **per file** from the whole amount column — if any value has a comma the file uses a decimal comma and points are thousands separators; otherwise the point is the decimal separator. The preview shows how the first rows will be read, so a wrong reading is visible before importing. Confirmed on real files with a decimal point.
 - Limits (settings, not code): file size 10 MB; 50 000 rows; 100 columns; 2 000 characters in one cell; for a spreadsheet also 100 MB uncompressed, 1 000 archive entries and 20 seconds per parse. Only the first worksheet is read. A file over any limit is refused with `file_too_large` (`file_not_readable` for the time limit) and nothing is imported.
 - **The limits are measured, not believed (F2).** The uncompressed size is counted by the reader adapter while it decompresses each archive entry itself, stopping at the limit; the sizes and the sheet range a file declares are never trusted. Rows, columns and cell length are checked as cells are read, before any table of the declared size is allocated. How calamine is driven to respect this (its cell-by-cell reader rather than a whole-range load) is verified against the installed source in the Excel spec.
 - **What is and is not contained (F2).** A parser that panics is contained: the request fails with `file_not_readable` and the process keeps answering — the release profile keeps `panic = "unwind"`, and a test fails if that changes. A parse that exceeds the time limit fails the request the same way; its thread cannot be stopped and ends when the parser returns or the process is restarted. Memory exhaustion and stack overflow are **not** contained in the MVP: the operating system ends the process, the interface shows "a aplicação deixou de responder — volte a iniciá-la", and nothing is lost because an import is all-or-nothing. Business tests: an archive that lies about its size, an oversized declared range, deeply nested XML and a file that makes the parser panic each end in `file_too_large` or `file_not_readable` with `/api/health` still answering.
@@ -575,7 +596,7 @@ For a period and an optional account, over `categorized_transaction`:
 - Income = income categories + uncategorized in. Spending = spending categories + uncategorized out. Balance = income − spending, which always equals the sum of the amounts of the transactions that are not internal transfers.
 - Shares are in basis points, rounded by largest remainder so each side adds up to exactly 100%.
 - Fixed commitments = total of spending categories marked so; the rest is other spending.
-- Group key = normalized description with sequences of digits removed and spaces collapsed; calculated on read.
+- Group key = normalized description with sequences of digits removed and spaces collapsed; calculated on read; the normalized description itself when no letter is left. A rule proposed for a group uses the rule text of a description, never the key or the name of the group: with the number removed from the middle, those are not contained in the descriptions.
 
 ---
 
@@ -594,7 +615,7 @@ TDD is on (red → green → refactor), starting from the acceptance criterion.
 
 Coverage: at least 80% of lines in the back end and in the interface, enforced by the test commands.
 
-**Test runs never touch the person's data (F5).** Every test run — business, end to end, accessibility, performance — starts the application with the storage location set to a fresh temporary folder and a port other than the default one. The end-to-end harness resolves the storage location before starting anything and **fails if it is the default per-user folder**; the business tests build their application through one helper that takes only a temporary folder. The pipeline runs its tests the same way and only then touches the real instance (section 8).
+**Test runs never touch the person's data (F5).** Every test run — business, end to end, accessibility, performance — starts the application with the storage location set to a fresh temporary folder and on a free port, whose address is read from `session.address` in that folder. The end-to-end harness resolves the storage location before starting anything and **fails if it is the default per-user folder**; the business tests build their application through one helper that takes only a temporary folder. The pipeline runs its tests the same way and only then touches the real instance (section 8).
 
 **Fixtures (F7, F11).** Real statement files are never inside the repository tree: the user keeps them in a folder outside it, named by the environment variable `BANK_CLASSIFIER_SAMPLES_DIR`, read-only for the team, and deletes them when the import specs are accepted. Specs, tasks, tests and reports describe only the **structure** seen in a real file (header texts, separators, formats, position of title and footer rows) with invented values — never a real row. Every fixture is invented and labelled as synthetic; binary fixtures (`.xls`) have their document properties removed and a test fails when a fixture carries an author or "last saved by" value.
 
@@ -613,7 +634,7 @@ Commands. The column `rust` is the one in force and is what `verify` in `config.
 | `verify.secret_scan` | `gitleaks detect --no-banner` | `sh scripts/secret-scan` (F7) |
 | `verify.dependency_audit` | `uv run --project backend pip-audit && pnpm --dir web audit --prod` | `sh scripts/dependency-audit` (F6) |
 
-`scripts/secret-scan` (F7) runs, over the tracked files: `gitleaks detect --no-banner` with the repository's `.gitleaks.toml`, which adds to the default rules a Portuguese IBAN (`PT50` followed by 21 digits, spaces allowed), a 16-digit card number, and a 9-digit Portuguese tax or phone number in data-like files (fixtures, specs, tests — lock files excluded); and a check that no tracked file has the extension or the content type of a statement (`.csv`, `.xls`, `.xlsx`) outside the two fixture folders (`backend/app/tests/fixtures`, `web/e2e/fixtures`). Synthetic fixtures use values that cannot be real (IBAN `PT50 0000 …`, phone `900 000 000`), listed in the allow-list of `.gitleaks.toml`.
+`scripts/secret-scan` (F7) runs over the staged content, the working copy of tracked files and every untracked file that is not ignored: `gitleaks detect --no-banner` with the repository's `.gitleaks.toml`, which adds to the default rules a Portuguese IBAN (`PT50` followed by 21 digits, spaces allowed), a 16-digit card number, and a 9-digit Portuguese tax or phone number in data-like files (fixtures, specs, tests — lock files excluded); and a check that none of those files has the extension or the content type of a statement (`.csv`, `.xls`, `.xlsx`) or is a `.env`, outside the two fixture folders (`backend/app/tests/fixtures`, `web/e2e/fixtures`). Text in UTF-16, with or without a byte-order mark, is decoded before the search, in the history too, because the real exports use it. `.gitignore` ignores the same names outside the fixture folders. `scripts/secret-scan-test` proves each case on a throw-away repository with invented values; from SP-002 on `verify.secret_scan` is `sh scripts/secret-scan-test && sh scripts/secret-scan`. Whoever commits runs the scan after staging and before the commit, and again before a push. Synthetic fixtures use values that cannot be real (IBAN `PT50 0000 …`, phone `900 000 000`), listed in the allow-list of `.gitleaks.toml`.
 
 `scripts/dependency-audit` (F6) runs, in order, and **fails — never passes — when the advisory database is missing, could not be fetched in this run, or its last commit is older than 7 days**:
 
@@ -642,13 +663,13 @@ In the `rust` variant unit tests live beside the code they test (the language's 
 1. **Statement file → process.** Untrusted content.
 2. **Browser → process.** The loopback address can be reached by any page open in the person's browser, not only by the product's interface. This is the boundary a local web application most often gets wrong.
 3. **Process → disk.** The store holds everything sensitive, in clear, protected by the computer's user account (owner-only file permissions).
-4. **Other accounts and programs on the same computer → process (F1).** A loopback port can be reached by every operating-system account and every local program, and they can set `Host` and `Origin` as they like. What stops them is the start-up token, which they can obtain only by reading a file that the store's own permissions protect — so the API is exactly as protected as the store file, no less.
+4. **Other accounts and programs on the same computer → process (F1).** A loopback port can be reached by every operating-system account and every local program, and they can set `Host` and `Origin` as they like. What stops them is the start-up token, which they can obtain only by reading a file that the store's own permissions protect — so the API is exactly as protected as the store file, no less. While the product is stopped they can also listen on a port it used and leave a service worker in the person's browser for that address; a new free port at each start makes it useless ([[0015-free-port-at-each-start-and-one-instance-per-data-folder]]).
 
 ### 7.2 Authentication and authorization
 
 - **No sign-in in the MVP** — the PRD's accepted risk on a shared computer ([[0004-owner-on-every-record-no-sign-in-in-mvp]]). Every use case receives the owner from the `CurrentOwner` port and every query is scoped to it, so authorization already has a place to live.
-- **Start-up token (F1, decided by the user)** — [[0010-start-up-token-on-the-loopback-api]]. At every start the process generates a random token (two version-4 UUIDs from the operating system's random source, 244 random bits; no added dependency), keeps it in memory only, and requires it on every `/api` request except `GET /api/health`, compared in constant time. It is not sign-in: there is no account, no password and nothing to remember. The person receives it without doing anything: the process writes the address `http://127.0.0.1:<port>/#token=<token>` to the terminal it was started from (only when its output is a terminal, never through the log), and writes the token to the file `session.token` in the storage folder with owner-only permissions (replaced at each start, removed on a clean stop) — `scripts/start`, the pipeline's smoke check and the test harness read it there. The interface takes the token from the fragment (a fragment is never sent to a server), removes it from the address at once, keeps it in the tab's session storage and sends it as `Authorization: Bearer`. Opened without a token — a bookmark, another account, a stale tab after a restart — the interface shows one screen saying to open the product from the address shown at start-up, and no data.
-- The process **refuses to start** if configured to listen on anything but a loopback address. The setting is accepted only as an IP literal and judged after parsing (`0.0.0.0`, `::` and any host name are refused) (F9). This turns the PRD's condition "publishing without sign-in is not allowed" into a property of the product instead of a promise. Publication replaces `CurrentOwner` with the signed-in user and removes the refusal — in that order.
+- **Start-up token (F1, decided by the user)** — [[0010-start-up-token-on-the-loopback-api]]. At every start the process generates a random token (two version-4 UUIDs from the operating system's random source, 244 random bits; no added dependency), keeps it in memory only, and requires it on every `/api` request except `GET /api/health`, compared in constant time. It is not sign-in: there is no account, no password and nothing to remember. The port is a free one chosen by the operating system at each start, unless `BANK_CLASSIFIER_PORT` fixes it. The person receives the address without doing anything: the process writes the address `http://127.0.0.1:<port>/#token=<token>` to the terminal it was started from (only when its output is a terminal, never through the log), and writes the token to the file `session.token` in the storage folder with owner-only permissions (replaced at each start, removed on a clean stop), beside `session.address`, which holds the address without the token — the pipeline's smoke check and the test harness read both there. The interface takes the token from the fragment (a fragment is never sent to a server), removes it from the address at once, keeps it in the tab's session storage and sends it as `Authorization: Bearer`. Opened without a token — a bookmark, another account, a stale tab after a restart — the interface shows one screen saying to open the product from the address shown at start-up, and no data. A lock on `instance.lock` allows one instance per data folder; it is taken before anything else in the folder is touched, and the port is bound before the two session files are written (SP-002).
+- The process **refuses to start** if configured to listen on anything but `127.0.0.1`. The setting is accepted only as an IP literal and judged after parsing (`0.0.0.0`, `::`, `::1`, other `127.x.x.x` addresses and any host name are refused) (F9). This turns the PRD's condition "publishing without sign-in is not allowed" into a property of the product instead of a promise. Publication replaces `CurrentOwner` with the signed-in user and removes the refusal — in that order.
 
 ### 7.3 Data classification
 
@@ -656,7 +677,7 @@ In the `rust` variant unit tests live beside the code they test (the language's 
 |---|---|---|
 | Sensitive (personal financial data, including third parties' names) | Transactions, descriptions, amounts, account names, file names, rules, the person's categories, every report | Only in the store file and in API responses to the local interface. Never in logs, never in the repository, never in a URL path, query string or screen address — these carry opaque identifiers, months and enumerated values only (F4) — never in the browser's storage or cache, never sent out. |
 | Not sensitive | Starting data, error codes, counts, identifiers, durations | May appear in logs. |
-| Secret, short-lived | The start-up token | In the process's memory, in `session.token` (owner-only) and in the tab's session storage. Never in logs, never in a query string, useless once the process stops. |
+| Secret, short-lived | The start-up token | In the process's memory, in `session.token` (owner-only) and in the tab's session storage — the only thing the interface stores in the browser. Each start is a new origin, so nothing may rely on browser storage between runs; what must be remembered goes to the store. Never in logs, never in a query string, useless once the process stops. |
 
 ### 7.4 How each security requirement is met
 
@@ -664,10 +685,10 @@ In the `rust` variant unit tests live beside the code they test (the language's 
 |---|---|
 | Not reachable from other machines (PRD §7) | Listens on loopback only; start-up refusal otherwise. |
 | Other web pages must not drive the product (boundary 2) | The API accepts a request only when its `Host` is `127.0.0.1:<port>` or `localhost:<port>` (stops DNS rebinding) and, for every request that changes data, when its `Origin` is `http://` followed by one of the same two values (a missing `Origin` is refused). No cross-origin headers are ever returned. Every response carries `X-Content-Type-Options: nosniff`, `Cross-Origin-Resource-Policy: same-origin`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` and the policy `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`; every `/api` response also `Cache-Control: no-store`. The interface keeps no financial data in browser storage. [[0007-protect-the-loopback-api-from-other-web-pages]] (F9) |
-| Other accounts and programs on the computer must not reach the data (boundary 4, F1) | Start-up token on every `/api` request, section 7.2. [[0010-start-up-token-on-the-loopback-api]] |
+| Other accounts and programs on the computer must not reach the data (boundary 4, F1) | Start-up token on every `/api` request, and a free port at each start so that nothing planted on an earlier address applies, section 7.2. [[0010-start-up-token-on-the-loopback-api]], [[0015-free-port-at-each-start-and-one-instance-per-data-folder]] |
 | SR-1 nothing leaves the machine | No outbound call exists in the code; all assets bundled; content security policy restricted to the product's own origin; end-to-end test with the network blocked. |
-| SR-2 the file is not kept | The file is held in memory only, bounded by the size limit, and discarded when the request ends. It is never written to a temporary or permanent location; a business test inspects the storage and temporary folders after an import. |
-| SR-3 one known place | One store file in the per-user data folder of the operating system, overridable by a setting; the settings screen shows the path. The folder, the store file, its journal, the pre-migration copy and `session.token` are created readable by the owner only on every system that has such permissions; a folder readable by others is reported at start-up and in the settings screen (F8). |
+| SR-2 the file is not kept | The file is held in memory only, bounded by the size limit, and discarded when the request ends. It is never written to a temporary or permanent location. The lines outside the table (account number, balances) and the row balance are not stored, logged or, for the former, shown (S-001/AC-14). A business test inspects the storage and temporary folders after an import. |
+| SR-3 one known place | One store file in the per-user data folder of the operating system, overridable by a setting; the settings screen shows the path. The folder, the store file, its journal, the pre-migration copy and `session.token` are created readable by the owner only on every system that has such permissions; a folder that others can read **or write** is reported at start-up and in the settings screen (F8, C3). |
 | SR-4 no real data in the repository | The store lives outside the repository by default; ignore rules for data and sample folders from the first commit; tests build their own invented files. Real samples from the user stay outside the repository tree and only their structure is written down; `scripts/secret-scan` also looks for IBANs, card numbers and tax or phone numbers and refuses statement files outside the fixture folders (section 6; F7). |
 | SR-5 untrusted files | Size checked while receiving; type decided from content; limits on rows, columns, cell length, archive entries, uncompressed bytes **as actually produced** and parse time (section 5.1; F2); spreadsheet parser used in values-only mode behind the `StatementReader` port; no macro, formula or external link is ever acted on. A panic is contained; an abort is not, and section 5.1 says what the person sees. |
 | SR-6 text is text | The interface renders descriptions only as text nodes — raw HTML insertion is forbidden by a lint rule — and the content security policy forbids inline script. |
@@ -677,7 +698,7 @@ In the `rust` variant unit tests live beside the code they test (the language's 
 | SR-10 real deletion | Removing rows, not flagging them, overwritten as they go (`secure_delete`); store compacted and the pre-migration copy removed after "delete all"; no description in any address, so nothing of it stays in the browser history (F4, F8); confirmation is an interface step, and the delete-all request must state `confirmed: true`. |
 | Dependencies | Only the approved list (section 9); `scripts/dependency-audit` in `verify`, which fails without a fresh advisory database and checks licences and sources of the whole tree (section 6; F6). |
 
-**Residual risks, accepted by the PRD or to be decided:** data at rest is not encrypted (pitch suggestion 5); anyone with access to the computer's user account can read it. Deleted content may remain in the operating system's own file-system journal or backups — outside the product's reach. A program running **as the person's own account** can read the store file and the token file; the start-up token protects against other accounts, not against that.
+**Residual risks, accepted by the PRD or to be decided:** data at rest is not encrypted (pitch suggestion 5); anyone with access to the computer's user account can read it. Deleted content may remain in the operating system's own file-system journal or backups — outside the product's reach. A person who fixes the port by the setting, or a start that happens to receive a port where a worker was planted, is exposed to finding C1 ([[0015-free-port-at-each-start-and-one-instance-per-data-folder]]). A program running **as the person's own account** can read the store file and the token file; the start-up token protects against other accounts, not against that.
 
 **Design-audit findings and where they were closed.** F1 start-up token — 7.2, ADR 0010. F2 measured limits and containment — 5.1. F3 log content — 5. F4 no description in addresses — 3.1, 3.2, 7.3. F5 test isolation and pre-migration copy — 6, 4.2, 8. F6 dependency gate — 6. F7 real samples and scan — 6. Low findings closed here because they were cheap: F8 (permissions, `secure_delete`, journal mode — 4.2), F9 (exact `Host`/`Origin`, headers, policy — 7.4, ADR 0007), F10 (bounds — 3.1, 3.2), F11 (i) and (iii) (no documentation interface; clean fixtures — 3.1, 6), F12 (section 7.5). **Accepted, with the reason:** F11 (ii) — the release date of every crate is not copied into section 9.3, because the table would be stale at the first update; instead `cargo deny` warns on unmaintained crates at every run and SP-001 records the dates of the locked versions in its report. Whether utoipa can be kept out of the shipped executable behind a test-only feature (F11 (i), second half) is settled in SP-001 against the installed version; if it cannot, it stays compiled in but serves nothing.
 
@@ -692,18 +713,18 @@ Conditions, not MVP work — one list so that nobody reads a shorter one elsewhe
 Decided by the user (OQ-3): **this computer only, pipeline as a local script** — [[0009-local-delivery-pipeline-as-a-local-script]].
 
 - **Deployable:** one — the application: the process that serves the API and the already-built interface, plus the starting-data file. The store is created on first start. Its form depends on the back-end variant (section 10.1): a folder run by the Python runtime, or one executable file.
-- **Configuration:** from the environment only — listening address and port, storage location, limits. Defaults make it run with no configuration.
-- **Delivery branch:** `main` (proposed; `deploy.branch` is empty). No repository exists yet; the first commit needs the user's yes (`git.commit: ask_first`). There is no remote: nothing is pushed anywhere.
+- **Configuration:** from the environment only — listening port (free by default), listening address (only `127.0.0.1` is accepted), storage location, limits. Defaults make it run with no configuration.
+- **Delivery branch:** `main` (proposed; `deploy.branch` is empty). The repository has a GitHub remote, reported as public by the security audit; the user authorized commits and pushes to `main` on 2026-12-26. There is no hosted pipeline.
 - **Environments:** exactly one, `local` — the application built from `main` and running on this computer on the loopback address. No `staging`, no `production`: a hosted environment reachable from the internet is not available to the MVP (no sign-in; PRD §7), and the user chose not to add a git host or a container.
 - **The pipeline is a script in the repository** (`scripts/pipeline`, plain `sh`), run on this machine by the deploy role after each commit on `main` — and by anyone, by hand, with the same result. It does, in order, and stops at the first failure:
-  1. every `verify` command of `config.yml` (section 6), from a clean checkout of the commit, not from the working folder — with the tests on a temporary store and a non-default port, never the person's store (F5), and failing when the dependency audit could not fetch a fresh advisory database (F6);
+  1. every `verify` command of `config.yml` (section 6), from a clean checkout of the commit, not from the working folder — with the tests on a temporary store and a free port, never the person's store (F5), and failing when the dependency audit could not fetch a fresh advisory database (F6);
   2. `sh .develop/team/scripts/ledger.sh verify` and `sh .develop/team/scripts/audit.sh`;
   3. builds the application from that commit;
   4. stops the previous local instance **that the script itself started** (recorded process id), starts the new one on the person's store — a pending migration first copies the store file beside it (section 4.2; F5);
-  5. smoke check: `GET /api/health` answers, a request without the start-up token is refused with `401`, one with the token read from `session.token` is accepted, and the first screen loads; the result is written to the cycle's `deploy.md`.
+  5. smoke check, at the address read from `session.address`: `GET /api/health` answers, a request without the start-up token is refused with `401`, one with the token read from `session.token` is accepted, and the first screen loads; the result is written to the cycle's `deploy.md`.
 - **Starting it by hand:** one command, `scripts/start`.
 
-**What `deploy` in `config.yml` says** (written into `config.yml` with revision 3; the default port is 8765):
+**What `deploy` in `config.yml` says** (written into `config.yml` with revision 3; the `url` line changes when T-039 of SP-002 is built, since the port is then a new one at each start):
 
 ```yaml
 deploy:
@@ -711,7 +732,7 @@ deploy:
   branch: main
   environments:
     - name: local
-      url: http://127.0.0.1:8765     # default port, overridable by a setting
+      url: http://127.0.0.1          # no fixed port: the full address is printed at start-up and kept in session.address (ADR 0015)
       how: sh scripts/pipeline       # command, run on this computer
       confirm: false
 ```
@@ -721,7 +742,7 @@ The `staging` and `production` entries are removed. The `production` approval po
 **What this choice does not give** (accepted with OQ-3, stated so nobody assumes otherwise):
 
 - The "independent re-run" of the evidence (protocol, layer 2) happens on the same machine and under the same account as the work. The script re-runs everything from a clean checkout, which catches "it only worked in my folder", but it is not a second party. Layer 3 (protected branch, no force-push, required checks) does not exist without a git host. Moving to option b of the old OQ-3 (private repository with a hosted pipeline) adds both later without changing the design: the hosted pipeline calls the same `scripts/pipeline` steps 1–2.
-- The repository exists only on this computer. Until the user adds a remote or a backup, losing the machine loses the work.
+- Work that was not pushed to the remote exists only on this computer.
 
 This section is the brief for the foundation spec (`SP-001`): skeleton, `contracts/openapi.yaml`, migrations runner, health endpoint, `scripts/pipeline` and `scripts/start` with all `verify` commands, the loopback, origin and start-up-token protections, the logging function, the two scan scripts, and the end-to-end harness with the network blocked and the store isolated. The store, the migrations runner and the starting data come with SP-002.
 
@@ -755,6 +776,8 @@ Versions are the current stable ones on 2026-12-26 (read from the npm registry a
 | C16 | eslint-plugin-jsx-a11y | Accessibility lint | MIT | front end, dev |
 | C17 | openapi-typescript | Types generated from the contract | MIT | front end, dev |
 | C18 | gitleaks | Secret scan (command-line tool) | MIT | pipeline |
+| C19 | @types/react | Types of C1 (added on the orchestrator's instruction, 2026-12-27) | MIT | front end, dev |
+| C20 | @types/react-dom | Types of C2 (same) | MIT | front end, dev |
 
 Deliberately **not** used: a chart library (two small charts drawn as SVG from the table's data), a state or data-fetching library, an internationalisation library (one language; a typed message catalogue), a CSS framework.
 
@@ -789,12 +812,12 @@ Versions, licences and last-update dates read from crates.io today. Rust itself:
 | R3 | serde | 1.0.230 | Schemas at the API boundary | MIT OR Apache-2.0 |
 | R4 | serde_json | 1.0.157 | JSON; the structured log line; the starting-data file | MIT OR Apache-2.0 |
 | R5 | rusqlite (feature `bundled`) | 0.44.0 (2026-12-10) | SQLite driver, with SQLite itself compiled into the executable | MIT (SQLite: public domain) |
-| R6 | calamine (feature `dates`) | 0.41.0 (2026-12-24) | Reading `.xlsx` **and** `.xls`, values only | MIT |
+| R6 | calamine (**without** the feature `dates`, which needs chrono) | 0.41.0 (2026-12-24) | Reading `.xlsx` **and** `.xls`, values only | MIT |
 | R7 | zip | 9.10.1 (2026-12-22) | Decompressing each entry of a spreadsheet under a byte counter, so the uncompressed size is measured and not taken from what the file declares (already present through calamine) | MIT |
 | R8 | csv | 1.4.0 | Reading CSV | Unlicense OR MIT |
-| R9 | encoding_rs | 0.8.44 (2026-10-30) | Windows-1252 | (Apache-2.0 OR MIT) AND BSD-3-Clause |
+| R9 | encoding_rs | 0.8.44 (2026-10-30) | Windows-1252 and UTF-16 | (Apache-2.0 OR MIT) AND BSD-3-Clause |
 | R10 | unicode-normalization | 0.1.26 | Accent folding in `normalize` | (MIT OR Apache-2.0) AND Unicode-3.0 |
-| R11 | chrono | 0.4.46 | Dates, months, UTC instants (the language has no date type) | MIT OR Apache-2.0 |
+| R11 | time (no default features, `std`) — replaces chrono, unmaintained: [[0013-date-library-time-instead-of-chrono]] | 0.3.55 (2026-08-01) | Dates, months, UTC instants (the language has no date type) | MIT OR Apache-2.0 |
 | R12 | uuid (feature `v4`) | 1.30.0 | Identifiers; the random start-up token | Apache-2.0 OR MIT |
 | R13 | thiserror | 2.0.24 | Error types | MIT OR Apache-2.0 |
 | R14 | rust-embed | 8.14.0 (2026-11-11) | The built interface inside the executable | MIT |
@@ -835,7 +858,7 @@ Setting `backend_variant` in the frontmatter to `rust` or `python` selects one c
 | Store | standard-library `sqlite3`; plain SQL migrations read from the package | rusqlite with SQLite compiled in; plain SQL migrations embedded in the executable |
 | Statement readers | CSV: standard library. `.xlsx`: openpyxl read-only, values only, with defusedxml. `.xls`: xlrd. Three parsers behind `StatementReader` | CSV: `csv`. `.xlsx` and `.xls`: calamine, values only. One spreadsheet parser behind `StatementReader` |
 | Text and money | Windows-1252 and accent folding from the standard library; `decimal` for parsing into cents | encoding_rs; unicode-normalization; own parser from text into `i64` cents |
-| How the dependency rule is kept | By convention plus a lint rule on imports (`domain`/`application` may not import fastapi, sqlite3, openpyxl…) | By the build: `core` is a separate crate whose manifest lists only chrono and thiserror, so the domain and the use cases **cannot** import the HTTP, store or reader libraries |
+| How the dependency rule is kept | By convention plus a lint rule on imports (`domain`/`application` may not import fastapi, sqlite3, openpyxl…) | By the build: `core` is a separate crate whose manifest lists only time, thiserror and unicode-normalization, so the domain and the use cases **cannot** import the HTTP, store or reader libraries |
 | Ports | Protocol classes | Traits, synchronous. A request runs its use case on a blocking thread, which also contains a parser that **panics** on a hostile file: the panic becomes the `file_not_readable` error and the process stays up (the release profile keeps `panic = "unwind"`). An abort — memory exhaustion, stack overflow — is not contained (section 5.1). Own code carries `#![forbid(unsafe_code)]` |
 | Contract test | FastAPI's generated OpenAPI compared with `contracts/openapi.yaml` | utoipa's generated OpenAPI compared with `contracts/openapi.yaml` |
 | Back-end tests | pytest, pytest-cov; httpx against the application | `cargo test`; axum-test against the application; cargo-llvm-cov |
@@ -884,7 +907,7 @@ backend/
 ```
 backend/
   Cargo.toml, Cargo.lock, deny.toml      # workspace of two crates
-  core/                # crate bank_classifier_core: domain + application. Depends on chrono and thiserror only
+  core/                # crate bank_classifier_core: domain + application. Depends on time, thiserror and unicode-normalization only
     src/
       shared/          # Money, Direction, Month, OwnerId, normalize
       importing/       # domain, application (use cases and the ports they need)
@@ -899,12 +922,12 @@ backend/
       datacontrol/     # http
       platform/        # composition root, settings, request protection, logging, migrations runner, embedded interface
     migrations/        # 0001_*.sql …
-    starting_data/     # starting-data.pt-PT.json
+    starting_data/     # starting-data.pt-PT.json, column-names.pt-PT.json
     tests/business/    # one file per story; real HTTP adapter, real store in a temporary folder
     tests/fixtures/    # small invented statement files, labelled synthetic; document properties removed
 ```
 
-`normalize` needs unicode-normalization, so in the `rust` variant `core` lists three crates, not two, if the function stays in the shared kernel as designed; the alternative — a `TextNormalizer` port — was weighed for SP-002 and not taken: `normalize` is a pure function of the shared kernel, so `core` lists chrono, thiserror and unicode-normalization.
+`normalize` needs unicode-normalization, so in the `rust` variant `core` lists three crates, not two, if the function stays in the shared kernel as designed; the alternative — a `TextNormalizer` port — was weighed for SP-002 and not taken: `normalize` is a pure function of the shared kernel, so `core` lists time, thiserror and unicode-normalization.
 
 ---
 
@@ -973,14 +996,14 @@ Decided by the user on 2026-12-26: **Rust** (variant `rust`). The evaluation bel
 
 ### Points for the specs round (requirements, for the PO — none blocks this design)
 
-Still open after the specs round. They are listed in `specs/plan.md` under "Open requirement points" with the spec each one blocks; each spec states the design's working assumption and waits for the PO's answer.
+**All resolved on 2026-12-27** ([[discovery]]; the record with the spec each one revised is in [[plan]]). The list is kept as it was asked, with the answer to each.
 
-1. S-003 AC-3 says matching transactions "take the new category"; AC-7 says the longer rule wins. When a new rule matches a transaction that an existing longer rule also matches, the design applies AC-7 (the transaction keeps the longer rule's category).
-2. S-004 AC-6 implies a category's kind can be changed; no criterion describes it. The contract allows it for non-system categories; changing away from `spending` clears the fixed-commitment mark.
-3. S-004 AC-5: transactions moved by a category deletion keep their source if set by hand; the others become `default` in the receiving category and stay there until a rule matches them.
-4. "Por categorizar" has its own kind (`uncategorized`); how its kind is labelled in the categories screen (S-004 AC-1) is for the spec.
-5. A5 is applied literally: a row equal to a transaction of an earlier import is skipped, however many equal rows the earlier import had.
-6. S-002 AC-9 for formula cells: the design guarantees nothing is calculated; whether a formula cell shows its text or its last stored value depends on the format (`.xlsx` can give either, `.xls` only the stored value) and is fixed in the spec.
+1. S-003 AC-3 says matching transactions "take the new category"; AC-7 says the longer rule wins. When a new rule matches a transaction that an existing longer rule also matches, the design applies AC-7 (the transaction keeps the longer rule's category). → *Answer: the older rule wins, whatever the length ([[0011-rule-precedence-the-oldest-rule-wins]]).*
+2. S-004 AC-6 implies a category's kind can be changed; no criterion describes it. The contract allows it for non-system categories; changing away from `spending` clears the fixed-commitment mark. → *Confirmed, after a confirmation with the number of transactions (S-004/AC-11).*
+3. S-004 AC-5: transactions moved by a category deletion keep their source if set by hand; the others become `default` in the receiving category and stay there until a rule matches them. → *Confirmed (S-004/AC-5).*
+4. "Por categorizar" has its own kind (`uncategorized`); how its kind is labelled in the categories screen (S-004 AC-1) is for the spec. → *"Por categorizar (conta como receita ou despesa conforme o sinal)".*
+5. A5 is applied literally: a row equal to a transaction of an earlier import is skipped, however many equal rows the earlier import had. → *Changed: compared by count (S-002/AC-11).*
+6. S-002 AC-9 for formula cells: the design guarantees nothing is calculated; whether a formula cell shows its text or its last stored value depends on the format (`.xlsx` can give either, `.xls` only the stored value) and is fixed in the spec. → *The stored value, otherwise empty; never the formula text (S-002/AC-9).*
 
 ---
 
@@ -988,10 +1011,11 @@ Still open after the specs round. They are listed in `specs/plan.md` under "Open
 
 | Risk | Effect | Answer |
 |---|---|---|
-| Real export files differ from what PRD A1/A2 assume (title rows, footers, card files only as PDF, odd number formats) | Import specs are wrong | Reading is isolated behind `StatementReader` and one parsing module; the preview shows the reading before anything is stored. The user's sample files have **not** arrived. The import specs (SP-003, SP-005, SP-007, SP-011) are written against synthetic fixtures modelled on documented Portuguese export layouts, say which parts depend on real files, and are revised when the files arrive. |
+| Real export files differ from what PRD A1/A2 assume (title rows, footers, card files only as PDF, odd number formats) | Import specs are wrong | Reading is isolated behind `StatementReader` and one parsing module; the preview shows the reading before anything is stored. Real CSV exports of one bank, checking account and card, arrived on 2026-12-27 and SP-003, SP-007 and SP-011 were revised to match; an optional test runs on the person's own files. Excel files and other banks have not been seen: SP-005 says which parts depend on them. |
 | Amount convention guessed wrong for a file | Wrong totals — the worst failure for trust | Decided per file, shown in the preview; totals are checkable against the list to the cent. |
 | A web page attacks the local address | Data read or deleted without the person knowing | Host and origin checks, no cross-origin headers, tested in the foundation. |
-| Another account or program on the same computer calls the API | Data read or deleted | Start-up token (section 7.2), tested in the foundation and in the pipeline's smoke check. |
+| The sign of a card file read the wrong way round | Purchases counted as income | Proposed from the majority of the amounts, shown as Saída/Entrada on the first rows before importing (SP-011). |
+| Another account or program on the same computer calls the API | Data read or deleted | Start-up token (section 7.2), tested in the foundation and in the pipeline's smoke check; a free port at each start, tested end to end with a planted worker (SP-002). |
 | The person opens the product from a bookmark or after a restart and has no token | Sees the "open from the start-up address" screen instead of the data | Accepted cost of F1; `scripts/start` prints the address every time. A friendlier hand-over (the process opening the browser itself) needs a dependency outside the approved list and is not designed. |
 | Calculating on read becomes slow | Reports over 2 s | Measured in the foundation with 20 000 transactions. The fallback — stored monthly totals — is an internal change of Reporting behind its port. |
 | Moving to a server database on publication | Store adapters rewritten | Accepted: ports stay, SQL changes. Cheaper than carrying an abstraction layer now. |

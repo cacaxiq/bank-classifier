@@ -15,7 +15,7 @@ Spec: [[SP-009-group-transactions-by-merchant]] · Story: [[S-006-group-transact
 
 ## What to do
 
-Screens "Grupos" and group detail as SP-009 Behavior 5: period, account and direction filters kept in the address as months, ids and enumerated values; the table; the detail; "Escolher categoria" for an uncategorized group opening the rule dialog of SP-006 pre-filled with the group's name.
+Screens "Grupos" and group detail as SP-009 Behavior 5: period, account and direction filters kept in the address as months, ids and enumerated values; the table; the detail; "Escolher categoria" for an uncategorized group opening the rule dialog of SP-006 pre-filled with the group's `rule_text`.
 
 ## Contracts and boundaries
 

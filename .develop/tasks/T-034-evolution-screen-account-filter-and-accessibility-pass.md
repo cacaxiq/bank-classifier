@@ -28,7 +28,7 @@ S-007/AC-9 to AC-13 (as seen).
 
 ## Required tests
 
-- UI: AC-9 to AC-12 — three engines.
+- UI: AC-9 to AC-12, AC-9 also with a history shorter than twelve months — three engines.
 - Accessibility: AC-13 — axe on both screens, scripted keyboard-only pass, assertions on names, captions and announcements. List the manual screen-reader pass for QA as not done by this task.
 
 ## Delivery notes

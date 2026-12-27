@@ -1,0 +1,54 @@
+import { useEffect, useState } from 'react';
+import { BrowserRouter, Route, Routes } from 'react-router';
+import { checkSession, type SessionState } from './api/client';
+import { takeTokenFromAddress } from './api/startup-token';
+import { HomeScreen } from './screens/HomeScreen';
+import { NotRespondingScreen } from './screens/NotRespondingScreen';
+import { OpenFromStartScreen } from './screens/OpenFromStartScreen';
+
+/** Decides, before any screen, whether this tab may talk to the application. */
+export function App() {
+  const [session, setSession] = useState<SessionState | 'checking'>('checking');
+
+  useEffect(() => {
+    let current = 0;
+    async function boot() {
+      const attempt = ++current;
+      takeTokenFromAddress();
+      const state = await checkSession();
+      if (attempt === current) {
+        setSession(state);
+      }
+    }
+    void boot();
+    // Opening the start-up address in a tab that already shows the product
+    // changes only the fragment: the browser does not load the page again.
+    function addressChanged() {
+      if (window.location.hash !== '') {
+        void boot();
+      }
+    }
+    window.addEventListener('hashchange', addressChanged);
+    return () => {
+      current = -1;
+      window.removeEventListener('hashchange', addressChanged);
+    };
+  }, []);
+
+  switch (session) {
+    case 'checking':
+      return <main aria-busy={true} />;
+    case 'refused':
+      return <OpenFromStartScreen />;
+    case 'unreachable':
+      return <NotRespondingScreen />;
+    case 'valid':
+      return (
+        <BrowserRouter>
+          <Routes>
+            <Route path="*" element={<HomeScreen />} />
+          </Routes>
+        </BrowserRouter>
+      );
+  }
+}

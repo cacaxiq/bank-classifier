@@ -1,0 +1,8 @@
+# No package may run a script on install.
+onlyBuiltDependencies: []
+strictDepBuilds: false
+# eslint-plugin-jsx-a11y 6.10.2 is the last release and does not name ESLint 10
+# yet; ESLint 9 is out of support. The rules used are exercised by the lint run.
+peerDependencyRules:
+  allowedVersions:
+    'eslint-plugin-jsx-a11y>eslint': '10'

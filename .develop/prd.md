@@ -4,7 +4,7 @@ title: PRD — Bank Classifier
 status: awaiting-approval
 date: 2026-12-26
 author: po
-version: 1
+version: 3
 ---
 
 # PRD — Bank Classifier
@@ -42,7 +42,7 @@ Each item is covered by the stories named; the acceptance criteria in the story 
 1. **Import** of CSV and Excel (`.xlsx`, `.xls`) statement files from any Portuguese bank, with a column mapping the person defines once and the product remembers per account; Portuguese date and number formats; amount in one signed column or in separate debit and credit columns; duplicates skipped on re-import; a rejected file explains why. — S-001, S-002
 2. **Accounts** of two types, checking account and credit card, each receiving its own files. — S-001, S-005
 3. **Categorization by rules** of every transaction, income and spending alike, with a starting set of categories and rules suited to Portugal (supermarkets, utilities, MB Way, Multibanco, direct debits, salary…) delivered as editable data. What no rule matches goes to "Por categorizar". — S-001
-4. **Learning from corrections:** changing a transaction's category offers a rule built from its description; once confirmed it applies to the other matching transactions and to future imports; a category chosen by hand is never overwritten by a rule. — S-003
+4. **Learning from corrections:** changing a transaction's category offers a rule built from its description; once confirmed it applies to the other matching transactions and to future imports; when two rules match the same transaction the older one wins, and the person is told when a new rule is held back by an older one; a category chosen by hand is never overwritten by a rule. — S-003
 5. **Categories and rules are the person's:** list, create, rename, delete; each category has a kind (income, spending, internal transfer) and spending categories can be marked as fixed commitment. — S-004
 6. **No double counting:** transactions in internal-transfer categories (card bill payment, transfers between own accounts) are left out of income and spending totals. — S-005
 7. **Grouping** of transactions by merchant or description, with count and total. — S-006
@@ -78,7 +78,7 @@ Kept here so nothing is lost; each needs the user's approval to enter scope.
 |---|---|
 | Language | All interface text in Portuguese of Portugal (pt-PT), not Brazilian Portuguese. Interface text is not hard-coded in the screens, so another language can be added later without rewriting them. |
 | Formats | Amounts shown as `1 234,56 €`; dates as `dd/mm/aaaa`; months by name in Portuguese; week starts on Monday. |
-| Import formats accepted | Dates `dd-mm-aaaa`, `dd/mm/aaaa`, `aaaa-mm-dd`; decimal comma with or without thousands separator (`1.234,56`, `1234,56`) and decimal point (`1234.56`); CSV separated by `;`, `,` or tab; text encodings UTF-8 and Windows-1252/ISO-8859-1 (accented characters must come out right). |
+| Import formats accepted | Dates `dd-mm-aaaa`, `dd/mm/aaaa`, `aaaa-mm-dd`; decimal comma with or without thousands separator (`1.234,56`, `1234,56`) and decimal point (`1234.56`); CSV separated by `;`, `,` or tab; text encodings UTF-8, Windows-1252/ISO-8859-1 and UTF-16 with or without a byte-order mark (accented characters must come out right). |
 | Performance *(assumption — targets to confirm)* | A file of 5 000 rows is imported and categorized in under 10 seconds; any report screen opens in under 2 seconds with 24 months and 20 000 transactions, on an ordinary laptop. |
 | Accuracy | Monthly totals of income and spending equal the sum of the bank's lines to the cent. Money is never rounded or held in a way that loses cents. |
 | Platforms | Runs on the person's computer (Windows, macOS, Linux) and is used through a current desktop browser (Chrome, Edge, Firefox, Safari). The technology is the architect's decision. |
@@ -98,7 +98,7 @@ Kept here so nothing is lost; each needs the user's approval to enter scope.
 
 **Data in transit and outside the machine.**
 - SR-1 The product sends no transaction data, description, amount, rule or file to any external service. No analytics, telemetry, error reporting, fonts, scripts or maps loaded from the internet.
-- SR-2 The uploaded file is read and not kept: after import only the extracted transactions remain; no copy of the original file is left in temporary or permanent storage.
+- SR-2 The uploaded file is read and not kept: after import only the extracted transactions remain; no copy of the original file is left in temporary or permanent storage. What the file says outside the table of movements (account number, holder, balances) and the balance of each row are not kept either.
 
 **Data at rest.**
 - SR-3 Data is stored only on the person's machine, in one place the person is told about (so they can back it up or delete it).
@@ -125,11 +125,11 @@ Kept here so nothing is lost; each needs the user's approval to enter scope.
 
 Marked as assumptions; each is to be confirmed or corrected.
 
-- **A1.** The user's banks offer a CSV or Excel export of movements for the checking account **and** for the credit card. *Weakest assumption; not confirmed by the research. To be tested with real files before S-001/S-002 are specified.*
-- **A2.** One row of the file is one transaction, with at least a date, a description and an amount (or debit and credit).
+- **A1.** The user's banks offer a CSV or Excel export of movements for the checking account **and** for the credit card. *Confirmed on 2026-12-27 for one bank, in CSV, for both account types ([[bank-export-formats]]); Excel and other banks are still unconfirmed.*
+- **A2.** One row of the file is one transaction, with at least a date, a description and an amount (or debit and credit). *Confirmed for the files seen; lines outside the table are not rows.*
 - **A3.** The description is enough to categorize most transactions; those that are not (transfers to a person) stay in "Por categorizar" until the person chooses.
-- **A4.** A rule is "the description contains this text", ignoring upper/lower case and accents, optionally limited to money in or money out. Nothing more elaborate is needed in the MVP.
-- **A5.** The same transaction appearing twice is recognised by same account, date, amount and description. Two genuinely identical purchases on the same day in the **same file** are both kept; the check applies only against earlier imports.
+- **A4.** A rule is "the description contains this text", ignoring upper/lower case and accents, optionally limited to money in or money out. Nothing more elaborate is needed in the MVP. When several rules match, the one created first decides (user decision, 2026-12-27): what is already defined has priority; the starting rules are the oldest, in the order of the starting list.
+- **A5.** The same transaction appearing twice is recognised by same account, date, amount and description. Two genuinely identical purchases on the same day in the **same file** are both kept; the check applies only against earlier imports, and by count: of *m* equal rows in a file, as many are skipped as the account already holds and the rest are added (S-002/AC-11).
 - **A6.** The transaction date used for the monthly report is the movement date chosen in the mapping (not the value date).
 - **A7.** A single person uses the product on a computer they trust.
 - **A8.** The performance and file-size figures in sections 6 and 7 are targets set by the PO, not measured needs.
@@ -150,3 +150,12 @@ Delivered with the product so the first report is useful; the person can change 
 | Date | Version | Change | Reason | Record |
 |---|---|---|---|---|
 | 2026-12-26 | 1 | First version | Round 2 of discovery, from the user's answers | — |
+| 2026-12-27 | 2 | **Rule precedence: the older rule wins.** S-003/AC-7 rewritten; AC-2, AC-3, AC-4 revised; AC-10 (the person is told when a new rule is held back and what to do) and AC-11 added; the notes "longer text wins" and "equal length: most recent wins" withdrawn. S-004/AC-8, AC-9, AC-10 aligned. Section 4 item 4 and A4 updated. | User decision on open point 1: what is already defined has priority | [[discovery]] "Requirement points resolved (2026-12-27)" |
+| 2026-12-27 | 2 | **Changing a category's kind** is allowed for every category except "Por categorizar", with a confirmation; leaving "Despesa" removes the fixed-commitment mark — S-004/AC-11 added. | Open point 2 (PO): S-004/AC-6 implied it and no criterion described it | same |
+| 2026-12-27 | 2 | **Deleting a category:** all its transactions go to the receiving category without re-evaluation; set by hand stays set by hand, the others are decided by no rule until a later rule matches them — S-004/AC-5 clarified. | Open point 3 (PO) | same |
+| 2026-12-27 | 2 | **Kind of "Por categorizar"** shown as "Por categorizar (conta como receita ou despesa conforme o sinal)" — S-004/AC-1 clarified. | Open point 4 (PO) | same |
+| 2026-12-27 | 2 | **Duplicates compared by count:** of *m* equal rows, as many are skipped as the account already holds, the rest are added — S-002/AC-11 added, A5 revised. | Open point 5 (PO): the literal reading could drop a real transaction without the person noticing | same |
+| 2026-12-27 | 2 | **Formula cells** show the stored value or nothing, never the formula text — S-002/AC-9 clarified. | Open point 6 (PO) | same |
+| 2026-12-27 | 2 | Four readings confirmed and written down: a rule's count is the transactions it decides, list ordered oldest first (S-004/AC-7); "last 12 months with data" (S-007/AC-9); a deleted import leaves the history (S-008/AC-1); starting rules are refreshed only by "delete all data" (S-008/AC-5). | Readings listed by the architect in [[plan]] | same |
+| 2026-12-27 | 3 | **Real bank exports, checking account and credit card** (written by the architect, holding the PO's pen for this revision only). S-001/AC-12 (the real layout), AC-13 (columns proposed from the header names) and AC-14 (account number and balances never shown, stored or logged) added; AC-7 clarified (lines outside the table are not rejected rows). S-002/AC-2 revised (header row proposed, text above it not shown) and AC-12 added (overlapping exports, each movement once). S-005/AC-2 revised (the sign choice is proposed). Section 6 (UTF-16), SR-2, A1 and A2 updated. | Real exports arrived; the first usable version must read them | [[bank-export-formats]] |
+| 2026-12-27 | 3 | **Rule proposed for a group:** S-006/AC-7 revised — pre-filled with the part that names the place, not the group's name. | Real descriptions carry a card number in the middle; a rule with the group's name, which has the number removed, would match only a minority of them | same |

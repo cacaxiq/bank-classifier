@@ -1,0 +1,31 @@
+# Audit of the Rust dependency tree; run by scripts/dependency-audit.
+
+[graph]
+all-features = true
+
+[advisories]
+# Fetched from GitHub in every run (rustsec.org is not used).
+db-urls = ["https://github.com/rustsec/advisory-db"]
+yanked = "deny"
+# Reported for the whole tree; scripts/dependency-audit lowers it to a warning.
+unmaintained = "all"
+unsound = "all"
+ignore = []
+
+[licenses]
+# Everything not listed is refused.
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "BSD-3-Clause",
+    "ISC",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
+allow-git = []

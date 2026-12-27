@@ -4,7 +4,7 @@ title: Repository skeleton, scans and pipeline scripts
 spec: SP-001
 story: 
 owner: infra
-status: pending         # pending | in-progress | in-review | in-qa | done | blocked
+status: done
 depends_on: []
 date: 2026-12-26
 ---
@@ -38,4 +38,31 @@ SP-001/TC-9 (and the scripts behind TC-1, finished in T-004).
 - `sh -n` (syntax) on every script.
 
 ## Delivery notes
-<!-- filled in by the dev: what was done, files, how to run the tests, open items -->
+
+**Done.** Layout, `.gitignore`, `.gitleaks.toml`, `backend/deny.toml`, `scripts/{start,secret-scan,dependency-audit,pipeline}`; also `.develop/infra.md` (infra role deliverable). Nothing committed.
+
+**Tools:** cargo/rustc 1.100.1, `llvm-tools` component, cargo-llvm-cov 0.9.4, cargo-deny 0.22.3, gitleaks 8.30.1 (built from source with go), Node.js 22.24.0, pnpm 10.28.0, Playwright 1.63.0 with its Chromium (revision 1243).
+
+**Checks run** (in a throwaway clone outside the repository, with the working folder committed there):
+
+| Check | Result |
+|---|---|
+| `sh -n` on the four scripts | passes |
+| `secret-scan`: Portuguese IBAN (with and without spaces); 16-digit card number; phone number in a test file; `.csv` outside the fixtures; `.xls` and `.xlsx` content under another name | exit 1 each |
+| `secret-scan`: synthetic `0000` IBAN in a `.csv` inside `web/e2e/fixtures` | exit 0 |
+| `secret-scan` on the repository as it is | **exit 1**: `.develop/export/{azure-devops,jira,work-items}.csv` are tracked. No other finding, history included |
+| `secret-scan` with those three untracked | exit 0 |
+| `dependency-audit` | exit 0; database really fetched from github.com/rustsec/advisory-db, commit `3efcfee5` of 2026-12-27; advisories, licences, sources ok; npm: no known vulnerability |
+| `dependency-audit` with the clock 8 days ahead | exit 2, NOT RUN |
+| `dependency-audit` with the network broken, with and without an earlier database | exit 2, NOT RUN |
+
+**Finding for the architect:** the database marks `chrono` (R11) as unmaintained since 2026-09-14 (RUSTSEC-2026-0543, no fixed version; it suggests jiff or time). It is a warning, as specified, and not a vulnerability; the locked version was released on 2026-12-10. No code uses chrono yet, so SP-002 is the cheap moment to decide.
+
+### Not verified
+- The scripts on macOS and Windows.
+
+### Skipped or deviated
+- The three planning exports were left tracked and the scan was not given an exception: both are decisions of the orchestrator.
+
+### Only the user can do
+- None.

@@ -42,3 +42,9 @@ author: architect
 - `verify.secret_scan` is `sh scripts/secret-scan`: gitleaks with added rules for Portuguese IBANs, card numbers and tax or phone numbers, plus a check that no statement file is tracked outside the fixture folders.
 - The smoke check also proves the start-up token: a request without it is refused, one with it is accepted ([[0010-start-up-token-on-the-loopback-api]]).
 - `config.yml` was edited by the architect with revision 3 of the architecture (not left to the foundation spec): `deploy.branch: main`, the single environment `local` at `http://127.0.0.1:8765`, `infra.provider: local`, `tools.ci` naming the local script.
+
+**2026-12-27 — after the security audit of cycle 01 (findings F1 to F3 and C1).**
+
+- "No remote" is no longer true. The repository has a remote on GitHub, reported as public by the audit, and the user authorized pushes to `main` on 2026-12-26. There is still no hosted pipeline. Consequence: personal data in a commit is published by the push, so the scan must look at files **before** the commit.
+- `scripts/secret-scan` also covers untracked files and decodes UTF-16 (SP-002, T-039). Whoever commits runs it after staging and before the commit, and again before a push.
+- The local environment has no fixed address: [[0015-free-port-at-each-start-and-one-instance-per-data-folder]]. The smoke check reads it from `session.address`.

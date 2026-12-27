@@ -44,3 +44,5 @@ At the HTTP adapter, before any use case:
   - Every response carries `X-Content-Type-Options: nosniff`, `Cross-Origin-Resource-Policy: same-origin`, `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY` and the content security policy `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'`. Every `/api` response also carries `Cache-Control: no-store`.
   - The interface keeps no financial data in browser storage; the only thing it keeps is the start-up token, in session storage.
 - Each rule has a test in the foundation (SP-001).
+
+**2026-12-27 — [[0015-free-port-at-each-start-and-one-instance-per-data-folder]].** The listening address is accepted only when it is `127.0.0.1`. `<port>` in the rules above is the port obtained by the bind. The `400` and `431` answers the HTTP library gives by itself, to requests it cannot parse, do not carry the headers of this record; they hold no data of the product. Accepted.

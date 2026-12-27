@@ -5,3 +5,5 @@
 5|closed|security|architect|medium|design|F5 End-to-end tests and migrations not isolated from the real data store
 6|closed|security|architect|medium|design|F6 Dependency gate must fail without a fresh advisory database
 7|closed|security|architect|medium|design|F7 No control for the user's real sample files
+8|closed|security|architect|medium|SP-001|Fixed port lets another account impersonate the product while it is stopped
+9|closed|security|infra|medium|SP-001|Secret scan must also read UTF-16 and statement files

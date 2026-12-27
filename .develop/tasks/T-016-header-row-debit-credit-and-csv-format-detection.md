@@ -15,9 +15,9 @@ Spec: [[SP-005-excel-files-header-row-and-more-formats]] · Story: [[S-002-excel
 
 ## What to do
 
-- Preview and import honour `header_row`; the preview returns the first 20 rows numbered (SP-005 Behavior 4).
-- `amount_mode: debit_credit` with its rules and the reject reason `debit_and_credit_both_filled` (Behavior 5).
-- CSV: separator detection, `aaaa-mm-dd`, the per-file decimal convention (Behavior 6).
+- Spreadsheet rows go through the table detection of SP-003 (T-037). Preview and import honour a `header_row` chosen by the person; the preview returns `header_candidates` with digits masked (SP-005 Behavior 4).
+- `amount_mode: debit_credit` with its rules, its proposal from the header names and the reject reason `debit_and_credit_both_filled` (Behavior 5).
+- CSV: separator detection, `aaaa-mm-dd` (Behavior 6). The decimal convention exists since SP-003; prove it for the files of AC-8.
 - Extend the contract file.
 
 ## Contracts and boundaries
@@ -31,7 +31,7 @@ S-002/AC-1 (import), AC-2, AC-3, AC-8.
 
 ## Required tests
 
-- Unit: separator detection, decimal convention, debit/credit, number cell to cents.
+- Unit: separator detection, header candidates and masking, debit/credit, number cell to cents.
 - Business: AC-1 (`.xlsx` and `.xls`), AC-2, AC-3, AC-8 with four synthetic files.
 
 ## Delivery notes

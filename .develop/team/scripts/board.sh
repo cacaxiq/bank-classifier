@@ -5,6 +5,7 @@
 #   board.sh agent <name> <idle|working|done|blocked> [what it is doing]
 #   board.sh event <from> <to> <reference> <text>
 #   board.sh finding <from> <to> <type> <reference> <summary>
+#   board.sh skill <agent> <skill>       the skill the agent is using now
 #   board.sh resolve <finding number>
 #   board.sh approve <what> <approved|rejected> [note]   records who decided, in approvals.log
 #   board.sh cost <agent> <tokens> [reference]   records usage; exit 3 when a budget limit is reached
@@ -14,13 +15,14 @@
 #   .develop/activity.log        time|from|to|reference|text   (append-only)
 #   .develop/board/agents.txt    name|status|doing
 #   .develop/board/findings.txt  number|open or closed|from|to|type|reference|summary
+#   .develop/board/skills.txt   time|agent|skill
 #   .develop/cost.log            time|agent|reference|tokens   (append-only)
 
 D=.develop
 B=$D/board
 [ -d "$D" ] || { echo "No .develop/ here. Run this from the project root." >&2; exit 1; }
 mkdir -p "$B"
-touch "$B/agents.txt" "$B/findings.txt" "$D/activity.log" "$D/cost.log"
+touch "$B/agents.txt" "$B/findings.txt" "$B/skills.txt" "$D/activity.log" "$D/cost.log"
 
 # budget: project config first, then the user preferences
 budget() { # key
@@ -62,6 +64,10 @@ case "$cmd" in
     printf '%s|%s|%s|%s|%s\n' "$(now)" "$from" "$to" "$ref" "Finding $n ($type): $text" >> "$D/activity.log"
     echo "finding $n"
     ;;
+  skill)
+    [ $# -ge 2 ] || { echo "usage: board.sh skill <agent> <skill>" >&2; exit 1; }
+    printf '%s|%s|%s\n' "$(now)" "$(clean "$1")" "$(clean "${2#develop:}")" >> "$B/skills.txt"
+    ;;
   resolve)
     [ $# -ge 1 ] || { echo "usage: board.sh resolve <finding number>" >&2; exit 1; }
     awk -F'|' -v n="$1" 'BEGIN{OFS="|"} $1==n{$2="closed"} {print}' "$B/findings.txt" > "$B/findings.tmp" && mv "$B/findings.tmp" "$B/findings.txt"
@@ -71,7 +77,7 @@ case "$cmd" in
     [ $# -ge 2 ] || { echo "usage: board.sh approve <what> <approved|rejected> [note]" >&2; exit 1; }
     what=$1; dec=$2; shift 2
     case "$dec" in approved|rejected) ;; *) echo "decision must be approved or rejected" >&2; exit 1 ;; esac
-    who=$(git config user.name 2>/dev/null); [ -n "$who" ] || who=${USER:-unknown}
+    who=${DEVELOP_APPROVER:-project owner}   # the person, never the agent or the machine account
     printf '%s|%s|%s|%s|%s\n' "$(now)" "$what" "$dec" "$(clean "$who")" "$(clean "$@")" >> "$D/approvals.log"
     printf '%s|%s|%s|%s|%s\n' "$(now)" "user" "team" "$what" "$what $dec by $(clean "$who")" >> "$D/activity.log"
     ;;
@@ -177,9 +183,14 @@ q() { printf '%s' "$1" | awk "$JSON_LIB"'{ printf "%s", esc($0) }'; }
   printf 'window.DEVELOP_STATE = {\n'
   printf '"project":"%s","phase":"%s","cycle":"%s","spec":"%s","updatedAt":"%s",\n' \
     "$(q "$project")" "$(q "$(field 'Current phase')")" "$(q "$(field 'Cycle')")" "$(q "$(field 'Spec')")" "$(now)"
+  team=$(sed -n 's/^team: *\[\(.*\)\].*/\1/p' "$D/config.yml" 2>/dev/null | head -1 | tr -d ' "\r')
+  printf '"team":"%s",\n' "$(q "$team")"
   printf '"agents":{'
   awk -F'|' "$JSON_LIB"'NF >= 2 { printf "%s\"%s\":{\"status\":\"%s\",\"doing\":\"%s\"}", (n++ ? "," : ""), esc($1), esc($2), esc($3) }' "$B/agents.txt"
-  printf '},\n"stories":['; records "$D/stories"
+  printf '},\n"skills":['
+  awk -F'|' "$JSON_LIB"'NF >= 3 { k = $2 "|" $3; c[k]++; last[$2] = $3; if (c[k] == 1) o[++n] = k }
+    END { for (i = 1; i <= n; i++) { split(o[i], a, "|"); printf "%s{\"agent\":\"%s\",\"skill\":\"%s\",\"uses\":%d,\"last\":%s}", (i > 1 ? "," : ""), esc(a[1]), esc(a[2]), c[o[i]], (last[a[1]] == a[2] ? "true" : "false") } }' "$B/skills.txt"
+  printf '],\n"stories":['; records "$D/stories"
   printf '],\n"specs":['; records "$D/specs"
   printf '],\n"tasks":['; records "$D/tasks"
   printf '],\n"changes":['; records "$D/changes"

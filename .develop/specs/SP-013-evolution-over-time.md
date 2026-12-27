@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 3
 estimate: M
 change:
-version: 1
+version: 2
 external:
 date: 2026-12-26
 ---
@@ -33,7 +33,7 @@ Not included: forecasts, yearly summary, comparisons with other people, export.
 Read [[architecture]] sections 3.2 (`Evolution`), 5.2.
 
 **1. `GET /api/reports/evolution`** — optional `from`, `to`, `account_id`, `category_id`.
-- Range: when given, `from`–`to` inclusive (at most 60 months, otherwise `422 validation_failed`). Default: `to` is the most recent month with data and `from` is eleven months before it, or the earliest month with data if that is later. No data: an empty list.
+- Range: when given, `from`–`to` inclusive (at most 60 months, otherwise `422 validation_failed`). Default: `to` is the most recent month with data and `from` is eleven months before it — twelve calendar months — or, when the data covers fewer than twelve months, the earliest month with data. Examples: data from January 2025 to March 2026 gives April 2025 to March 2026; data in November 2025 and February 2026 only gives November 2025 to February 2026, with December and January at zero. With `account_id`, "month with data" means of that account, as in `listMonthsWithData`; `category_id` never changes the range. No data: an empty list.
 - One point per month of the range, **every month included** — a month without transactions has zeros. Each point: income, spending, balance, calculated exactly as the monthly summary (internal transfers not counted).
 - With `category_id`: each point also has `category_total_cents` (in the sense of the category's kind: spending positive for a spending category), `category_change_cents` against the previous point and `category_change_basis_points`, which is absent when the previous month's total is zero. The first point has no change.
 
@@ -50,7 +50,7 @@ Read [[architecture]] sections 3.2 (`Evolution`), 5.2.
 
 ## Acceptance criteria
 
-- **S-007/AC-9** — Given data for at least two months, When Marta opens the evolution view, Then she sees, per month, income, spending and balance for the last 12 months with data (or a range she chooses), as a chart and as a table.
+- **S-007/AC-9** — Given data for at least two months, When Marta opens the evolution view, Then she sees, per month, income, spending and balance for the last 12 months with data (or a range she chooses), as a chart and as a table. "The last 12 months with data" is the twelve calendar months that end at the most recent month with data — or, when the data covers fewer than twelve months, the months from the earliest month with data to the most recent; months without transactions inside that range appear with zero (AC-11). *(Clarified 2026-12-27.)*
 - **S-007/AC-10** — Given the evolution view, When Marta picks one category, Then she sees that category's total per month over the same range, and for each month the difference from the previous month in euros and in percent.
 - **S-007/AC-11** — Given a month inside the range with no transactions, When the evolution view is shown, Then the month appears with zero rather than being left out.
 - **S-007/AC-12** — Given several accounts, When Marta filters the report or the evolution by one account, Then all figures reflect that account only; without a filter they cover all accounts, with internal transfers not counted.
@@ -68,8 +68,8 @@ Read [[architecture]] sections 3.2 (`Evolution`), 5.2.
 
 ## Tests
 
-- Unit: default range; zero months filled; change in cents and basis points, absent on zero.
-- Business: AC-9, AC-10, AC-11, AC-12 at the API with synthetic data over 14 months and two accounts; each point equals the monthly summary of that month.
+- Unit: default range — more than twelve months of data, exactly twelve, fewer than twelve (starts at the earliest month with data), a gap inside a short history, one month, none; zero months filled; change in cents and basis points, absent on zero.
+- Business: AC-9, AC-10, AC-11, AC-12 at the API with synthetic data over 14 months and two accounts, and AC-9 again with a history of four calendar months with a gap; each point equals the monthly summary of that month.
 - UI: AC-9 to AC-12 — three engines.
 - Accessibility: AC-13 — axe on both screens, a scripted keyboard-only pass of both (every control and figure reached), and assertions on accessible names, table captions and live announcements. A manual screen-reader pass is listed for QA.
 
@@ -79,3 +79,5 @@ Read [[architecture]] sections 3.2 (`Evolution`), 5.2.
 
 ## Revisions
 <!-- append-only: version, date, what changed, why, change record -->
+
+- **Version 2 — 2026-12-27.** What changed: S-007/AC-9 copied again as clarified; the default range spelled out for a history shorter than twelve months — it starts at the earliest month with data — with examples and tests, and what "month with data" means when an account or a category is chosen. The calculation is the one of version 1; no contract or schema change. Why: the PO confirmed reading R2 and added the short-history case. Tasks updated: T-033, T-034. Record: [[discovery]] "Requirement points resolved (2026-12-27)" and [[prd]] change history, version 2. Change record: to be opened by the orchestrator (type `change-request`). No spec other than SP-001 had started, so nothing built is affected.

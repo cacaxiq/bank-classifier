@@ -20,7 +20,7 @@ As Marta, I want payments to the same place shown as one line with how many time
 - **AC-4** — Given a group, When Marta opens it, Then she sees its transactions with date, full original description, amount and account.
 - **AC-5** — Given transactions in internal-transfer categories, When the groups view is shown, Then they are not included.
 - **AC-6** — Given a description that occurs only once in the period, When the groups view is shown, Then it appears as a group of 1 transaction.
-- **AC-7** — Given a group whose transactions are in "Por categorizar", When Marta chooses a category for the group, Then the rule proposal of [[S-003-correct-a-category-and-teach-a-rule]] is opened pre-filled with the group's name.
+- **AC-7** — Given a group whose transactions are in "Por categorizar", When Marta chooses a category for the group, Then the rule proposal of [[S-003-correct-a-category-and-teach-a-rule]] is opened pre-filled with the part of the group's description that names the place, without card or reference numbers, so that the rule matches the group's transactions. *(Revised 2026-12-27.)*
 
 ## Out of scope
 
@@ -29,5 +29,5 @@ As Marta, I want payments to the same place shown as one line with how many time
 
 ## Notes
 
-- Two descriptions belong to the same group when they are equal after ignoring upper/lower case, accents, repeated spaces and sequences of digits (terminal or reference numbers, dates). This is the PO's definition for the MVP; real files may show it needs adjusting — if so, it comes back as a requirement change, not a silent tweak.
+- Two descriptions belong to the same group when they are equal after ignoring upper/lower case, accents, repeated spaces and sequences of digits (terminal or reference numbers, dates). This is the PO's definition for the MVP. Checked against real descriptions on 2026-12-27 and kept.
 - Depends on [[S-001-import-csv-and-see-totals-by-category]].

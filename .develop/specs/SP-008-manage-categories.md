@@ -11,7 +11,7 @@ owners: [dev-backend, dev-frontend]
 priority: 2
 estimate: M
 change:
-version: 1
+version: 2
 external:
 date: 2026-12-26
 ---
@@ -20,56 +20,63 @@ date: 2026-12-26
 
 ## Goal
 
-Marta sees every category with its kind, its fixed-commitment mark and how many transactions it holds, and can create, rename, mark and delete categories — with "Por categorizar" protected.
+Marta sees every category with its kind, its fixed-commitment mark and how many transactions it holds, and can create, rename, mark, change the kind of and delete categories — with "Por categorizar", the only system category, protected.
 
 ## Scope
 
-Included: `POST /categories`, `PATCH /categories/{id}`, `DELETE /categories/{id}`; the screen "Categorias".
+Included: `POST /categories`, `PATCH /categories/{id}`, `DELETE /categories/{id}`; `GET /rules`, which the delete confirmation needs to name the rules; the screen "Categorias".
 
 Not included: the rules screen (SP-010); sub-categories, icons, colours, merging other than through deletion; import or export of categories.
 
-**Blocked by open requirement points 2, 3 and 4** (see [[plan]]): changing a category's kind; the source of transactions moved by a deletion; how the kind of "Por categorizar" is labelled. The working assumptions below are the design's; the spec does not start until the PO answers.
+Open requirement points 2, 3 and 4 are **resolved** (PO, 2026-12-27 — see "Revisions" and [[plan]]): the working assumptions are confirmed, and changing a kind now has its own criterion and confirmation. This spec is no longer blocked.
 
 ## Behavior
 
-Read [[architecture]] sections 1.3 (Category), 3.2 (`CategoryInput`, `CategoryChange`, `CategoryDeletion`).
+Read [[architecture]] sections 1.3 (Category), 3.2 (`CategoryInput`, `CategoryChange`, `CategoryDeletion`, `RulePage`).
+
+**0. One system category.** "Por categorizar" is the only one (`is_system` true). Every other category, starting or created by the person, can be renamed, marked, change kind and be deleted.
 
 **1. Create** — `POST /api/categories` `{name, kind, fixed_commitment?}`. Name trimmed, 1–60 characters, unique for the owner comparing normalized text (`409 name_taken`). Kind `income`, `spending` or `internal_transfer` — never `uncategorized`. `fixed_commitment: true` only with kind `spending` (`422 validation_failed`). The new category is available at once wherever a category is chosen.
 
 **2. Change** — `PATCH /api/categories/{id}` with any of `name`, `kind`, `fixed_commitment`.
 - Rename: same rules as create; every transaction, rule and report shows the new name because they refer to the category by identity. Allowed for "Por categorizar" too.
 - Fixed commitment: only for kind `spending`; otherwise `422 validation_failed`.
-- Kind — **working assumption for open point 2:** allowed for any category that is not the system one; changing away from `spending` clears the fixed-commitment mark; transactions stay in the category and are counted by its new kind from the next read.
+- Kind — allowed for every category except the system one, to `income`, `spending` or `internal_transfer`. The category's transactions and rules stay where they are, with the same source, and every total and report counts them by the new kind from the next read. Leaving `spending` clears the fixed-commitment mark in the same change; asking for the mark together with another kind is `422 validation_failed`. All the transactions of the category count differently, so the number the confirmation states is its `transaction_count`; the server changes at once and the confirmation belongs to the interface.
 - System category ("Por categorizar"): changing its kind is refused with `409 category_protected`.
 
 **3. Delete** — `DELETE /api/categories/{id}?move_to=<category id>`.
 - "Por categorizar": `409 category_protected`.
 - `move_to` must be another existing category of the owner (`422 validation_failed`); the interface proposes "Por categorizar".
-- In one unit of work: the category's transactions move to the receiving category; the rules that pointed to the deleted category are deleted; the category is deleted. **Working assumption for open point 3:** an assignment set by hand stays `manual` in the receiving category; every other assignment becomes source `default` in the receiving category and stays there until some rule change re-evaluates it.
+- In one unit of work: the category's transactions move to the receiving category; the rules that pointed to the deleted category are deleted; the category is deleted. **All** of them go to the receiving category and to no other: nothing is evaluated against the remaining rules at that moment. An assignment set by hand stays `manual`; every other one becomes source `default` (no rule decides it) and stays there until a rule created or changed later matches it, which re-categorizes it in the normal way (SP-006, SP-010).
 - Answer: `moved_transactions` and the list of `deleted_rules`.
 
+**3a. Rules of a category** — `GET /api/rules` with optional `category_id`, `limit`, `offset`: the owner's rules ordered by `sequence`, oldest first, each with text, direction, category id and name, origin, `sequence` and `decided_count` (transactions whose assignment has source `rule` naming it). Built here because the confirmation lists the rules before they are deleted; the screen "Regras" of SP-010 uses the same operation.
+
 **4. Screen "Categorias"** (navigation entry).
-- One table per kind, under the headings "Despesas", "Receitas", "Transferências internas" and "Por categorizar": Nome, Tipo ("Despesa", "Receita", "Transferência interna"), Compromisso fixo, N.º de movimentos, actions. **Working assumption for open point 4:** the system category's Tipo reads "Por categorizar (conta como receita ou despesa conforme o sinal)".
+- One table per kind, under the headings "Despesas", "Receitas", "Transferências internas" and "Por categorizar": Nome, Tipo ("Despesa", "Receita", "Transferência interna"), Compromisso fixo, N.º de movimentos, actions. The Tipo of "Por categorizar" reads "Por categorizar (conta como receita ou despesa conforme o sinal)", and no fixed-commitment control is offered for it.
 - "Compromisso fixo" is a checkbox, present only in rows of kind Despesa, saved when toggled.
 - "Nova categoria": Nome, Tipo (three options), and for Despesa the fixed-commitment checkbox; "Já existe uma categoria com esse nome." on a taken name.
 - "Mudar o nome" edits the name in place with the same validation.
-- "Eliminar": a confirmation dialog — "A categoria «X» tem N movimentos e R regras." — with the select "Mover os movimentos para" (default "Por categorizar"), the list of rules that will be deleted (texto → categoria), and "Eliminar categoria" / "Cancelar". Afterwards: "Categoria eliminada. N movimentos movidos, R regras eliminadas."
+- "Mudar o tipo" (every row except "Por categorizar"): the person picks one of the other two kinds and a confirmation dialog opens — "Mudar o tipo da categoria «X» de Receita para Transferência interna? N movimentos passam a contar de forma diferente nos totais e relatórios. Os movimentos e as regras ficam nesta categoria." When the category is marked and leaves Despesa, also: "A marca «Compromisso fixo» será removida." Buttons "Mudar tipo" / "Cancelar"; nothing is sent before "Mudar tipo", and cancelling leaves everything as it was. Afterwards the row appears in the table of its new kind and "Tipo alterado." is announced.
+- "Eliminar": a confirmation dialog — "Serão movidos N movimentos e eliminadas R regras da categoria «X»." — with the select "Mover os movimentos para" (default "Por categorizar"), the list of rules that will be deleted (texto → categoria), and "Eliminar categoria" / "Cancelar". Cancelling changes nothing. Afterwards: "Categoria eliminada. N movimentos movidos, R regras eliminadas."
+- Both dialogs fetch the category again when they open, so the counts they state are the current ones.
 - For "Por categorizar" the delete action and the kind are not offered; its row says "Esta categoria não pode ser eliminada nem mudar de tipo, porque recebe os movimentos que nenhuma regra reconhece." Renaming is offered.
 
 ## Acceptance criteria
 
-- **S-004/AC-1** — Given the product as delivered, When Marta opens the categories screen, Then she sees every category with its kind — "Receita", "Despesa" or "Transferência interna" — whether it is marked as "compromisso fixo", and how many transactions it holds; the starting categories of [[prd]] section 9 are all there.
+- **S-004/AC-1** — Given the product as delivered, When Marta opens the categories screen, Then she sees every category with its kind — "Receita", "Despesa" or "Transferência interna" — whether it is marked as "compromisso fixo", and how many transactions it holds; the starting categories of [[prd]] section 9 are all there. "Por categorizar" is none of the three kinds: its kind is shown as "Por categorizar (conta como receita ou despesa conforme o sinal)" and the fixed-commitment mark is not offered for it. *(Clarified 2026-12-27.)*
 - **S-004/AC-2** — Given the categories screen, When Marta creates a category with a name and a kind, Then it becomes available wherever a category can be chosen; a name that already exists (ignoring case and accents) is refused with a message.
 - **S-004/AC-3** — Given a category, When Marta renames it, Then every transaction, rule and report shows the new name.
 - **S-004/AC-4** — Given a spending category, When Marta marks or unmarks it as "compromisso fixo", Then the report's split between fixed commitments and other spending changes accordingly; the option is not offered for income or internal-transfer categories.
-- **S-004/AC-5** — Given a category that holds transactions or is used by rules, When Marta deletes it, Then she must first choose the category that receives them (default "Por categorizar"), and after confirming, the transactions are moved and the rules that pointed to it are listed and deleted.
+- **S-004/AC-5** — Given a category that holds transactions or is used by rules, When Marta deletes it, Then she must first choose the category that receives them (default "Por categorizar"), and after confirming, the transactions are moved and the rules that pointed to it are listed and deleted. All its transactions go to the category she chose and to no other: they are not re-evaluated against the remaining rules at that moment. Those set by hand stay marked as set by hand; the others are from then on transactions that no rule decides, so a rule created or changed later that matches them re-categorizes them in the normal way ([[S-003-correct-a-category-and-teach-a-rule]] AC-3, AC-7; AC-8 here). The confirmation states how many transactions will be moved and how many rules deleted, and nothing changes if she cancels. *(Clarified 2026-12-27.)*
 - **S-004/AC-6** — Given the category "Por categorizar", When Marta tries to delete it or change its kind, Then the product does not allow it and says why; renaming it is still allowed.
+- **S-004/AC-11** — Given any category other than "Por categorizar", starting or her own, When Marta changes its kind (for example "Outras receitas" from "Receita" to "Transferência interna"), Then a confirmation states how many transactions will count differently in totals and reports; after confirming, the category's transactions and rules stay where they are and every total and report counts them by the new kind; when the category leaves the kind "Despesa" its "compromisso fixo" mark is removed, and the confirmation says so; nothing changes if she cancels. *(Added 2026-12-27.)*
 
-S-004/AC-4 is checked here on the summary's `fixed_commitments_cents` and `other_spending_cents` (SP-004); the monthly report screen (SP-012) shows the same figures.
+S-004/AC-4 and AC-11 are checked here on the summary's `fixed_commitments_cents` and `other_spending_cents`, and on its income, spending and internal-transfer figures (SP-004); the monthly report screen (SP-012) shows the same figures.
 
 ## Contracts and data
 
-- Adds `createCategory`, `changeCategory`, `deleteCategory`, schemas `CategoryInput`, `CategoryChange`, `CategoryDeletion`; error codes `name_taken`, `category_protected`.
+- Adds `createCategory`, `changeCategory`, `deleteCategory`, `listRules` (with `RulePage`), schemas `CategoryInput`, `CategoryChange`, `CategoryDeletion`; error codes `name_taken`, `category_protected`.
 - Writes `categories`, `category_assignments`, `rules`.
 
 ## Tasks
@@ -79,10 +86,10 @@ S-004/AC-4 is checked here on the summary's `fixed_commitments_cents` and `other
 
 ## Tests
 
-- Unit: category invariants (unique normalized name, fixed commitment only on spending, system category protected).
-- Business: AC-1 to AC-6 through the API; AC-4 asserted on the summary before and after; AC-5 with a category holding manual and rule-assigned transactions and two rules.
-- UI: create, rename, mark, delete with move, and the protected category — three engines.
-- Accessibility: axe on the screen and the dialog; keyboard only; errors linked to fields.
+- Unit: category invariants (unique normalized name, fixed commitment only on spending and cleared on leaving it, system category protected).
+- Business: AC-1 to AC-6 and AC-11 through the API; AC-4 asserted on the summary before and after; AC-5 with a category holding manual and rule-assigned transactions and two rules: all move to the chosen category even when a remaining rule matches them, manual stays `manual`, the others become `default`, and a rule created afterwards that matches takes only the latter; `GET /api/rules?category_id=` lists the two rules oldest first before the deletion. AC-11 with a starting and an own category: the summary before and after, transactions, sources and rules unchanged, the mark cleared on leaving spending.
+- UI: create, rename, mark, delete with move (counts and rules in the dialog; cancel changes nothing), change of kind (count, sentence about the mark present only when it applies; cancel changes nothing), and the protected category — three engines.
+- Accessibility: axe on the screen and both dialogs; keyboard only; errors linked to fields.
 
 ## Depends on
 
@@ -90,3 +97,5 @@ S-004/AC-4 is checked here on the summary's `fixed_commitments_cents` and `other
 
 ## Revisions
 <!-- append-only: version, date, what changed, why, change record -->
+
+- **Version 2 — 2026-12-27.** What changed: criterion S-004/AC-11 added (change of kind, with a confirmation that states how many transactions count differently) and S-004/AC-1 and AC-5 copied again as clarified — the spec now carries S-004/AC-1 to AC-6 and AC-11; the delete confirmation states what will be moved and deleted, and moved transactions are explicitly not re-evaluated at that moment; the change-of-kind dialog added to the screen; "Por categorizar" stated as the only system category; `GET /rules` moves here from SP-010, because the confirmation lists the rules and SP-010 comes later (a gap in version 1); the "Blocked by open requirement points 2, 3 and 4" note is withdrawn — the PO confirmed the three working assumptions. No schema change. Design: [[architecture]] revision 4 (section 1.3, Category). Tasks updated: T-022, T-023. Record: [[discovery]] "Requirement points resolved (2026-12-27)" and [[prd]] change history, version 2. Change record: to be opened by the orchestrator (type `change-request`). No spec other than SP-001 had started, so nothing built is affected.

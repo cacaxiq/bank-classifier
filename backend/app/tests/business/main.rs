@@ -1,0 +1,8 @@
+//! Business tests: one module per story or technical spec, through the real
+//! HTTP adapter. The application is built only by `bank_classifier::testing`.
+
+mod process;
+mod sp001_contract;
+mod sp001_logging;
+mod sp001_protection;
+mod sp001_startup;

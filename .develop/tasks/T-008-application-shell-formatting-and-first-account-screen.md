@@ -5,7 +5,7 @@ spec: SP-002
 story: S-001
 owner: dev-frontend
 status: pending         # pending | in-progress | in-review | in-qa | done | blocked
-depends_on: [T-006, T-007]
+depends_on: [T-006, T-007, T-040]
 date: 2026-12-26
 ---
 
@@ -17,7 +17,8 @@ Spec: [[SP-002-store-starting-data-shell-and-first-account]] · Story: [[S-001-i
 
 - Implement the tokens and base components of the design system in `web/src/components`, the shell with navigation and one page heading per screen.
 - `web/src/format`: money, date and month formatting exactly as SP-002 Behavior 9 — the product's own formatter, not the browser's pt-PT number format.
-- First-run screen and the home screen listing accounts (Behavior 10), through the API client; validation and error messages from the catalogue.
+- First-run screen and the home screen listing accounts (Behavior 10), through the API client; validation and error messages from the catalogue. `unexpected_error` shows the generic message of Behavior 10.
+- Nothing is kept in the browser between runs (Behavior 1d).
 
 ## Contracts and boundaries
 

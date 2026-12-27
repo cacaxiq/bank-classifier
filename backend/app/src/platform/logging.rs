@@ -1,0 +1,339 @@
+//! The one logging function.
+//!
+//! It writes one JSON line to standard output and has no parameter that
+//! accepts free text: the event is a fixed name, every field is a number or a
+//! value of a closed enumeration, and the cause is a code. A library's error
+//! message, a path, a query string or the start-up token cannot be passed in,
+//! because there is no type to carry them (architecture section 5, F3).
+
+use std::io::Write;
+use std::panic::Location;
+
+use axum::extract::MatchedPath;
+use serde_json::{Map, Value};
+
+/// What happened. A fixed name per variant.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Event {
+    AppStarted,
+    AppStopped,
+    StartRefused,
+    Request,
+    Panic,
+}
+
+impl Event {
+    pub fn name(self) -> &'static str {
+        match self {
+            Event::AppStarted => "app_started",
+            Event::AppStopped => "app_stopped",
+            Event::StartRefused => "start_refused",
+            Event::Request => "request",
+            Event::Panic => "panic",
+        }
+    }
+}
+
+/// Why something failed. The closed set of codes a log line may carry.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cause {
+    ListenAddressNotLoopback,
+    SettingInvalid,
+    DataFolderUnavailable,
+    TokenFileUnavailable,
+    PortUnavailable,
+    ServerFailed,
+    HostNotAllowed,
+    OriginNotAllowed,
+    SessionRequired,
+    BodyTooLarge,
+    ContentTypeNotJson,
+    NotFound,
+}
+
+impl Cause {
+    pub fn code(self) -> &'static str {
+        match self {
+            Cause::ListenAddressNotLoopback => "listen_address_not_loopback",
+            Cause::SettingInvalid => "setting_invalid",
+            Cause::DataFolderUnavailable => "data_folder_unavailable",
+            Cause::TokenFileUnavailable => "token_file_unavailable",
+            Cause::PortUnavailable => "port_unavailable",
+            Cause::ServerFailed => "server_failed",
+            Cause::HostNotAllowed => "host_not_allowed",
+            Cause::OriginNotAllowed => "origin_not_allowed",
+            Cause::SessionRequired => "session_required",
+            Cause::BodyTooLarge => "body_too_large",
+            Cause::ContentTypeNotJson => "content_type_not_json",
+            Cause::NotFound => "not_found",
+        }
+    }
+}
+
+/// The request method, reduced to a closed set.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Method {
+    Get,
+    Head,
+    Post,
+    Put,
+    Patch,
+    Delete,
+    Options,
+    Other,
+}
+
+impl Method {
+    pub fn of(method: &axum::http::Method) -> Self {
+        match method.as_str() {
+            "GET" => Method::Get,
+            "HEAD" => Method::Head,
+            "POST" => Method::Post,
+            "PUT" => Method::Put,
+            "PATCH" => Method::Patch,
+            "DELETE" => Method::Delete,
+            "OPTIONS" => Method::Options,
+            _ => Method::Other,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Method::Get => "GET",
+            Method::Head => "HEAD",
+            Method::Post => "POST",
+            Method::Put => "PUT",
+            Method::Patch => "PATCH",
+            Method::Delete => "DELETE",
+            Method::Options => "OPTIONS",
+            Method::Other => "OTHER",
+        }
+    }
+}
+
+/// Which route answered: the template the router matched — text written in
+/// this code base, never the raw path or the query of the request.
+#[derive(Debug, Clone)]
+pub enum Route {
+    Template(MatchedPath),
+    Interface,
+    Unmatched,
+}
+
+impl Route {
+    fn label(&self) -> &str {
+        match self {
+            Route::Template(template) => template.as_str(),
+            Route::Interface => "interface",
+            Route::Unmatched => "unmatched",
+        }
+    }
+}
+
+/// Where a panic happened: source file and line, nothing else. It can only be
+/// built from the location the panic machinery reports.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SourceLocation {
+    file: String,
+    line: u32,
+}
+
+impl SourceLocation {
+    pub fn of(location: &Location<'_>) -> Self {
+        SourceLocation {
+            file: without_personal_prefix(location.file()).to_string(),
+            line: location.line(),
+        }
+    }
+}
+
+/// The source path of a dependency starts with the cargo folder inside the
+/// home folder of whoever built the executable; keep only `crate/src/...`.
+fn without_personal_prefix(file: &str) -> &str {
+    const REGISTRY: &str = "/registry/src/";
+    match file.find(REGISTRY) {
+        Some(start) => {
+            let after_registry = &file[start + REGISTRY.len()..];
+            match after_registry.find('/') {
+                Some(index) => &after_registry[index + 1..],
+                None => after_registry,
+            }
+        }
+        None => file,
+    }
+}
+
+/// The fields a log line may carry.
+#[derive(Debug, Clone)]
+pub enum Field {
+    Port(u16),
+    Status(u16),
+    DurationMs(u64),
+    Method(Method),
+    Route(Route),
+    Cause(Cause),
+    Source(SourceLocation),
+}
+
+/// Builds the JSON line, without the line break.
+pub fn render(event: Event, fields: &[Field]) -> String {
+    let mut line = Map::new();
+    line.insert("event".into(), Value::from(event.name()));
+    for field in fields {
+        match field {
+            Field::Port(port) => line.insert("port".into(), Value::from(*port)),
+            Field::Status(status) => line.insert("status".into(), Value::from(*status)),
+            Field::DurationMs(duration) => {
+                line.insert("duration_ms".into(), Value::from(*duration))
+            }
+            Field::Method(method) => line.insert("method".into(), Value::from(method.name())),
+            Field::Route(route) => line.insert("route".into(), Value::from(route.label())),
+            Field::Cause(cause) => line.insert("cause".into(), Value::from(cause.code())),
+            Field::Source(source) => {
+                line.insert("file".into(), Value::from(source.file.as_str()));
+                line.insert("line".into(), Value::from(source.line))
+            }
+        };
+    }
+    Value::Object(line).to_string()
+}
+
+/// Writes one JSON line to standard output.
+pub fn log(event: Event, fields: &[Field]) {
+    let mut line = render(event, fields);
+    line.push('\n');
+    // A closed standard output must not take the process down, and there is
+    // nowhere else to report it.
+    let _ = std::io::stdout().lock().write_all(line.as_bytes());
+}
+
+/// Replaces the default panic hook, which would print the panic message —
+/// text that may hold content of a statement file — to standard error.
+pub fn install_panic_hook() {
+    std::panic::set_hook(Box::new(|panic| match panic.location() {
+        Some(location) => log(Event::Panic, &[Field::Source(SourceLocation::of(location))]),
+        None => log(Event::Panic, &[]),
+    }));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_line_is_one_json_object() {
+        let line = render(Event::AppStarted, &[Field::Port(8765)]);
+        assert_eq!(line, r#"{"event":"app_started","port":8765}"#);
+        assert!(!line.contains('\n'));
+    }
+
+    #[test]
+    fn a_request_line_carries_method_route_status_duration_and_cause() {
+        let line = render(
+            Event::Request,
+            &[
+                Field::Method(Method::Post),
+                Field::Route(Route::Unmatched),
+                Field::Status(403),
+                Field::DurationMs(2),
+                Field::Cause(Cause::OriginNotAllowed),
+            ],
+        );
+        let value: Value = serde_json::from_str(&line).unwrap();
+        assert_eq!(value["event"], "request");
+        assert_eq!(value["method"], "POST");
+        assert_eq!(value["route"], "unmatched");
+        assert_eq!(value["status"], 403);
+        assert_eq!(value["duration_ms"], 2);
+        assert_eq!(value["cause"], "origin_not_allowed");
+    }
+
+    #[test]
+    fn every_event_and_cause_is_a_lower_snake_case_code() {
+        let is_code = |text: &str| {
+            !text.is_empty()
+                && text
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte == b'_')
+        };
+        for event in [
+            Event::AppStarted,
+            Event::AppStopped,
+            Event::StartRefused,
+            Event::Request,
+            Event::Panic,
+        ] {
+            assert!(is_code(event.name()), "{event:?}");
+        }
+        for cause in [
+            Cause::ListenAddressNotLoopback,
+            Cause::SettingInvalid,
+            Cause::DataFolderUnavailable,
+            Cause::TokenFileUnavailable,
+            Cause::PortUnavailable,
+            Cause::ServerFailed,
+            Cause::HostNotAllowed,
+            Cause::OriginNotAllowed,
+            Cause::SessionRequired,
+            Cause::BodyTooLarge,
+            Cause::ContentTypeNotJson,
+            Cause::NotFound,
+        ] {
+            assert!(is_code(cause.code()), "{cause:?}");
+        }
+    }
+
+    #[test]
+    fn an_unusual_method_is_logged_as_other_not_as_its_text() {
+        let unusual = axum::http::Method::from_bytes(b"SECRETVERB").unwrap();
+        assert_eq!(Method::of(&unusual), Method::Other);
+        let line = render(Event::Request, &[Field::Method(Method::of(&unusual))]);
+        assert!(!line.contains("SECRETVERB"));
+        for (text, expected) in [
+            ("GET", Method::Get),
+            ("HEAD", Method::Head),
+            ("POST", Method::Post),
+            ("PUT", Method::Put),
+            ("PATCH", Method::Patch),
+            ("DELETE", Method::Delete),
+            ("OPTIONS", Method::Options),
+        ] {
+            let method = axum::http::Method::from_bytes(text.as_bytes()).unwrap();
+            assert_eq!(Method::of(&method), expected);
+            assert!(render(Event::Request, &[Field::Method(expected)]).contains(text));
+        }
+    }
+
+    #[test]
+    fn the_interface_route_has_a_fixed_label() {
+        let line = render(Event::Request, &[Field::Route(Route::Interface)]);
+        assert_eq!(line, r#"{"event":"request","route":"interface"}"#);
+    }
+
+    #[test]
+    fn a_panic_line_has_file_and_line_only() {
+        let here = Location::caller();
+        let line = render(Event::Panic, &[Field::Source(SourceLocation::of(here))]);
+        let value: Value = serde_json::from_str(&line).unwrap();
+        let object = value.as_object().unwrap();
+        assert_eq!(object.len(), 3);
+        assert_eq!(value["event"], "panic");
+        assert!(value["file"].as_str().unwrap().ends_with("logging.rs"));
+        assert_eq!(value["line"], here.line());
+    }
+
+    #[test]
+    fn the_home_folder_is_cut_from_a_dependency_path() {
+        assert_eq!(
+            without_personal_prefix(
+                "/home/someone/.cargo/registry/src/index.crates.io-1949cf8c6b5b557f/calamine-0.41.0/src/xlsx.rs"
+            ),
+            "calamine-0.41.0/src/xlsx.rs"
+        );
+        assert_eq!(
+            without_personal_prefix("app/src/platform/http.rs"),
+            "app/src/platform/http.rs"
+        );
+        assert_eq!(without_personal_prefix("/x/registry/src/odd"), "odd");
+    }
+}

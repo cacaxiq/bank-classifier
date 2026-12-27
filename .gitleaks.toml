@@ -1,0 +1,35 @@
+title = "Bank Classifier: secrets and personal bank data"
+
+[extend]
+useDefault = true
+
+# Synthetic values that cannot be real are allowed: bank code 0000 does not
+# exist, no card starts with 0000 and 900 000 000 is not a number in use.
+
+[[rules]]
+id = "portuguese-iban"
+description = "Portuguese IBAN"
+regex = '''(?i)\bPT50(?:[ .-]?\d){21}\b'''
+keywords = ["pt50"]
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = ['''(?i)^PT50 ?0000''']
+
+[[rules]]
+id = "card-number"
+description = "16-digit card number"
+regex = '''\b\d{4}(?:[ -]?\d{4}){3}\b'''
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = ['''^0000''']
+[[rules.allowlists]]
+paths = ['''(^|/)Cargo\.lock$''', '''(^|/)pnpm-lock\.yaml$''']
+
+[[rules]]
+id = "portuguese-tax-or-phone-number"
+description = "9-digit Portuguese tax or phone number in a data-like file"
+regex = '''\b[1-9]\d{2}(?: ?\d{3}){2}\b'''
+path = '''(^|/)(tests?|e2e|fixtures|samples|specs|stories|tasks)/|\.(csv|tsv|json|xml|txt)$|\.(test|spec)\.tsx?$'''
+[[rules.allowlists]]
+regexTarget = "match"
+regexes = ['''^900 ?000 ?000$''']

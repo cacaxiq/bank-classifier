@@ -29,6 +29,23 @@ Seen in four exports covering one year, 476 rows.
 | Descriptions | up to 47 characters, about a quarter with trailing or repeated spaces; 7 carry a dd/mm inside |
 | Leading words | COMPRA, TRF, TRF., DD, PAG, PAGSERV, LEV, IMPOSTO, VIS, COM.MAN.CONTA, SUBSCRICAO, JUR, MBW |
 
+## Millennium bcp — credit card, "Saldos e movimentos", CSV
+
+Seen in one export covering four months, 67 rows. Same encoding, line ends and delimiter as the checking account.
+
+| Aspect | What the file has |
+|---|---|
+| Before the header | 10 lines: title "EXTRATO DA CONTA CARTÃO ;-"; currency, used balance, available balance and credit limit all shown as `-`; "Data de:", "Data até:" |
+| Header | **line 11**: `Data de lançamento ;Data valor;Descrição;Rede;Montante` (the first name has a trailing space) |
+| Amount | last column, decimal point. **The sign is the opposite of the checking account:** purchases, taxes and fees are positive; payments of the bill and refunds are negative |
+| Network | `Visa` for purchases, `-` for everything else |
+| Balance, type | not present |
+| Order | not strictly newest first |
+| Identity | no card or account number in the file |
+| Duplicates | rows that are identical in every column exist inside one file, with no balance to tell them apart |
+
+**The bill.** Every payment seen in the checking account in the same period (`VIS PAGAMENTO CARTAO`) has a row of equal amount on the card (`PAGAMENTO …`, negative), booked 2 to 13 days earlier. Pairing needs the amount and a window of days, not the same date.
+
 ## What it proves
 
 - Exports **overlap**: two pairs of files repeat 33 and 45 rows. Skipping duplicates is needed on the first day of use.
@@ -37,4 +54,4 @@ Seen in four exports covering one year, 476 rows.
 
 ## Not seen yet
 
-A credit card statement, an `.xls` or `.xlsx` export, and any other bank.
+An `.xls` or `.xlsx` export, and any other bank.

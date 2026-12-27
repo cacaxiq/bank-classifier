@@ -76,6 +76,10 @@
   .miner.working .chip { stroke: #f0b95a; stroke-width: 2; }
   .miner.working .st { fill: #ffd76a; }
   .miner.working .pick { animation: swing .7s ease-in-out infinite alternate; }
+  .miner .pick { transform: rotate(20deg); }
+  .miner.working.soft .pick { animation: sway 1.4s ease-in-out infinite alternate; }
+  .miner.working.soft .sparks { animation: none; }
+  @keyframes sway { from { transform: rotate(-10deg); } to { transform: rotate(16deg); } }
   .miner.working .sparks { animation: spark .7s ease-out infinite alternate; }
   .miner.working .body { animation: bob .7s ease-in-out infinite alternate; }
   .miner.done .held { display: block; }
@@ -107,6 +111,9 @@
   @keyframes bob { from { transform: translateY(0); } to { transform: translateY(1.5px); } }
   @keyframes spark { 0%, 60% { opacity: 0; transform: translate(0,0); } 100% { opacity: 1; transform: translate(4px,-5px); } }
   @keyframes nudge { 50% { transform: translateY(-3px); } }
+  #great .halo { opacity: 0; }
+  #great.ready .halo { opacity: 1; animation: tw 2.6s ease-in-out infinite; }
+  .toolicon { flex: none; width: 38px; height: 38px; display: grid; place-items: center; background: #1b1611; border-radius: 8px; }
   .gem { cursor: pointer; }
   .gem.new { animation: pop .9s cubic-bezier(.2,1.6,.4,1) both; transform-box: fill-box; transform-origin: center; }
   @keyframes pop { from { transform: scale(0) rotate(-40deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: 1; } }
@@ -117,7 +124,7 @@
   .twinkle { animation: tw 2.6s ease-in-out infinite; }
   @keyframes tw { 50% { opacity: .25; } }
   @media (prefers-reduced-motion: reduce) {
-    .miner .pick, .miner .sparks, .miner .body, .miner .bubble, .miner .sweat, .miner .zzz, .gem.new, .found, .twinkle { animation: none !important; }
+    .miner .pick, .miner .sparks, .miner .body, .miner .bubble, .miner .sweat, .miner .zzz, .gem.new, .found, .twinkle, #great .halo { animation: none !important; }
     #cart { transition: none; }
     .miner.working .pick { transform: rotate(-20deg); }
   }
@@ -157,6 +164,29 @@
     font-size: 13px; overflow: auto; margin: 0; }
   .btn { font: inherit; font-weight: 600; min-height: 44px; padding: 10px 18px; border-radius: 8px; border: 0;
     background: var(--primary); color: var(--on-primary); cursor: pointer; justify-self: start; }
+  .prefs-layout { display: grid; gap: 24px; grid-template-columns: minmax(0, 1.5fr) minmax(280px, 1fr); align-items: start; }
+  @media (max-width: 900px) { .prefs-layout { grid-template-columns: 1fr; } }
+  .yaml-side { position: sticky; top: 16px; display: grid; gap: 12px; }
+  .yaml-side pre { max-height: 70vh; }
+  .prefs-bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 12px 0 20px; }
+  .yaml-side .prefs-bar { margin: 0; }
+  fieldset.group { display: block; border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+  fieldset.group legend { padding: 0 6px; margin: 0; }
+  .ghint { margin: 0 0 12px; }
+  .fields { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); }
+  .field { display: grid; gap: 6px; align-content: start; min-width: 0; }
+  .field.is-check { align-content: center; }
+  .fhead { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-height: 24px; }
+  .field label { font-size: 14px; font-weight: 600; display: block; }
+  .field label.check { display: flex; font-weight: 400; }
+  label.check.small { font-size: 13px; min-height: 24px; color: var(--muted); }
+  label.check.small input { width: 16px; height: 16px; }
+  select { font: inherit; padding: 10px 12px; min-height: 44px; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--bg); color: var(--text); width: 100%; }
+  select:disabled { opacity: .5; }
+  .btn.ghost { background: var(--bg); color: var(--text); border: 1px solid var(--border); display: inline-flex; align-items: center; cursor: pointer; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  label.btn:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
   [hidden] { display: none !important; }
 </style>
 </head>
@@ -181,8 +211,8 @@
   <section class="card mine">
     <svg id="scene" viewBox="0 0 1240 470" role="group" aria-label="The mine: each miner is an agent of the team. Select a miner or a gem for details."></svg>
     <div class="mine-foot">
-      <span>Each miner is an agent. A swinging pickaxe means it is working; a gem in hand means its part is done; “!” means it is blocked. The bar under each miner is its energy: it drains as the agent spends tokens against the budget, and a tired miner slows down.</span>
-      <span>Every accepted spec becomes a gem in the vault. Select a miner, a gem or any row below for the full trace.</span>
+      <span>Each miner is an agent. The tool in hand is the skill it is using; a moving tool means it is working; a gem in hand means its part is done; “!” means it is blocked. The bar under each miner is its energy: it drains as the agent spends tokens against the budget, and a tired miner slows down.</span>
+      <span>Every accepted spec becomes a gem in the vault and fills the great gem, which is the finished product. Select a miner, a gem or any row below for the full trace.</span>
     </div>
   </section>
   <div class="grid">
@@ -199,64 +229,27 @@
 <main id="view-prefs" role="tabpanel" aria-labelledby="tab-prefs" hidden>
   <section class="card">
     <h2>Your preferences</h2>
-    <p class="hint">Set what you always work with. Leave a field empty and the architect decides per project.
-      Download the file and save it as <code>~/.develop/preferences.yml</code>. Any technology is accepted; the suggestions are only examples.</p>
-    <form id="prefs">
-      <fieldset><legend>Stack</legend>
-        <label>Back end <input type="text" name="stack.backend" list="l-backend"></label>
-        <label>Front end <input type="text" name="stack.frontend" list="l-frontend"></label>
-        <label>Database <input type="text" name="stack.database" list="l-database"></label>
-        <label>Mobile <input type="text" name="stack.mobile" list="l-mobile"></label>
-        <label>Desktop <input type="text" name="stack.desktop" list="l-desktop"></label>
-      </fieldset>
-      <fieldset><legend>Tools</legend>
-        <label>Unit tests <input type="text" name="tools.unit_tests" list="l-unit"></label>
-        <label>UI tests <input type="text" name="tools.ui_tests" list="l-ui"></label>
-        <label>CI <input type="text" name="tools.ci" list="l-ci"></label>
-        <label>Package manager <input type="text" name="tools.package_manager" list="l-pm"></label>
-      </fieldset>
-      <fieldset><legend>Infrastructure</legend>
-        <label>Hosting provider <input type="text" name="infra.provider" list="l-provider"></label>
-        <label>Infrastructure as code <input type="text" name="infra.iac" list="l-iac"></label>
-      </fieldset>
-      <fieldset><legend>Principles to enforce</legend>
-        <label class="check"><input type="checkbox" name="principles.clean_architecture" checked> Clean architecture</label>
-        <label class="check"><input type="checkbox" name="principles.ddd" checked> Domain-driven design</label>
-        <label class="check"><input type="checkbox" name="principles.tdd" checked> Test-driven development</label>
-        <label class="check"><input type="checkbox" name="principles.solid" checked> SOLID</label>
-      </fieldset>
-      <fieldset><legend>Other</legend>
-        <label>Design skill <input type="text" name="design.skill" list="l-design"></label>
-        <label>Security audit skill <input type="text" name="security.skill" value="security-review"></label>
-        <label>Graph index tool <input type="text" name="memory.graph" value="graphify" list="l-graph"></label>
-      </fieldset>
-      <fieldset><legend>Languages</legend>
-        <label>Conversation <input type="text" name="languages.conversation" placeholder="the language you write in"></label>
-        <label>Documents <input type="text" name="languages.artifacts" value="en"></label>
-        <label>Code and commits <input type="text" name="languages.code" value="en"></label>
-      </fieldset>
-      <label>Notes for the team
-        <textarea name="notes" rows="4" placeholder="Always use vertical slices in the back end."></textarea>
-      </label>
-      <div>
+    <p class="hint">Choose what you always work with and the team will follow it in every project. Anything left on
+      “Decide per project” is chosen by the architect, with the reason written down. Untick a layer you never build.
+      The file updates as you go: download it and save it as <code>~/.develop/preferences.yml</code>.</p>
+    <div class="prefs-bar">
+      <label class="btn ghost" for="open-yaml">Open an existing preferences.yml</label>
+      <input type="file" id="open-yaml" accept=".yml,.yaml,text/yaml,text/plain" class="visually-hidden">
+      <button class="btn ghost" type="button" id="reset">Reset</button>
+      <span class="hint" id="open-msg" role="status"></span>
+    </div>
+    <div class="prefs-layout">
+      <form id="prefs" novalidate></form>
+      <aside class="yaml-side" aria-label="Generated file">
         <h2>preferences.yml</h2>
-        <pre id="yaml" aria-live="polite"></pre>
-      </div>
-      <button class="btn" type="button" id="download">Download preferences.yml</button>
-    </form>
-    <datalist id="l-backend"><option value="dotnet"><option value="node"><option value="rust"><option value="go"><option value="java"><option value="python"></datalist>
-    <datalist id="l-frontend"><option value="react"><option value="vue"><option value="svelte"><option value="angular"></datalist>
-    <datalist id="l-database"><option value="postgres"><option value="mysql"><option value="sqlite"><option value="mongodb"></datalist>
-    <datalist id="l-mobile"><option value="maui"><option value="react-native"><option value="flutter"><option value="swift"><option value="kotlin"></datalist>
-    <datalist id="l-desktop"><option value="tauri"><option value="electron"><option value="maui"><option value="wpf"></datalist>
-    <datalist id="l-unit"><option value="xunit"><option value="vitest"><option value="jest"><option value="pytest"></datalist>
-    <datalist id="l-ui"><option value="playwright"><option value="cypress"></datalist>
-    <datalist id="l-ci"><option value="github-actions"><option value="gitlab-ci"></datalist>
-    <datalist id="l-pm"><option value="pnpm"><option value="npm"><option value="yarn"></datalist>
-    <datalist id="l-provider"><option value="coolify"><option value="aws"><option value="cloudflare"><option value="vps"></datalist>
-    <datalist id="l-iac"><option value="docker-compose"><option value="terraform"></datalist>
-    <datalist id="l-graph"><option value="graphify"><option value="none"></datalist>
-    <datalist id="l-design"><option value="impeccable"><option value="ui-ux-pro-max"></datalist>
+        <pre id="yaml" tabindex="0"></pre>
+        <div class="prefs-bar">
+          <button class="btn" type="button" id="download">Download preferences.yml</button>
+          <button class="btn ghost" type="button" id="copy">Copy</button>
+          <span class="hint" id="copy-msg" role="status"></span>
+        </div>
+      </aside>
+    </div>
   </section>
 </main>
 
@@ -292,6 +285,55 @@
     { id: 'qa', label: 'QA', x: 1090, y: FLOOR, shirt: '#4cc38a' },
     { id: 'deploy', label: 'Deploy', x: 1090, y: GROUND, shirt: '#b08cf0' }
   ];
+  // What each role loads when it starts (kept equal to agents/*.md by scripts/validate.py).
+  var ROLE_SKILLS = {
+    po: ['protocol'], architect: ['protocol', 'engineering', 'testing'], infra: ['protocol', 'engineering'],
+    dev: ['protocol', 'engineering', 'testing'], reviewer: ['protocol', 'engineering', 'testing'],
+    security: ['protocol', 'engineering'], qa: ['protocol', 'testing'], deploy: ['protocol']
+  };
+  // Every skill is a tool. A role holds the tool of the skill it is using, or its own when none was recorded.
+  var SKILLS = {
+    'dev-backend': ['pickaxe', 'Back-end standards'], 'dev-frontend': ['brush', 'Web interface standards'],
+    'dev-database': ['shovel', 'Schema and migration standards'], 'dev-ux': ['compass', 'Flows, design system, usability'],
+    'dev-mobile': ['chisel', 'iOS and Android standards'], 'dev-desktop': ['sledge', 'Desktop app standards'],
+    'engineering': ['hammer', 'Architecture and clean-code principles'], 'testing': ['scales', 'What to test and how to prove it'],
+    'design-baseline': ['brush', 'Built-in visual standard'], 'stack-notes': ['chisel', 'Idiom notes for common stacks'],
+    'security-review': ['lantern', 'Vulnerability review'], 'version-control': ['rope', 'Branches, commits, pull requests'],
+    'protocol': ['map', 'Rules every agent follows']
+  };
+  var ROLE_TOOL = { po: 'map', architect: 'compass', infra: 'hammer', reviewer: 'lens', security: 'lantern', qa: 'scales', deploy: 'wrench',
+    'dev-backend': 'pickaxe', 'dev-frontend': 'brush', 'dev-database': 'shovel', 'dev-ux': 'compass', 'dev-mobile': 'chisel', 'dev-desktop': 'sledge' };
+  var SOFT = { map: 1, compass: 1, lens: 1, lantern: 1, scales: 1, brush: 1, rope: 1 };
+  var W = '#8a6a45', M = '#c8ced6', Y = '#ffd76a';
+  function drawTool(g, name) {
+    g.textContent = '';
+    function p(d, stroke, w, fill) { g.appendChild(el('path', { d: d, stroke: stroke || 'none', 'stroke-width': w || 0, fill: fill || 'none', 'stroke-linecap': 'round', 'stroke-linejoin': 'round' })); }
+    function c(x, y, r, stroke, w, fill) { g.appendChild(el('circle', { cx: x, cy: y, r: r, stroke: stroke || 'none', 'stroke-width': w || 0, fill: fill || 'none' })); }
+    var T = {
+      pickaxe: function () { p('M0,0 L18,-22', W, 3.5); p('M8,-28 Q20,-28 26,-16', M, 4); },
+      hammer: function () { p('M0,0 L16,-20', W, 3.5); p('M9,-26 L23,-14', M, 9); },
+      sledge: function () { p('M0,0 L19,-24', W, 4); p('M11,-32 L28,-17', '#9aa3af', 12); },
+      shovel: function () { p('M0,0 L15,-19', W, 3.5); p('M12,-22 L20,-13 Q32,-22 28,-34 Q16,-34 12,-22 Z', '#eef1f4', 1, M); },
+      chisel: function () { p('M0,0 L9,-11', W, 6); p('M9,-11 L21,-26', M, 4); p('M18,-28 L24,-23', M, 3); },
+      brush: function () { p('M0,0 L14,-17', W, 3.5); p('M12,-20 L18,-14', M, 4); p('M13,-22 L21,-14 Q30,-24 27,-32 Q18,-31 13,-22 Z', 'none', 0, '#ff7eb6'); },
+      wrench: function () { p('M0,0 L15,-18', M, 5); p('M13,-28 Q9,-19 16,-17 Q25,-14 27,-23', M, 4.5); },
+      lens: function () { p('M0,0 L11,-13', W, 4.5); c(18, -22, 9.5, M, 3, 'rgba(143,211,255,.4)'); p('M13,-24 Q15,-28 19,-28', '#ffffff', 1.6); },
+      lantern: function () { p('M0,0 L15,-14', W, 3); p('M15,-14 V-10', M, 2); c(15, 0, 15, 'none', 0, 'url(#lampglow)'); p('M9,-9 H21 L23,8 H7 Z', M, 2, Y); },
+      scales: function () { p('M0,0 L15,-4 V-26', M, 3); p('M4,-22 L26,-26', M, 2.5); p('M-1,-11 H9 L4,-22 Z', M, 1.4, 'rgba(200,206,214,.35)'); p('M21,-15 H31 L26,-26 Z', M, 1.4, 'rgba(200,206,214,.35)'); c(26, -17, 2.5, 'none', 0, '#58d6c9'); },
+      compass: function () { p('M14,-32 L4,-4 M14,-32 L25,-7', M, 3); c(14, -32, 3.2, 'none', 0, Y); p('M8,-15 L20,-17', W, 2.4); },
+      map: function () { p('M0,-2 L2,-22 L11,-19 L20,-24 L29,-20 L26,1 L18,-3 L9,2 Z', W, 1.2, '#f0e2c0'); p('M6,-6 Q12,-15 17,-9 T24,-14', '#c0392b', 1.6); },
+      rope: function () { p('M0,0 L9,-10', '#cdae7c', 4); c(17, -18, 8.5, '#cdae7c', 4.5); }
+    };
+    (T[name] || T.pickaxe)();
+  }
+  function icon(name) {
+    var s = el('svg', { viewBox: '-10 -36 44 46', width: 30, height: 30, 'aria-hidden': 'true' }), g = s.appendChild(el('g', {}));
+    drawTool(g, name); return s;
+  }
+  function usedBy(id) { return arr(S.skills).filter(function (k) { return k.agent === id; }); }
+  function currentSkill(id) { return (usedBy(id).filter(function (k) { return k.last; })[0] || {}).skill; }
+  function toolOf(id) { var k = currentSkill(id); return k ? (SKILLS[k] || ['pickaxe'])[0] : ROLE_TOOL[id] || 'pickaxe'; }
+
   var GEM_COLORS = ['#58d6c9', '#ff7eb6', '#8fb4ff', '#ffd166', '#b9f27c', '#d7a6ff'];
   var byId = {}; AGENTS.forEach(function (a) { byId[a.id] = a; });
 
@@ -324,7 +366,7 @@
   svg.appendChild(el('rect', { y: GROUND, width: 1240, height: 470 - GROUND, fill: 'url(#rock)' }));
   svg.appendChild(el('rect', { y: GROUND, width: 1240, height: 7, fill: '#6f8f4e' }));
   // rock texture and ore veins
-  [[60,150,7],[210,196,5],[330,140,6],[455,210,8],[610,160,5],[720,205,7],[850,150,6],[960,212,5],[1085,170,7],[1190,300,6],[40,420,6],[300,440,5],[640,446,7],[980,440,5]].forEach(function (o, i) {
+  [[60,150,7],[210,196,5],[330,140,6],[455,210,8],[500,160,5],[820,205,7],[850,150,6],[960,212,5],[1085,170,7],[1190,300,6],[40,420,6],[300,440,5],[640,446,7],[980,440,5]].forEach(function (o, i) {
     svg.appendChild(el('path', { d: 'M' + o[0] + ',' + o[1] + ' l' + o[2] + ',' + (-o[2]) + ' l' + o[2] + ',' + o[2] + ' l' + (-o[2]) + ',' + o[2] + ' Z',
       fill: GEM_COLORS[i % GEM_COLORS.length], opacity: .5, class: 'twinkle', style: 'animation-delay:' + (i * .37) + 's' }));
   });
@@ -370,6 +412,7 @@
   var miners = {};
   AGENTS.forEach(function (a) {
     var g = el('g', { class: 'miner idle', transform: 'translate(' + a.x + ',' + a.y + ')', tabindex: 0, role: 'button' });
+    g.appendChild(el('rect', { x: -46, y: -70, width: 92, height: 130, fill: 'transparent' }));   // the whole miner is clickable
     g.appendChild(el('circle', { class: 'glow', cx: 12, cy: -52, r: 30, fill: 'url(#lampglow)' }));
     var f = g.appendChild(el('g', { class: 'figure' }));
     var b = f.appendChild(el('g', { class: 'body' }));
@@ -382,8 +425,7 @@
     b.appendChild(el('circle', { class: 'lamp', cx: 9, cy: -56, r: 3 }));
     var arm = b.appendChild(el('g', { transform: 'translate(9,-36)' }));
     var p = arm.appendChild(el('g', { class: 'pick' }));
-    p.appendChild(el('path', { d: 'M0,0 L18,-22', stroke: '#8a6a45', 'stroke-width': 3.5, 'stroke-linecap': 'round' }));
-    p.appendChild(el('path', { d: 'M8,-28 Q20,-28 26,-16', stroke: '#c8ced6', 'stroke-width': 4, fill: 'none', 'stroke-linecap': 'round' }));
+    drawTool(p, ROLE_TOOL[a.id]);
     var sp = g.appendChild(el('g', { class: 'sparks' }));
     [[34, -30], [39, -36], [31, -39]].forEach(function (s) { sp.appendChild(el('circle', { cx: s[0], cy: s[1], r: 1.6, fill: '#ffd76a' })); });
     var held = g.appendChild(el('g', { class: 'held' })); held.appendChild(gem(-17, -30, .62, '#58d6c9'));
@@ -405,10 +447,22 @@
     g.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open('agent', a.id); } });
     svg.appendChild(g); miners[a.id] = g;
   });
+  // The great gem is the finished product: it fills as specs are accepted and shines when all are.
+  var great = svg.appendChild(el('g', { id: 'great', transform: 'translate(620,186)', role: 'img' }));
+  var greatTitle = great.appendChild(el('title', {}, ''));
+  var SHAPE = 'M-26,-30 H26 L44,-8 L0,42 L-44,-8 Z';
+  defs.appendChild(el('clipPath', { id: 'greatfill' })).appendChild(el('rect', { id: 'greatlevel', x: -46, y: 42, width: 92, height: 0 }));
+  great.appendChild(el('circle', { class: 'halo', r: 74, fill: 'url(#lampglow)' }));
+  great.appendChild(el('path', { d: SHAPE, fill: '#1b1611', stroke: '#8a6a45', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+  great.appendChild(el('path', { d: SHAPE, fill: '#58d6c9', 'clip-path': 'url(#greatfill)' }));
+  great.appendChild(el('path', { d: 'M-44,-8 H44 M-26,-30 L-15,-8 L0,42 L15,-8 L26,-30 M-15,-8 L0,-30 L15,-8', fill: 'none', stroke: '#ffffff', 'stroke-width': 1.4, 'stroke-linejoin': 'round', opacity: .6 }));
+  var greatLabel = svg.appendChild(el('text', { x: 680, y: 184, fill: '#f4ead9', 'font-size': 14, 'font-weight': 700 }));
+  var greatNote = svg.appendChild(el('text', { x: 680, y: 202, fill: '#cdbfa7', 'font-size': 12 }));
   var fx = svg.appendChild(el('g', {}));
 
   // ---- data helpers --------------------------------------------------------
   var S = {}, prev = null, shownGems = {};
+  function isDev(id) { return /^dev-/.test(id); }
   function arr(x) { return x || []; }
   function label(id) { return byId[id] ? byId[id].label : (id || ''); }
   function listOf(v) { return String(v || '').replace(/[\[\]]/g, '').split(',').map(function (x) { return x.trim(); }).filter(Boolean); }
@@ -453,6 +507,16 @@
     document.getElementById('story').textContent = S.spec || '—';
     document.getElementById('updated').textContent = S.updatedAt ? hhmm(S.updatedAt) : '—';
 
+    // Only the roles this project uses are drawn; the devs share the build gallery evenly.
+    var team = listOf(S.team);
+    var shown = AGENTS.filter(function (a) { return !team.length || team.indexOf(a.id) >= 0; });
+    var devs = shown.filter(function (a) { return /^dev-/.test(a.id); });
+    devs.forEach(function (a, i) { a.x = Math.round(devs.length === 6 ? 270 + i * 100 : 220 + 600 * (i + 0.5) / devs.length); });
+    AGENTS.forEach(function (a) {
+      miners[a.id].style.display = shown.indexOf(a) < 0 ? 'none' : '';
+      miners[a.id].setAttribute('transform', 'translate(' + a.x + ',' + a.y + ')');
+    });
+
     var agents = S.agents || {}, working = [], firstWorking = null;
     AGENTS.forEach(function (a) {
       var st = (agents[a.id] || {}).status || 'idle', doing = (agents[a.id] || {}).doing || '', g = miners[a.id];
@@ -461,12 +525,14 @@
       var used = lim && cur ? spent(function (e) { return e.agent === a.id && e.ref === cur; }) : spent(function (e) { return e.agent === a.id; });
       var cap = lim && cur ? lim : (+C.limitTotal || 0), ratio = cap ? used / cap : 0;
       var mood = !cap ? '' : ratio >= 1 ? ' exhausted' : ratio >= (+C.warnAt || 80) / 100 * .6 ? ' tired' : '';
-      g.setAttribute('class', 'miner ' + st + (used ? ' cost' : '') + mood);
+      var tool = toolOf(a.id), skill = currentSkill(a.id);
+      if (g.getAttribute('data-tool') !== tool) { drawTool(g.querySelector('.pick'), tool); g.setAttribute('data-tool', tool); }
+      g.setAttribute('class', 'miner ' + st + (used ? ' cost' : '') + mood + (SOFT[tool] ? ' soft' : ''));
       g.querySelector('.level').setAttribute('width', cap ? Math.max(3, 60 * Math.max(0, 1 - Math.min(1, ratio))) : 60);
       g.querySelector('.tok').textContent = used ? fmt(used) + ' tokens' : '';
       var txt = st === 'idle' || !doing ? st : doing;
       g.querySelector('.stat').textContent = txt.length > 15 ? txt.slice(0, 14) + '…' : txt;
-      g.setAttribute('aria-label', a.label + ': ' + st + (doing ? ', ' + doing : '') + (used ? ', ' + fmt(used) + ' tokens spent' + (mood ? ',' + mood : '') : '') + '. Open details.');
+      g.setAttribute('aria-label', a.label + ': ' + st + (doing ? ', ' + doing : '') + (skill ? ', using the ' + skill + ' skill' : '') + (used ? ', ' + fmt(used) + ' tokens spent' + (mood ? ',' + mood : '') : '') + '. Open details.');
       if (st === 'working' || st === 'blocked') working.push({ id: a.id, st: st, doing: doing });
       if (st === 'working' && !firstWorking && a.y === FLOOR) firstWorking = a;
       if (prev && was === 'working' && st === 'done') {
@@ -493,6 +559,12 @@
       vault.appendChild(g); shownGems[s.id] = 1;
     });
     document.getElementById('gems').textContent = accepted.length + ' / ' + units.length;
+    var part = units.length ? accepted.length / units.length : 0, ready = units.length > 0 && part === 1, lv = document.getElementById('greatlevel');
+    lv.setAttribute('height', 72 * part); lv.setAttribute('y', 42 - 72 * part);
+    great.setAttribute('class', ready ? 'ready' : '');
+    greatLabel.textContent = ready ? 'Product ready' : 'The product · ' + Math.round(part * 100) + '%';
+    greatNote.textContent = units.length ? accepted.length + ' of ' + units.length + ' specs accepted' : 'waiting for the specs';
+    greatTitle.textContent = greatLabel.textContent + ', ' + greatNote.textContent;
     var tot = spent(function () { return true; }), LT = +(S.cost || {}).limitTotal || 0, pill = document.getElementById('tok-pill');
     document.getElementById('tokens').textContent = tot ? fmt(tot) + (LT ? ' / ' + fmt(LT) : '') : '—';
     pill.className = 'pill' + (LT && tot >= LT ? ' bad' : LT && tot >= LT * (+(S.cost || {}).warnAt || 80) / 100 ? ' warn' : '');
@@ -591,6 +663,21 @@
       var at = spent(function (e) { return e.agent === id; });
       chips([['status', a.status || 'idle', tone(a.status)], ['doing', a.doing], ['tokens', at ? fmt(at) : '']]);
       costTable('Tokens by spec', arr(S.specs).map(function (x) { return [x.id + ' ' + (x.title || ''), spent(function (e) { return e.agent === id && e.ref === x.id; })]; }));
+      section('Skills and tools');
+      var base = ROLE_SKILLS[isDev(id) ? 'dev' : id] || [], used = usedBy(id), names = [];
+      used.forEach(function (k) { names.push(k.skill); });
+      if (isDev(id)) base = [id].concat(base);
+      base.forEach(function (n) { if (names.indexOf(n) < 0) names.push(n); });
+      var kl = h('ul');
+      names.forEach(function (n) {
+        var u = used.filter(function (k) { return k.skill === n; })[0], now = u && u.last && a.status === 'working';
+        var li = h('li'), r = h('div', 'row'); r.style.alignItems = 'center';
+        var ic = h('span', 'toolicon'); ic.appendChild(icon((SKILLS[n] || ['pickaxe'])[0])); r.appendChild(ic);
+        var g2 = h('span', 'grow'); g2.appendChild(h('b', '', n)); g2.appendChild(h('div', 'hint', (SKILLS[n] || ['', 'Skill from outside the team'])[1])); r.appendChild(g2);
+        r.appendChild(h('span', 'tag ' + (now ? 'warn' : u ? 'ok' : ''), now ? 'in use now' : u ? 'used' + (u.uses > 1 ? ' ' + u.uses + '×' : '') : 'part of the role'));
+        li.appendChild(r); kl.appendChild(li);
+      });
+      body.appendChild(kl);
       links('Tasks', 'task', arr(S.tasks).filter(function (t) { return t.owner === id; }), function (t) { return t.title; });
       findingsFor(function (f) { return f.to === id || f.from === id; });
       trail(function (e) { return e.from === id || e.to === id; });
@@ -684,34 +771,187 @@
     });
   });
 
-  // Preferences form → YAML
-  var form = document.getElementById('prefs');
-  function q(v) { return /^[A-Za-z0-9._\/-]*$/.test(v) ? v : JSON.stringify(v); }
-  function yaml() {
-    var out = [], groups = {}, order = [];
-    Array.prototype.forEach.call(form.elements, function (f) {
-      if (!f.name || f.name === 'notes') return;
-      var p = f.name.split('.'), v = f.type === 'checkbox' ? String(f.checked) : q(f.value.trim());
-      if (p.length === 1) { order.push(p[0]); groups[p[0]] = v; return; }
-      if (!groups[p[0]]) { groups[p[0]] = []; order.push(p[0]); }
-      groups[p[0]].push('  ' + p[1] + ':' + (v ? ' ' + v : ''));
+  // Preferences form → YAML. The form is built from this schema, so a new option is one line here.
+  var UNSET = '', OTHER = '__other__';
+  var SCHEMA = [
+    { title: 'Stack', hint: 'Untick a layer and the team never builds it.', section: 'stack', fields: [
+      { key: 'backend', label: 'Back end', include: true, options: [['dotnet', '.NET (C#)'], ['node', 'Node.js (TypeScript)'], ['python', 'Python'], ['java', 'Java (Spring)'], ['kotlin', 'Kotlin'], ['go', 'Go'], ['rust', 'Rust'], ['php', 'PHP (Laravel)'], ['ruby', 'Ruby (Rails)'], ['elixir', 'Elixir (Phoenix)']] },
+      { key: 'frontend', label: 'Front end', include: true, options: [['react', 'React'], ['nextjs', 'Next.js'], ['vue', 'Vue'], ['nuxt', 'Nuxt'], ['angular', 'Angular'], ['svelte', 'Svelte / SvelteKit'], ['solid', 'Solid'], ['blazor', 'Blazor'], ['server-rendered', 'Server-rendered pages (htmx)']] },
+      { key: 'database', label: 'Database', include: true, options: [['postgres', 'PostgreSQL'], ['mysql', 'MySQL'], ['mariadb', 'MariaDB'], ['sqlserver', 'SQL Server'], ['oracle', 'Oracle'], ['sqlite', 'SQLite'], ['mongodb', 'MongoDB'], ['dynamodb', 'DynamoDB'], ['firestore', 'Firestore']] },
+      { key: 'mobile', label: 'Mobile', include: true, options: [['react-native', 'React Native (Expo)'], ['flutter', 'Flutter'], ['maui', '.NET MAUI'], ['swift', 'Swift (iOS native)'], ['kotlin', 'Kotlin (Android native)'], ['kotlin-multiplatform', 'Kotlin Multiplatform'], ['ionic', 'Ionic / Capacitor']] },
+      { key: 'desktop', label: 'Desktop', include: true, options: [['tauri', 'Tauri'], ['electron', 'Electron'], ['maui', '.NET MAUI'], ['wpf', 'WPF'], ['winui', 'WinUI'], ['qt', 'Qt'], ['flutter', 'Flutter']] }
+    ] },
+    { title: 'Tools', section: 'tools', fields: [
+      { key: 'unit_tests', label: 'Unit tests', options: [['xunit', 'xUnit'], ['nunit', 'NUnit'], ['junit', 'JUnit'], ['vitest', 'Vitest'], ['jest', 'Jest'], ['pytest', 'pytest'], ['go-test', 'go test'], ['cargo-test', 'cargo test'], ['rspec', 'RSpec'], ['phpunit', 'PHPUnit']] },
+      { key: 'ui_tests', label: 'UI tests', options: [['playwright', 'Playwright'], ['cypress', 'Cypress'], ['selenium', 'Selenium'], ['webdriverio', 'WebdriverIO'], ['appium', 'Appium (mobile)'], ['maestro', 'Maestro (mobile)']] },
+      { key: 'ci', label: 'CI / pipeline', options: [['github-actions', 'GitHub Actions'], ['gitlab-ci', 'GitLab CI'], ['azure-pipelines', 'Azure Pipelines'], ['jenkins', 'Jenkins'], ['circleci', 'CircleCI'], ['bitbucket-pipelines', 'Bitbucket Pipelines'], ['local-script', 'Local script']] },
+      { key: 'package_manager', label: 'Package manager', options: [['npm', 'npm'], ['pnpm', 'pnpm'], ['yarn', 'Yarn'], ['bun', 'Bun'], ['nuget', 'NuGet'], ['uv', 'uv'], ['pip', 'pip'], ['poetry', 'Poetry'], ['cargo', 'Cargo'], ['maven', 'Maven'], ['gradle', 'Gradle']] }
+    ] },
+    { title: 'Infrastructure', section: 'infra', fields: [
+      { key: 'provider', label: 'Where it is published', options: [['local', 'This computer only'], ['vps', 'My own server (VPS)'], ['coolify', 'Coolify'], ['aws', 'AWS'], ['azure', 'Azure'], ['gcp', 'Google Cloud'], ['cloudflare', 'Cloudflare'], ['vercel', 'Vercel'], ['netlify', 'Netlify'], ['render', 'Render'], ['fly', 'Fly.io'], ['railway', 'Railway'], ['digitalocean', 'DigitalOcean'], ['kubernetes', 'Kubernetes']] },
+      { key: 'iac', label: 'Infrastructure as code', options: [['docker-compose', 'Docker Compose'], ['dockerfile', 'Dockerfile only'], ['terraform', 'Terraform'], ['opentofu', 'OpenTofu'], ['pulumi', 'Pulumi'], ['bicep', 'Bicep'], ['cloudformation', 'CloudFormation'], ['ansible', 'Ansible'], ['helm', 'Helm']] }
+    ] },
+    { title: 'Principles to enforce', hint: 'The architect and the reviewer hold the work to the ones you tick.', section: 'principles', fields: [
+      { key: 'clean_architecture', label: 'Clean architecture', type: 'check', value: true },
+      { key: 'ddd', label: 'Domain-driven design', type: 'check', value: true },
+      { key: 'tdd', label: 'Test-driven development', type: 'check', value: true },
+      { key: 'solid', label: 'SOLID', type: 'check', value: true }
+    ] },
+    { title: 'Security', section: 'security', fields: [
+      { key: 'skill', label: 'Audit skill', value: 'security-review', noUnset: true, options: [['security-review', 'security-review (Claude Code built-in)']] },
+      { key: 'block_on', label: 'A cycle is rejected at', value: 'high', noUnset: true, noOther: true, options: [['critical', 'Critical only'], ['high', 'High or worse'], ['medium', 'Medium or worse'], ['low', 'Any finding']] }
+    ] },
+    { title: 'Memory, research and design', fields: [
+      { section: 'memory', key: 'graph', label: 'Graph index', value: 'graphify', noUnset: true, options: [['graphify', 'Graphify'], ['none', 'None — Markdown records only']] },
+      { section: 'research', key: 'tool', label: 'Market research', options: [['none', "Claude's own web research"], ['similarweb', 'Similarweb'], ['ahrefs', 'Ahrefs'], ['semrush', 'Semrush']], unsetLabel: 'Ask me each project' },
+      { section: 'design', key: 'skill', label: 'Design skill', options: [['impeccable', 'Impeccable'], ['ui-ux-pro-max', 'UI UX Pro Max']], unsetLabel: 'Built-in design baseline' }
+    ] },
+    { title: 'Languages', section: 'languages', fields: [
+      { key: 'conversation', label: 'The team talks to me in', options: [['pt-BR', 'Português (Brasil)'], ['pt-PT', 'Português (Portugal)'], ['en', 'English'], ['es', 'Español'], ['fr', 'Français'], ['de', 'Deutsch'], ['it', 'Italiano']], unsetLabel: 'The language I write in' },
+      { key: 'artifacts', label: 'Documents are written in', value: 'en', noUnset: true, options: [['en', 'English'], ['pt-BR', 'Português (Brasil)'], ['pt-PT', 'Português (Portugal)'], ['es', 'Español'], ['fr', 'Français'], ['de', 'Deutsch']] },
+      { key: 'code', label: 'Code and commits are in', value: 'en', noUnset: true, options: [['en', 'English'], ['pt-BR', 'Português (Brasil)'], ['es', 'Español']] }
+    ] },
+    { title: 'How the team runs', section: 'cycle', fields: [
+      { key: 'mode', label: 'Pace', value: 'guided', noUnset: true, noOther: true, options: [['guided', 'Guided — I approve the main steps'], ['autonomous', 'Autonomous — call me when it is ready']] }
+    ] },
+    { title: 'Git', section: 'git', fields: [
+      { key: 'commit', label: 'Commits', value: 'ask_first', noUnset: true, noOther: true, options: [['ask_first', 'Ask me the first time'], ['always', 'Always allowed'], ['never', 'Never — I commit myself']] },
+      { key: 'push', label: 'Pushes', value: 'ask_first', noUnset: true, noOther: true, options: [['ask_first', 'Ask me the first time'], ['always', 'Always allowed'], ['never', 'Never — I push myself']] },
+      { key: 'pull_requests', label: 'One pull request per spec', type: 'check', value: false },
+      { key: 'merge_by', label: 'Pull requests are merged by', value: 'person', noUnset: true, noOther: true, options: [['person', 'Me'], ['team', 'The team, once checks and reviews pass']] },
+      { key: 'base_branch', label: 'Base branch', unsetLabel: 'main', options: [['develop', 'develop'], ['master', 'master'], ['trunk', 'trunk']] },
+      { key: 'commit_format', label: 'Commit format', value: 'conventional', noUnset: true, noOther: true, options: [['conventional', 'Conventional — feat(scope): summary'], ['free', 'My own style']] }
+    ] },
+    { title: 'Budget', hint: 'Token limits for agent runs. Empty means no limit.', section: 'budget', fields: [
+      { key: 'tokens_total', label: 'Per project', type: 'number', placeholder: 'e.g. 5000000' },
+      { key: 'tokens_per_spec', label: 'Per spec', type: 'number', placeholder: 'e.g. 400000' },
+      { key: 'warn_at', label: 'Warn me at (%)', type: 'number', value: '80' },
+      { key: 'on_limit', label: 'At the limit', value: 'ask', noUnset: true, noOther: true, options: [['ask', 'Stop and ask me'], ['stop', 'Stop the run']] }
+    ] },
+    { title: 'Models', hint: 'Roles ask for a tier. Name the model of your tool for each, or leave empty to use the one you are running.', section: 'models', sub: 'tiers', fields: [
+      { key: 'strong', label: 'Strong — PO, architect, reviewer, security', type: 'text', placeholder: 'e.g. claude-opus, deepseek-reasoner' },
+      { key: 'standard', label: 'Standard — devs, QA, infra, deploy', type: 'text', placeholder: 'e.g. claude-sonnet, deepseek-chat' },
+      { key: 'light', label: 'Light — mechanical work', type: 'text', placeholder: 'e.g. a local model' }
+    ] }
+  ];
+  var form = document.getElementById('prefs'), FIELDS = [];
+  function dom(tag, attrs, text) { var n = document.createElement(tag); for (var k in attrs) n.setAttribute(k, attrs[k]); if (text != null) n.textContent = text; return n; }
+
+  SCHEMA.forEach(function (group, gi) {
+    var fs = dom('fieldset', { class: 'group' });
+    fs.appendChild(dom('legend', {}, group.title));
+    if (group.hint) fs.appendChild(dom('p', { class: 'hint ghint' }, group.hint));
+    var grid = fs.appendChild(dom('div', { class: 'fields' }));
+    group.fields.forEach(function (f, fi) {
+      f.section = f.section || group.section; f.sub = group.sub; f.id = 'pf-' + gi + '-' + fi;
+      var row = grid.appendChild(dom('div', { class: 'field' + (f.type === 'check' ? ' is-check' : '') }));
+      if (f.type === 'check') {
+        var lab = row.appendChild(dom('label', { class: 'check', for: f.id }));
+        f.input = lab.appendChild(dom('input', { type: 'checkbox', id: f.id })); f.input.checked = !!f.value;
+        lab.appendChild(document.createTextNode(' ' + f.label));
+      } else if (f.options) {
+        var head = row.appendChild(dom('div', { class: 'fhead' }));
+        head.appendChild(dom('label', { for: f.id }, f.label));
+        if (f.include) {
+          var inc = head.appendChild(dom('label', { class: 'check small', for: f.id + '-inc' }));
+          f.inc = inc.appendChild(dom('input', { type: 'checkbox', id: f.id + '-inc' })); f.inc.checked = true;
+          inc.appendChild(document.createTextNode(' I build this'));
+        }
+        f.input = row.appendChild(dom('select', { id: f.id }));
+        if (!f.noUnset) f.input.appendChild(dom('option', { value: UNSET }, f.unsetLabel || 'Decide per project'));
+        f.options.forEach(function (o) { f.input.appendChild(dom('option', { value: o[0] }, o[1])); });
+        if (!f.noOther) f.input.appendChild(dom('option', { value: OTHER }, 'Other…'));
+        f.input.value = f.value != null ? f.value : UNSET;
+        f.other = row.appendChild(dom('input', { type: 'text', id: f.id + '-other', placeholder: 'Type the name', 'aria-label': f.label + ': other', hidden: '' }));
+      } else {
+        row.appendChild(dom('label', { for: f.id }, f.label));
+        f.input = row.appendChild(dom('input', { type: 'text', id: f.id, placeholder: f.placeholder || '' }));
+        if (f.type === 'number') f.input.setAttribute('inputmode', 'numeric');
+        f.input.value = f.value || '';
+      }
+      FIELDS.push(f);
     });
-    order.forEach(function (g) {
-      if (typeof groups[g] === 'string') out.push(g + ':' + (groups[g] ? ' ' + groups[g] : ''));
-      else out.push(g + ':', groups[g].join('\n'));
-      out.push('');
-    });
-    var notes = form.elements.notes.value.replace(/\s+$/, '');
-    out.push(notes ? 'notes: |\n' + notes.split('\n').map(function (l) { return '  ' + l; }).join('\n') : 'notes:');
-    return '# Develop Agent preferences — save as ~/.develop/preferences.yml\n\n' + out.join('\n') + '\n';
+    form.appendChild(fs);
+  });
+  var notesWrap = form.appendChild(dom('fieldset', { class: 'group' }));
+  notesWrap.appendChild(dom('legend', {}, 'Notes for the team'));
+  notesWrap.appendChild(dom('p', { class: 'hint ghint' }, 'Standing instructions in your own words. Every agent reads them as coming from you.'));
+  var notes = notesWrap.appendChild(dom('textarea', { id: 'pf-notes', rows: 4, 'aria-label': 'Notes for the team', placeholder: 'Never add a dependency without asking me.' }));
+
+  function valueOf(f) {
+    if (f.type === 'check') return String(f.input.checked);
+    if (f.inc && !f.inc.checked) return 'none';
+    if (f.options) return f.input.value === OTHER ? f.other.value.trim() : f.input.value;
+    var v = f.input.value.trim();
+    return f.type === 'number' ? v.replace(/[^0-9]/g, '') : v;
   }
-  function show() { document.getElementById('yaml').textContent = yaml(); }
-  form.addEventListener('input', show); show();
+  function q(v) { return /^[A-Za-z0-9._\/-]*$/.test(v) ? v : JSON.stringify(v); }
+  function sync() {
+    FIELDS.forEach(function (f) {
+      if (!f.options) return;
+      var off = f.inc && !f.inc.checked;
+      f.input.disabled = !!off; f.other.hidden = off || f.input.value !== OTHER;
+    });
+  }
+  function yaml() {
+    var out = ['# Develop Agent preferences — save as ~/.develop/preferences.yml', ''], sec = null, sub = null;
+    FIELDS.forEach(function (f) {
+      if (f.section !== sec) { if (sec !== null) out.push(''); out.push(f.section + ':'); sec = f.section; sub = null; }
+      if (f.sub && f.sub !== sub) { out.push('  ' + f.sub + ':'); sub = f.sub; }
+      var v = valueOf(f);
+      out.push((f.sub ? '    ' : '  ') + f.key + ':' + (v !== '' ? ' ' + q(v) : ''));
+    });
+    var n = notes.value.replace(/\s+$/, '');
+    out.push('', n ? 'notes: |\n' + n.split('\n').map(function (l) { return '  ' + l; }).join('\n') : 'notes:');
+    return out.join('\n') + '\n';
+  }
+  function show() { sync(); document.getElementById('yaml').textContent = yaml(); }
+  form.addEventListener('input', show); form.addEventListener('change', show);
+
+  // Open an existing file: read "section:" / "  key: value" (and one nested level) back into the form.
+  function setField(f, v) {
+    if (f.type === 'check') { f.input.checked = v === 'true'; return; }
+    if (!f.options) { f.input.value = v; return; }
+    if (f.inc) f.inc.checked = v !== 'none';
+    if (v === 'none' && f.inc) { f.input.value = UNSET; return; }
+    var known = Array.prototype.some.call(f.input.options, function (o) { return o.value === v; });
+    if (known) f.input.value = v; else if (v && !f.noOther) { f.input.value = OTHER; f.other.value = v; } else if (!f.noUnset) f.input.value = UNSET;
+  }
+  function loadYaml(text) {
+    var sec = '', sub = '', inNotes = false, noteLines = [], hits = 0;
+    text.split(/\r?\n/).forEach(function (line) {
+      if (inNotes) { if (/^\S/.test(line) && line.trim()) inNotes = false; else { noteLines.push(line.replace(/^ {2}/, '')); return; } }
+      if (/^notes:/.test(line)) { inNotes = /\|/.test(line); return; }
+      var m = /^(\s*)([A-Za-z_]+):\s*(.*?)\s*(#.*)?$/.exec(line); if (!m) return;
+      var ind = m[1].length, key = m[2], val = m[3].replace(/^["']|["']$/g, '');
+      if (ind === 0) { sec = key; sub = ''; return; }
+      if (ind === 2 && val === '' && FIELDS.some(function (f) { return f.section === sec && f.sub === key; })) { sub = key; return; }
+      if (ind === 2) sub = '';
+      FIELDS.forEach(function (f) { if (f.section === sec && f.key === key && (f.sub || '') === sub) { setField(f, val); hits++; } });
+    });
+    notes.value = noteLines.filter(function (l) { return !/^\s*#/.test(l); }).join('\n').trim();
+    show(); return hits;
+  }
+  document.getElementById('open-yaml').addEventListener('change', function (e) {
+    var file = e.target.files[0]; if (!file) return;
+    var r = new FileReader();
+    r.onload = function () { var n = loadYaml(String(r.result)); document.getElementById('open-msg').textContent = n ? 'Loaded ' + n + ' settings from ' + file.name + '.' : 'No settings recognized in ' + file.name + '.'; };
+    r.readAsText(file); e.target.value = '';
+  });
+  var DEFAULT_YAML = null;
+  document.getElementById('reset').addEventListener('click', function () { loadYaml(DEFAULT_YAML); document.getElementById('open-msg').textContent = 'Back to the defaults.'; });
   document.getElementById('download').addEventListener('click', function () {
     var a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([yaml()], { type: 'text/yaml' }));
     a.download = 'preferences.yml'; a.click(); URL.revokeObjectURL(a.href);
   });
+  document.getElementById('copy').addEventListener('click', function () {
+    var msg = document.getElementById('copy-msg');
+    (navigator.clipboard ? navigator.clipboard.writeText(yaml()) : Promise.reject()).then(
+      function () { msg.textContent = 'Copied.'; }, function () { msg.textContent = 'Select the text and copy it.'; });
+  });
+  show(); DEFAULT_YAML = yaml();
+  window.__developLoadYaml = loadYaml;
 })();
 </script>
 </body>

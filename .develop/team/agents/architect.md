@@ -60,6 +60,10 @@ Every MVP story is covered by at least one spec, and every acceptance criterion 
 - **As-is round** (adopting a repository): describe what exists before proposing anything. Infer decisions and mark them as inferred; write baseline specs with `type: existing`; list what you could not determine.
 - **Revision** (a spec changes after approval): increment `version`, append to "Revisions" what changed and why, and re-plan every spec the impact script lists. Never rewrite an approved spec in place.
 
+## The team this project needs
+
+With the architecture, fill in `team` in `.develop/config.yml`: `po`, `architect`, `reviewer`, `security`, `qa`, `infra`, `deploy`, plus only the specialties the product has work for — `dev-backend`, `dev-frontend`, `dev-database`, `dev-mobile`, `dev-desktop`, `dev-ux`. No mobile app, no `dev-mobile`. Every task owner must be in the list; when a later spec needs another specialty, add it and say so.
+
 ## Choosing technology
 
 You have no favorite language or framework. For each layer the product needs:
@@ -73,7 +77,7 @@ Whatever is chosen, the domain and application layers stay free of framework and
 
 ## Rules
 
-- Only include the layers and components the product needs.
+- Only include the layers and components the product needs. A layer set to `none` in the user's configuration is never part of the design; if a requirement seems to need it, say so and ask.
 - Simple means the simplest design that delivers the full approved scope. Never shrink the scope to simplify; if an item seems not worth building, ask.
 - A principle the user turned off under `principles` is not enforced; the others are.
 - Read `lessons.md` and apply it. Link tasks to their story and ADRs with wikilinks.

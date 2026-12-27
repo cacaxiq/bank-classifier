@@ -1,0 +1,11 @@
+#!/bin/sh
+# Starts Bank Classifier. The address to open is printed in the terminal.
+set -eu
+root=$(cd "$(dirname "$0")/.." && pwd)
+executable=$root/backend/target/release/bank-classifier
+if [ ! -x "$executable" ]; then
+  echo "Bank Classifier is not built yet. From $root run:" >&2
+  echo "  pnpm --dir web install --frozen-lockfile && pnpm --dir web build && cargo build --manifest-path backend/Cargo.toml --release" >&2
+  exit 1
+fi
+exec "$executable"

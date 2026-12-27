@@ -5,7 +5,7 @@ argument-hint: [story, e.g. S-002]
 
 Requested scope: $ARGUMENTS
 
-Follow the `.develop/team/skills/protocol/SKILL.md` skill. Requires `.develop/backlog.md`.
+Follow the `.develop/team/skills/protocol/SKILL.md` and `.develop/team/skills/orchestration/SKILL.md` skills. Requires `.develop/backlog.md`.
 
 Delegate the validation of the requested scope to the the `qa` role (`.develop/team/agents/qa.md`) agent, in the running product; with no argument, every story with tasks in `in-qa` or `done`. The report goes to the current cycle in `.develop/cycles/NN/qa.md`.
 

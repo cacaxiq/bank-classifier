@@ -1,0 +1,203 @@
+//! The HTTP adapter of the platform: the router, the two foundation
+//! endpoints and the single error format.
+
+use std::sync::Arc;
+use std::time::Instant;
+
+use axum::extract::{MatchedPath, Request};
+use axum::http::header::{
+    HeaderName, HeaderValue, CACHE_CONTROL, CONTENT_SECURITY_POLICY, CONTENT_TYPE, REFERRER_POLICY,
+    X_CONTENT_TYPE_OPTIONS, X_FRAME_OPTIONS,
+};
+use axum::http::StatusCode;
+use axum::middleware::{self, Next};
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use axum::{Json, Router};
+use serde::Serialize;
+
+use super::interface;
+use super::logging::{self, Cause, Event, Field, Route};
+use super::protection::{self, Guard};
+
+const CONTENT_SECURITY_POLICY_VALUE: &str = "default-src 'none'; script-src 'self'; \
+    style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; \
+    form-action 'self'; frame-ancestors 'none'";
+const CROSS_ORIGIN_RESOURCE_POLICY: HeaderName =
+    HeaderName::from_static("cross-origin-resource-policy");
+
+/// The stable codes the interface translates. Later specs add theirs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum ProblemCode {
+    SessionRequired,
+    RequestRefused,
+    NotFound,
+    ValidationFailed,
+}
+
+/// An error, as `application/problem+json` (RFC 9457). The server sends no
+/// interface text: `title` is the HTTP reason phrase, `code` is what the
+/// interface translates.
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+pub struct Problem {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    title: &'static str,
+    status: u16,
+    code: ProblemCode,
+}
+
+/// Builds an error response. The cause travels with the response so the
+/// request log can name it.
+pub fn problem(status: StatusCode, code: ProblemCode, cause: Cause) -> Response {
+    let body = Problem {
+        kind: "about:blank",
+        title: status.canonical_reason().unwrap_or("Error"),
+        status: status.as_u16(),
+        code,
+    };
+    let mut response = (status, Json(body)).into_response();
+    response.headers_mut().insert(
+        CONTENT_TYPE,
+        HeaderValue::from_static("application/problem+json"),
+    );
+    response.extensions_mut().insert(cause);
+    response
+}
+
+pub fn not_found() -> Response {
+    problem(
+        StatusCode::NOT_FOUND,
+        ProblemCode::NotFound,
+        Cause::NotFound,
+    )
+}
+
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum HealthStatus {
+    Ok,
+}
+
+#[derive(Debug, Serialize)]
+#[cfg_attr(feature = "test-support", derive(utoipa::ToSchema))]
+pub struct Health {
+    status: HealthStatus,
+}
+
+/// Answers "up" and nothing else; the only `/api` route open without the
+/// start-up token.
+#[cfg_attr(feature = "test-support", utoipa::path(
+    get,
+    path = "/health",
+    operation_id = "getHealth",
+    tag = "platform",
+    summary = "Answers whether the process is up; the only route open without the start-up token",
+    security(()),
+    responses((status = 200, description = "The process is up", body = Health))
+))]
+pub async fn health() -> Json<Health> {
+    Json(Health {
+        status: HealthStatus::Ok,
+    })
+}
+
+/// Reaching this handler means the request protection accepted the token.
+#[cfg_attr(feature = "test-support", utoipa::path(
+    get,
+    path = "/session",
+    operation_id = "checkSession",
+    tag = "platform",
+    summary = "Answers whether the start-up token sent is valid; the interface calls it once when it loads",
+    responses(
+        (status = 204, description = "The token is valid"),
+        (status = 401, response = super::contract::ProblemResponse)
+    )
+))]
+pub async fn session() -> StatusCode {
+    StatusCode::NO_CONTENT
+}
+
+/// The whole application: routes, then the request protection, then the
+/// response headers and the request log around everything.
+pub fn router(guard: Guard) -> Router {
+    Router::new()
+        .route("/api/health", get(health).fallback(api_not_found))
+        .route("/api/session", get(session).fallback(api_not_found))
+        .route_layer(middleware::from_fn(remember_route))
+        .fallback(unmatched)
+        .layer(middleware::from_fn_with_state(
+            Arc::new(guard),
+            protection::protect,
+        ))
+        .layer(middleware::from_fn(finish_response))
+}
+
+async fn api_not_found() -> Response {
+    not_found()
+}
+
+/// Unknown `/api` paths are errors; every other path is a screen address of
+/// the interface.
+async fn unmatched(request: Request) -> Response {
+    if protection::is_api_path(request.uri().path()) {
+        return not_found();
+    }
+    let mut response = interface::serve(request.method(), request.uri().path());
+    response.extensions_mut().insert(Route::Interface);
+    response
+}
+
+/// Hands the matched route template to the request log.
+async fn remember_route(matched: MatchedPath, request: Request, next: Next) -> Response {
+    let mut response = next.run(request).await;
+    response.extensions_mut().insert(Route::Template(matched));
+    response
+}
+
+/// Adds the headers every response carries and writes the request log line:
+/// method, route template, status, duration and cause — never the raw path.
+async fn finish_response(request: Request, next: Next) -> Response {
+    let started = Instant::now();
+    let method = logging::Method::of(request.method());
+    let is_api = protection::is_api_path(request.uri().path());
+
+    let mut response = next.run(request).await;
+
+    let headers = response.headers_mut();
+    headers.insert(X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    headers.insert(
+        CROSS_ORIGIN_RESOURCE_POLICY,
+        HeaderValue::from_static("same-origin"),
+    );
+    headers.insert(REFERRER_POLICY, HeaderValue::from_static("no-referrer"));
+    headers.insert(X_FRAME_OPTIONS, HeaderValue::from_static("DENY"));
+    headers.insert(
+        CONTENT_SECURITY_POLICY,
+        HeaderValue::from_static(CONTENT_SECURITY_POLICY_VALUE),
+    );
+    if is_api {
+        headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    }
+
+    let route = response
+        .extensions()
+        .get::<Route>()
+        .cloned()
+        .unwrap_or(Route::Unmatched);
+    let mut fields = vec![
+        Field::Method(method),
+        Field::Route(route),
+        Field::Status(response.status().as_u16()),
+        Field::DurationMs(u64::try_from(started.elapsed().as_millis()).unwrap_or(u64::MAX)),
+    ];
+    if let Some(cause) = response.extensions().get::<Cause>() {
+        fields.push(Field::Cause(*cause));
+    }
+    logging::log(Event::Request, &fields);
+    response
+}
