@@ -1,11 +1,11 @@
 po|done|
 dev-ux|idle|
 infra|idle|
-deploy|idle|
-architect|done|
-dev-database|done|
-dev-backend|done|
-dev-frontend|done|
-security|done|
-reviewer|done|
-qa|done|
+reviewer|idle|
+security|idle|
+qa|idle|
+dev-backend|idle|
+dev-frontend|idle|
+dev-database|idle|
+deploy|done|
+architect|working|Cycle 08: monthly report

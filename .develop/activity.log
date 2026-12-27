@@ -214,3 +214,4 @@
 2026-12-27T10:25:05Z|qa|dev-backend|SP-011|Finding 54 (medium): After a file went to the wrong account, the right account is told it belongs to the card
 2026-12-27T10:25:06Z|qa|architect|SP-011|Finding 55 (low): The older-bills sentence disappears once a second card account exists
 2026-12-27T10:25:06Z|qa|dev-frontend|SP-011|Finding 56 (low): A checking file sent to a card with remembered columns shows four texts
+2026-12-27T10:33:47Z|deploy|user|SP-011|Published: card and checking account together

@@ -2,7 +2,7 @@
 id: SP-011
 title: Credit card accounts and internal transfers without double counting
 type: feature
-status: in progress
+status: accepted
 order: 12
 wave: 8
 depends_on: [SP-004, SP-006, SP-007]

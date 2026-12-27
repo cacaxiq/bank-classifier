@@ -1,8 +1,8 @@
 # State
 
 - **Current phase:** implementation
-- **Cycle:** 7
-- **Spec:** SP-017, SP-018, SP-007 and SP-011, in the same cycle. **Waiting for the owner:** a yes to GitHub Actions (ADR 0018), needed only to build for Windows and Mac (T-068)
+- **Cycle:** 8
+- **Spec:** cycle 08 being planned (monthly report). SP-017 waits for the owner's yes to GitHub Actions (T-068, T-069)
 - **Foundation closed:** yes
 - **Updated at:** 2026-12-26
 

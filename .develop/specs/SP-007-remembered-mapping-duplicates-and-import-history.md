@@ -2,7 +2,7 @@
 id: SP-007
 title: Remembered mapping
 type: feature
-status: in progress
+status: accepted
 order: 11
 wave: 7
 depends_on: [SP-004]

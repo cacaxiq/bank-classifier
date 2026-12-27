@@ -2,7 +2,7 @@
 id: SP-018
 title: Corrections before daily use
 type: fix
-status: in progress
+status: accepted
 order: 10
 wave: 7
 depends_on: [SP-010, SP-016]

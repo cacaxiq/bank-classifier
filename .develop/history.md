@@ -12,3 +12,6 @@ Append-only. One line per accepted change, newest last. Never rewrite a line; a 
 | 2026-12-27 | C-008 | feature | — | Safe updates and explained refusals | 73cd8cf | local |
 | 2026-12-27 | C-009 | feature | S-004 | Manage rules and undo one | 7be7f93 | local |
 | 2026-12-27 | C-010 | feature | S-008 | Import history and delete an import | 7be7f93 | local |
+| 2026-12-27 | C-012 | feature | — | Corrections before daily use | bcdd754 | local |
+| 2026-12-27 | C-013 | feature | S-002 | Remembered mapping | bcdd754 | local |
+| 2026-12-27 | C-014 | feature | S-005 | Credit card without double counting | bcdd754 | local |
