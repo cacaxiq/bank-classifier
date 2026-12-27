@@ -2,7 +2,7 @@
 id: SP-013
 title: Evolution over time and account filter on the reports
 type: feature
-status: in progress
+status: accepted
 order: 15
 wave: 11
 depends_on: [SP-012, SP-019]

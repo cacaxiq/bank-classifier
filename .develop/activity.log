@@ -264,3 +264,5 @@
 2026-12-27T12:50:31Z|reviewer|dev-frontend|SP-013|Finding 66 (low): With a gap of over 60 months the first month shown can be wrong
 2026-12-27T12:53:44Z|qa|team|SP-013|Second look approved; 752 of 752 real figures right again
 2026-12-27T12:53:45Z|qa|dev-frontend|SP-019|Finding 67 (low): With exactly half the rows in another account the message suggests coincidence
+2026-12-27T12:56:31Z|team|user|SP-012|Report and evolution committed
+2026-12-27T13:04:55Z|deploy|user|SP-012|Published: report and evolution

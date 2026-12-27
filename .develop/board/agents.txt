@@ -1,11 +1,11 @@
 po|done|
 dev-ux|idle|
 dev-database|idle|
-deploy|idle|
-architect|done|
-security|done|
-dev-backend|done|
 infra|working|Second run on Windows and Mac
-dev-frontend|done|
-reviewer|done|
-qa|done|
+architect|working|Cycle 09: categories, groups, deletion
+reviewer|idle|
+security|idle|
+qa|idle|
+dev-backend|idle|
+dev-frontend|idle|
+deploy|done|

@@ -2,7 +2,7 @@
 id: SP-019
 title: Corrections after the card
 type: fix
-status: in progress
+status: accepted
 order: 13
 wave: 9
 depends_on: [SP-007, SP-011, SP-016]

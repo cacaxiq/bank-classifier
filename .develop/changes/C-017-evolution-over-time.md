@@ -2,16 +2,16 @@
 id: C-017
 type: feature
 title: Evolution over time
-status: in-progress
+status: accepted
 requested: 2026-12-27
-closed:
+closed: 2026-12-27
 spec: SP-013
 story: S-007
 cycles: [08]
-commits: []
+commits: [e05724b]
 branch:                  # empty when committed straight to the base branch
 pull_request:            # its address, once open
-published:               # environment and version, once live
+published: local @ e05724b
 ---
 
 # C-017 Evolution over time
@@ -26,25 +26,25 @@ Part of the approved plan.
 <!-- what is included; what was explicitly left out -->
 
 ## What was done
-<!-- filled in when closing: the behavior delivered, in plain language -->
+The evolution puts the months side by side, follows one category, and draws as incomplete the months without the card and the month that is not over.
 
 ## Trace
-- Spec: [[SP-000-title]]
-- Story: [[S-000-title]]
-- Tasks: [[T-000-title]]
-- Decisions: [[0000-title]]
-- Reports: cycles/NN/verify.md, review.md, security.md, qa.md, deploy.md
+- Spec: [[SP-013-evolution-over-time]]
+- Tasks: T-033, T-034, T-080
+- Reports: cycles/08/verify.md, review.md, security.md, qa.md, deploy.md
 
 ## Verification
 | Check | Result |
 |---|---|
-| verify | |
-| review | |
-| security | |
-| QA in the running product | |
-| published and smoke-tested | |
+| verify | passed: 491 Rust and 603 web unit tests, 88 end-to-end in Chromium, 179 scan tests |
+| review | approved |
+| security | approved: 1 low, fixed in the cycle |
+| QA in the running product | approved |
+| published and smoke-tested | yes, local |
 
 ## Not verified
+
+A real phone, a screen reader, a power cut. Firefox, WebKit, Windows and macOS run on GitHub (SP-017).
 
 ## Skipped or deviated
 

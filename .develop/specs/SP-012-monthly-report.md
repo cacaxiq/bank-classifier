@@ -2,7 +2,7 @@
 id: SP-012
 title: Monthly report
 type: feature
-status: in progress
+status: accepted
 order: 14
 wave: 10
 depends_on: [SP-006, SP-011, SP-019]

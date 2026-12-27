@@ -15,3 +15,6 @@ Append-only. One line per accepted change, newest last. Never rewrite a line; a 
 | 2026-12-27 | C-012 | feature | — | Corrections before daily use | bcdd754 | local |
 | 2026-12-27 | C-013 | feature | S-002 | Remembered mapping | bcdd754 | local |
 | 2026-12-27 | C-014 | feature | S-005 | Credit card without double counting | bcdd754 | local |
+| 2026-12-27 | C-015 | feature | — | Corrections after the card | e05724b | local |
+| 2026-12-27 | C-016 | feature | S-007 | Monthly report | e05724b | local |
+| 2026-12-27 | C-017 | feature | S-007 | Evolution over time | e05724b | local |
