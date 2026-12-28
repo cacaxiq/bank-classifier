@@ -2,7 +2,7 @@
 id: SP-017
 title: A program the owner can download and open
 type: feature
-status: in progress
+status: accepted
 order: 9
 wave: 7
 depends_on: [SP-015]

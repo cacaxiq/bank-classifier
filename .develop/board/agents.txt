@@ -1,11 +1,11 @@
 po|done|
 dev-ux|idle|
+deploy|done|
 architect|idle|
 reviewer|idle|
 security|idle|
+qa|idle|
 dev-backend|idle|
 dev-database|idle|
 dev-frontend|idle|
-deploy|idle|
-infra|done|
-qa|done|
+infra|idle|

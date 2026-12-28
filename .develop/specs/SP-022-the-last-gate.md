@@ -2,7 +2,7 @@
 id: SP-022
 title: The last gate — is the product finished
 type: feature
-status: in progress
+status: accepted
 order: 22
 wave: 15
 depends_on: [SP-005, SP-009, SP-014, SP-017, SP-021]

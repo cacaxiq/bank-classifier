@@ -24,3 +24,5 @@ Append-only. One line per accepted change, newest last. Never rewrite a line; a 
 | 2026-12-27 | C-021 | feature | — | Last corrections | d8f3ed4 | local |
 | 2026-12-27 | C-022 | feature | S-006 | Group movements by merchant | d8f3ed4 | local |
 | 2026-12-27 | C-023 | feature | S-002 | Excel files and other formats | d8f3ed4 | local |
+| 2026-12-27 | C-011 | feature | — | A program the owner can download and open | 7c70b3b | local |
+| 2026-12-27 | C-024 | feature | — | The last gate | b1eeca8 | local |

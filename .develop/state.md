@@ -1,10 +1,10 @@
 # State
 
-- **Current phase:** implementation
-- **Cycle:** 10, the last
-- **Spec:** SP-022, the last gate (T-092), on the file of the green run of d8f3ed4. After it the team stops: what is not built is in `roadmap.md`, "Next"
+- **Current phase:** finished; version 2026-12-27-b1eeca8 is with the owner
+- **Cycle:** none: finished with cycle 10
+- **Spec:** none. The team stops here: what is not built is in `roadmap.md`, "Next". What is left is the owner's word (last-gate.md, line 8)
 - **Foundation closed:** yes
-- **Updated at:** 2026-12-26
+- **Updated at:** 2026-12-28
 
 ## Standing permissions and autonomy
 - Commit and push to `main` of cacaxiq/bank-classifier: granted by the user on 2026-12-26.
